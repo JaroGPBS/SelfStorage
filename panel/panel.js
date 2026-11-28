@@ -105,6 +105,7 @@
 
   function logoutLocally() {
     state.loggedIn=false;
+    $('inventoryPinValue').value='';
     resetDocumentEmails();
     state.isSuperAdmin=false;
     $('superAdminNav').classList.add('hidden');
@@ -1556,7 +1557,8 @@
     showView(view);
     closeSide();
     try {
-      if(view==='security'||view==='settings') return;
+      if(view==='security'){await loadInventoryPinStatus();return;}
+      if(view==='settings') return;
       if(view==='modulePrefixes'){
         resetModulePrefixEditor();
         await refreshModulePrefixes();
@@ -2488,6 +2490,30 @@
       }
     }
   }
+  async function loadInventoryPinStatus(){
+    $('inventoryPinValue').value='';
+    $('inventoryPinStatus').textContent='Sprawdzanie ustawień…';
+    $('inventoryPinSave').disabled=true;$('inventoryPinGenerate').disabled=true;
+    const result=await api('bellevilleInventoryPin');
+    if(state.view!=='security')return;
+    $('inventoryPinStatus').textContent=result.ready?(result.configured?'PIN jest ustawiony.':'PIN nie jest ustawiony. Inwentaryzacja jest zablokowana.'):'Brak konfiguracji PIN_PEPPER.';
+    $('inventoryPinSave').disabled=!result.ready;$('inventoryPinGenerate').disabled=!result.ready;
+  }
+  function generateInventoryPin(){
+    const a=new Uint16Array(1);do{crypto.getRandomValues(a);}while(a[0]>=60000);
+    $('inventoryPinValue').value=String(a[0]%10000).padStart(4,'0');
+  }
+  async function submitInventoryPin(event){
+    event.preventDefault();const button=$('inventoryPinSave'),field=$('inventoryPinValue'),pin=field.value;
+    if(button.disabled||!/^[0-9]{4}$/.test(pin))return;
+    busy(button,true);$('inventoryPinGenerate').disabled=true;
+    try{
+      await post({action:'saveBellevilleInventoryPin',pin});
+      field.value='';$('inventoryPinStatus').textContent='PIN jest ustawiony.';
+      message('Zapisano PIN inwentaryzacji Belleville.','success');
+    }catch(error){message(error.message,'error');}
+    finally{busy(button,false);$('inventoryPinGenerate').disabled=false;}
+  }
   async function saveFrWeeklySettings(event){
     event.preventDefault();
     const button=$('frWeeklySave');busy(button,true);
@@ -2742,6 +2768,8 @@
       if(input.matches('input[name="adminFontSize"]'))applyFontSize(input.value);
     });
     $('loginForm').addEventListener('submit',performLogin);
+    $('inventoryPinGenerate').addEventListener('click',generateInventoryPin);
+    $('inventoryPinForm').addEventListener('submit',submitInventoryPin);
     $('frWeeklySettingsForm').addEventListener('submit',saveFrWeeklySettings);
     $('documentEmailsForm').addEventListener('submit',saveDocumentEmails);
     for(const id of ['moduleCatalogName','modulePrefixCode']){

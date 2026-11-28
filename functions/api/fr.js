@@ -1,5 +1,6 @@
 // GPBS Storage FR: D1-only mobile gateway. Never reads Google Sheets / Apps Script.
 // The signed D1 PIN cookie is issued by /api/pl/auth; FR-only crews use it here.
+import {verifyInventoryPin} from '../../lib/belleville-inventory-pin.js';
 import {readModuleScannerCatalog} from '../../lib/module-catalog.js';
 import {verifyWorkerSession,workerJson} from '../../lib/pl-worker-auth.js';
 import {getVehicleCatalogue} from '../../lib/vehicle-catalogue-service.js';
@@ -662,6 +663,14 @@ export async function onRequestPost({request,env}){
     if(!user)return fail('Sesja wygasła. Zaloguj się ponownie.',401);
     if(!user.apps?.mobile||!user.markets?.FR)return fail('Brak dostępu do aplikacji mobilnej lub rynku francuskiego.',403);
     const operation=entryCode(body.action);
+    if(operation==='ODBLOKUJ_INWENTARYZACJE_BELLEVILLE'){
+      if(user.role==='EKIPA'||user.features?.inventory===false)return fail('Brak uprawnień do inwentaryzacji.',403);
+      if(!isOwnerAdmin(user)&&!(await mobileWarehouses(env.DB,user)).some(w=>String(w.nazwa||'').toLowerCase().includes('belleville')))return fail('Brak dostępu do Belleville.',403);
+      try{
+        const result=await verifyInventoryPin(env,user.id,body.payload?.pin);
+        return result.ok?workerJson({ok:true}):fail(result.error,result.status);
+      }catch(error){console.error('Inventory PIN verify failed',error?.name||'Error');return fail('Nie można zweryfikować PIN-u. Spróbuj ponownie.',503);}
+    }
     if(operation==='POBIERZ_PREFIKSY_MODULOW'){
       if(user.role==='EKIPA'||(user.features?.inventory===false&&user.features?.pz===false&&user.features?.wz===false))return fail('Brak uprawnień do obsługi modułów.',403);
       if(!isOwnerAdmin(user)&&!(await mobileWarehouses(env.DB,user)).some(w=>String(w.nazwa||'').toLowerCase().includes('belleville')))return fail('Brak dostępu do Belleville.',403);
