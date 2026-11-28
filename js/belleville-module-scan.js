@@ -184,7 +184,14 @@ export function findModuleSerialCandidates(value,prefixes=[],excluded=[]){
   const labelled=/\b(?:SERIAL(?:\s*(?:NUMBER|NO\.?))?|S\/N|SN)\s*[:#-]?/i.test(line);
   const technical=/^\s*(?:MODEL|TYPE|P\/N|PART\s*(?:NO|NUMBER)|REF|VOLTAGE|POWER|DATE|EAN|GTIN)\s*[:#]/i.test(line)&&!labelled;
   if(technical)continue;
-  const work=line.replace(/\b(?:SERIAL(?:\s*(?:NUMBER|NO\.?))?|S\/N|SN)\s*[:#-]?\s*/gi,' ');
+  let work=line.replace(/\b(?:SERIAL(?:\s*(?:NUMBER|NO\.?))?|S\/N|SN)\s*[:#-]?\s*/gi,' ');
+  // Rejoin a split catalog prefix after an explicit year, not arbitrary words.
+  for(const prefix of known.filter(p=>/^[A-Z]+$/.test(p))){
+   const split=prefix.split('').join('[ \\t]*');
+   work=work.replace(new RegExp('((?:\\d{4}|\\d{2})[ \\t]*/[ \\t]*)'+split+'(?=[ \\t]*\\d)','g'),(_,yearPart)=>yearPart+prefix);
+  }
+  // Normalize spacing inside a country suffix only where the number is present.
+  work=work.replace(/(\d)[ \t]*([A-Z])[ \t]+([A-Z])(?=$|[^A-Z0-9])/g,(whole,d,a,b)=>['FR','PL','ES','UK','IT','DE','BE','NL','PT','AT','CH','CZ','SK','HU','RO','GB','EU'].includes(a+b)?d+a+b:whole);
   if(known.length){
    const rx=new RegExp(left+'((?:'+year+')?('+known.join('|')+')[ \\t]*('+digits+')('+suffix+'))'+right,'g');
    for(const m of work.matchAll(rx)){
@@ -240,6 +247,35 @@ function prepareOcrImage(source,enhanced=false){
  }
  ctx.putImageData(image,0,0);return canvas;
 }
+// The photographed label often contains long straight borders. Remove only
+// nearly full-width/height dark runs, then give OCR a clean white margin.
+function cleanSerialLine(source,trim=0,removeBorders=true){
+ const width=source.width,height=source.height,cut=Math.floor(height*trim),h=Math.max(1,height-2*cut);
+ const canvas=document.createElement('canvas'),pad=Math.max(12,Math.round(h*.16));
+ canvas.width=width+2*pad;canvas.height=h+2*pad;
+ const ctx=canvas.getContext('2d',{willReadFrequently:true});
+ ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);
+ ctx.drawImage(source,0,cut,width,h,pad,pad,width,h);
+ if(!removeBorders)return canvas;
+ const image=ctx.getImageData(pad,pad,width,h),pixels=image.data;
+ const dark=(x,y)=>pixels[(y*width+x)*4]<105;
+ const horizontal=[],vertical=[];
+ for(let y=0;y<h;y++){
+  let run=0,best=0;
+  for(let x=0;x<width;x++){run=dark(x,y)?run+1:0;best=Math.max(best,run);}
+  if(best>=width*.70)horizontal.push(y);
+ }
+ // Ignore broad dark regions (e.g. inverted labels), preserve text strokes.
+ if(horizontal.length<=Math.max(3,Math.floor(h*.12)))for(const y of horizontal)for(let x=0;x<width;x++){const i=(y*width+x)*4;pixels[i]=pixels[i+1]=pixels[i+2]=255;}
+ for(let x=0;x<width;x++){
+  if(x>width*.10&&x<width*.90)continue;
+  let run=0,best=0;
+  for(let y=0;y<h;y++){run=dark(x,y)?run+1:0;best=Math.max(best,run);}
+  if(best>=h*.88)vertical.push(x);
+ }
+ if(vertical.length<=width*.035)for(const x of vertical)for(let y=0;y<h;y++){const i=(y*width+x)*4;pixels[i]=pixels[i+1]=pixels[i+2]=255;}
+ ctx.putImageData(image,pad,pad);return canvas;
+}
 // The camera preview uses object-fit:cover. Convert the visible guide back
 // to the actual sensor coordinates, including the center crop.
 function moduleOcrCrop(w,h,view,guide){
@@ -278,16 +314,26 @@ export async function captureModuleOcr(){
   async function recognize(image,psm){
    await localWorker.setParameters({tessedit_pageseg_mode:String(psm),tessedit_char_whitelist:'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789/.-_:# '});
    const result=await localWorker.recognize(image);
-   return {items:findModuleSerialCandidates(result.data?.text,prefixes,excluded),confidence:Number(result.data?.confidence)||0};
+   return {items:findModuleSerialCandidates(result.data?.text,prefixes,excluded),confidence:Number(result.data?.confidence)||0,raw:String(result.data?.text||'').trim()};
   }
-  const first=await recognize(prepareOcrImage(canvas),6);if(!alive())return;passes.push(first);
-  if(first.items.length!==1||first.items[0].score<85||first.confidence<78){
-   onStatus('Druga próba rozpoznawania…');
-   const second=await recognize(prepareOcrImage(canvas,true),11);if(!alive())return;passes.push(second);
+  const confident=pass=>pass.items.length===1&&pass.items[0].score>=85&&pass.confidence>=80;
+  const gray=prepareOcrImage(canvas);
+  // Start with a single line, not a paragraph; the user has aligned the label.
+  const first=await recognize(cleanSerialLine(gray),7);if(!alive())return;passes.push(first);
+  if(!confident(first)){
+   onStatus('Druga próba – dokładniejszy odczyt linii…');
+   const second=await recognize(cleanSerialLine(prepareOcrImage(canvas,true),.06),13);if(!alive())return;passes.push(second);
+   if(!confident(second)){
+    onStatus('Trzecia próba – wyszukiwanie numeru…');
+    const third=await recognize(cleanSerialLine(gray,0,false),11);if(!alive())return;passes.push(third);
+   }
   }
   const candidates=selectModuleSerialCandidates(passes);
   if(candidates.length)onResult(candidates);
-  else onStatus('Nie rozpoznano numeru seryjnego. Spróbuj ponownie albo wpisz go ręcznie.');
+  else{
+   const raw=[...passes].sort((a,b)=>b.confidence-a.confidence).find(p=>p.raw)?.raw.replace(/\s+/g,' ').slice(0,90);
+   onStatus('Nie rozpoznano numeru seryjnego. '+(raw?'OCR odczytał: '+raw+'. ':'')+'Spróbuj ponownie lub wpisz ręcznie.');
+  }
  }catch(e){if(alive())onStatus('OCR niedostępny lub odczyt nieudany. Spróbuj ponownie albo wpisz numer ręcznie.');console.warn('Module OCR',e);}
  finally{if(worker===localWorker)worker=null;if(localWorker)try{await localWorker.terminate();}catch{}if(alive()){busy=false;el('belModuleCapture').disabled=false;}}
 }
