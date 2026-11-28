@@ -1,6 +1,6 @@
 import { loadState } from './storage.js';
 import './install.js?v=1';
-import {startModuleCapture,stopModuleCapture,captureModuleOcr,rotateModuleOcr,requestModuleTiltPermission} from './belleville-module-scan.js?v=4';
+import {startModuleCapture,stopModuleCapture,captureModuleOcr,rotateModuleOcr,requestModuleTiltPermission} from './belleville-module-scan.js?v=5';
 
 function normalizeRoleLabel(value) {
   const role = String(value || '').trim().toUpperCase();

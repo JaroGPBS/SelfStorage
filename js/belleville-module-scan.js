@@ -81,7 +81,7 @@ async function stopQr(){
  if(current){try{if(current.isScanning)await current.stop();}catch(e){console.warn('QR stop',e);}try{current.clear();}catch{}}
 }
 function endWorker(){const w=worker;worker=null;if(w)void w.terminate().catch(()=>{});}
-function hideCamera(){stopOcrOrientation();el('belModuleQrReader').classList.add('hidden');el('belModuleOcrFrame').classList.add('hidden');el('belModuleCapture').classList.add('hidden');el('belModuleScanDialog').classList.remove('ocr-active');}
+function hideCamera(){stopOcrOrientation();el('belModuleQrViewport').classList.add('hidden');el('belModuleOcrFrame').classList.add('hidden');el('belModuleCapture').classList.add('hidden');el('belModuleScanDialog').classList.remove('ocr-active','qr-active');}
 function enqueue(fn){queue=queue.catch(()=>{}).then(fn);return queue;}
 export function stopModuleCapture(){
  generation++;ocrMode=null;busy=false;stopTracks();endWorker();hideCamera();
@@ -96,17 +96,19 @@ export function startModuleCapture(mode,onResult,onStatus){
    if(mode==='QR'){
     onStatus('Uruchamianie aparatu…');
     const QR=await loadScript(QR_SRC,'Html5Qrcode');if(!alive())return;
-    el('belModuleQrReader').classList.remove('hidden');
+    el('belModuleQrViewport').classList.remove('hidden');
+    el('belModuleScanDialog').classList.add('qr-active');
     const formats=window.Html5QrcodeSupportedFormats;
     const instance=new QR('belModuleQrReader',formats?{formatsToSupport:[formats.QR_CODE],verbose:false}:{verbose:false});qr=instance;
     let locked=false;
-    await instance.start({facingMode:'environment'},{fps:12,qrbox:(w,h)=>{const edge=Math.floor(Math.min(w,h)*.75);return {width:edge,height:edge};}},decoded=>{
+    await instance.start({facingMode:'environment'},{fps:12,qrbox:(w,h)=>{const edge=Math.floor(Math.min(w,h)*.90);return {width:edge,height:edge};}},decoded=>{
      if(!alive()||locked||!String(decoded||'').trim())return;
      locked=true;
      // Queue the stop after start finishes, so start/stop cannot race.
      void stopModuleCapture().then(()=>{if(el('belModuleScanDialog').open&&generation===token+1)onResult(String(decoded));});
     },()=>{});
     if(!alive()){await stopQr();return;}
+    el('belModuleScanDialog').scrollTop=0;
     onStatus('Skieruj aparat na kod QR numeru seryjnego.');
    }else{
     if(!navigator.mediaDevices?.getUserMedia)throw Error('Aparat jest niedostępny w tej przeglądarce.');

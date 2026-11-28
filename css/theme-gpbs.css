@@ -750,8 +750,12 @@ body:has(#screenBelleville.active #belModuleInventoryWork:not(.hidden))::before{
 #screenBelleville .bel-module-modes{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px}
 #screenBelleville .bel-module-modes .btn{margin:0}
 #screenBelleville .bel-module-modes .btn[aria-pressed="true"]{border-color:#5fafff;box-shadow:0 0 8px #5fafff50}
-#belModuleQrReader{width:100%;overflow:hidden;border-radius:8px;background:#090b0e}
+/* Crop the tall camera preview, not the QR decoding area. Keep the
+   library's video and its own guide at their original relative dimensions. */
+#belModuleQrViewport{position:relative;width:min(100%,260px,40dvh);aspect-ratio:1;margin:0 auto;overflow:hidden;border-radius:8px;background:#090b0e}
+#belModuleQrReader{position:absolute!important;top:50%;left:0;transform:translateY(-50%);width:100%;overflow:hidden;background:#090b0e}
 #belModuleQrReader video{max-width:100%}
+#screenBelleville #belModuleScanDialog.qr-active #belModuleReview{display:none}
 .bel-module-ocr-frame{position:relative;overflow:hidden;border-radius:8px;background:#090b0e;height:clamp(100px,18dvh,145px)}
 .bel-module-ocr-frame video{display:block;width:100%;height:100%;object-fit:cover;object-position:center}
 .bel-module-ocr-frame span{position:absolute;inset:22% 6%;border:2px solid #6be69c;border-radius:5px;pointer-events:none;box-shadow:0 0 0 100vmax #0006}
