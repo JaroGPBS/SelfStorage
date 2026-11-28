@@ -461,10 +461,29 @@ function saveBellevilleEntry(event){
  event.preventDefault();const s=getBellevilleSession();if(!s||!canBellevilleOperation(belDirection)||belTab!=='parts')return;
  const op=s.operations[belDirection],name=bel('belEntryPart').value.trim(),qty=Number(bel('belEntryQty').value);
  if(!name||!Number.isSafeInteger(qty)||qty<1||qty>100000)return;
- const found=op.parts.find(x=>x.name.toUpperCase()===name.toUpperCase());
- if(found)found.qty+=qty;else op.parts.push({name,qty});
+ const matches=supplyCatalog().filter(x=>[x.nazwa,x.indeks,x.sap,...(x.kody||[])].some(v=>String(v||'').trim().toUpperCase()===name.toUpperCase()));
+ const selected=matches.length===1?matches[0]:null;
+ const partId=selected?.id||'',display=selected?.nazwa||name;
+ const found=op.parts.find(x=>partId?x.partId===partId:x.name.toUpperCase()===display.toUpperCase());
+ if(found)found.qty+=qty;else op.parts.push({name:display,partId,qty});
  op.done=false;
  if(saveBellevilleSession(s)){bel('belEntryDialog').close();renderBellevilleRows();}
+}
+let belTestSaving=false;
+async function saveBellevilleTest(kind,draft){
+ if(belTestSaving)return false;
+ belTestSaving=true;
+ const buttons=['belFinalConfirm','belSupplyConfirm','belInvFinish'].map(bel).filter(Boolean);
+ buttons.forEach(b=>b.disabled=true);
+ const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),20000);
+ try{
+  if(!navigator.onLine)throw Error('Brak internetu.');
+  const response=await fetch('/api/fr-belleville-test',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify({kind,draft}),signal:controller.signal});
+  const data=await response.json().catch(()=>({}));
+  if(!response.ok||!data.ok)throw Error(data.error||'Nie udało się zapisać do D1 TEST.');
+  return true;
+ }catch(error){belAlert((error.name==='AbortError'?'Brak odpowiedzi serwera. Ponów zapis.':error.message||'Nie zapisano danych.')+' Dane robocze pozostają w telefonie.');return false;}
+ finally{clearTimeout(timer);belTestSaving=false;buttons.forEach(b=>b.disabled=false);}
 }
 function finishBellevilleOperation(){
  const s=getBellevilleSession();if(!s||!canBellevilleOperation(belDirection))return;
@@ -474,7 +493,7 @@ function finishBellevilleOperation(){
  const offer=canBellevilleOperation(other)&&!s.operations[other].done;
  bel('belFinishQuestion').textContent=offer?(receipt?'Czy będziesz jeszcze wydawać moduły lub części na tę trasę?':'Czy będziesz jeszcze przyjmować moduły lub części z tej trasy?'):'Zakończyć wizytę?';
  bel('belOther').classList.toggle('hidden',!offer);bel('belOther').textContent=receipt?'Przejdź do wydania':'Przejdź do przyjęcia';
- bel('belFinishExplain').textContent=(offer?'Jeżeli nie, zakończ wizytę. ':'')+'W wersji testowej dane nie są wysyłane do Office.';
+ bel('belFinishExplain').textContent=(offer?'Jeżeli nie, zakończ wizytę. ':'')+'Dane trafią do Office i wydzielonego stanu D1 TEST.';
  bel('belFinishDialog').dataset.from='operation';bel('belFinishDialog').showModal();
 }
 function finishBellevilleSession(){
@@ -482,7 +501,7 @@ function finishBellevilleSession(){
  bel('belFinishTitle').textContent='Zakończenie wizyty';
  bel('belFinishSummary').textContent='Przyjęcie: '+s.operations.PZ.modules.length+' mod. / '+s.operations.PZ.parts.length+' poz. • Wydanie: '+s.operations.WZ.modules.length+' mod. / '+s.operations.WZ.parts.length+' poz.';
  bel('belFinishQuestion').textContent='Czy zakończyć tę wizytę?';
- bel('belOther').classList.add('hidden');bel('belFinishExplain').textContent='Dane testowe zostaną wyczyszczone. Nic nie trafi do Office.';
+ bel('belOther').classList.add('hidden');bel('belFinishExplain').textContent='Dane zostaną zapisane w D1 TEST i Office. Rzeczywisty magazyn nie zmieni się.';
  bel('belFinishDialog').dataset.from='visit';bel('belFinishDialog').showModal();
 }
 function continueBellevilleOther(){
@@ -490,11 +509,12 @@ function continueBellevilleOther(){
  s.operations[belDirection].done=true;if(!saveBellevilleSession(s))return;
  bel('belFinishDialog').close();enterBellevilleOperation(other);
 }
-function confirmBellevilleFinish(){
- if(!getBellevilleSession())return;
+async function confirmBellevilleFinish(){
+ const draft=getBellevilleSession();if(!draft||!await saveBellevilleTest('VISIT',draft))return;
+ const current=getBellevilleSession();if(current?.startedAt!==draft.startedAt||current?.teamId!==draft.teamId)return;
  if(!clearBellevilleSession())return;
  bel('belFinishDialog').close();showBellevilleView('menu');
- bel('bellevilleInfo').textContent='Wizyta testowa zakończona.';
+ bel('bellevilleInfo').textContent='Wizyta TEST zapisana w D1 / Office.';
  bel('bellevilleInfo').classList.remove('hidden');
 }
 function weekOf(date){
@@ -684,10 +704,11 @@ function finishSupply(){
  bel('belSupplySummary').textContent='Ekipa '+d.team+' · Przyjęcie: '+d.lines.filter(x=>x.direction==='PZ').reduce((n,x)=>n+x.qty,0)+' szt. · Wydanie: '+d.lines.filter(x=>x.direction==='WZ').reduce((n,x)=>n+x.qty,0)+' szt.';
  bel('belSupplyFinishDialog').showModal();
 }
-function confirmSupply(){
- const d=getSupplyDraft(),key=supplyKey();if(!d||!key)return;
+async function confirmSupply(){
+ const d=getSupplyDraft(),key=supplyKey();if(!d||!key||!await saveBellevilleTest('SUPPLY',d))return;
+ if(supplyKey()!==key||getSupplyDraft()?.startedAt!==d.startedAt)return;
  try{localStorage.removeItem(key);}catch{belAlert('Nie udało się zakończyć zaopatrzenia.');return;}
- bel('belSupplyFinishDialog').close();supplySelection=null;showBellevilleView('menu');bel('bellevilleInfo').textContent='Zaopatrzenie testowe zakończone.';bel('bellevilleInfo').classList.remove('hidden');
+ bel('belSupplyFinishDialog').close();supplySelection=null;showBellevilleView('menu');bel('bellevilleInfo').textContent='Zaopatrzenie TEST zapisane w D1 / Office.';bel('bellevilleInfo').classList.remove('hidden');
 }
 
 
@@ -823,8 +844,10 @@ function scanModuleInventory(){
 async function finishModuleInventory(){
  const d=getModuleInventory();if(!d)return;
  const ok=d.rows.filter(r=>r.status==='OK').length,nok=d.rows.length-ok;
- if(!await belConfirm('Zakończyć inwentaryzację testową? OK: '+ok+', NOK: '+nok+'. Dane robocze zostaną wyczyszczone. Stany D1 nie zmienią się.'))return;
+ if(!await belConfirm('Zakończyć inwentaryzację testową? OK: '+ok+', NOK: '+nok+'. Zastąpi stan modułów TEST. Rzeczywisty magazyn nie zmieni się.'))return;
  const current=getModuleInventory();if(!current||current.startedAt!==d.startedAt||current.owner!==d.owner)return;
+ if(!await saveBellevilleTest('INVENTORY',current))return;
+ if(getModuleInventory()?.startedAt!==d.startedAt)return;
  try{localStorage.removeItem(moduleInvKey());}catch{belAlert('Nie udało się zakończyć inwentaryzacji.');return;}
  showBellevilleView('menu');
 }
@@ -1006,7 +1029,11 @@ document.addEventListener('DOMContentLoaded', () => {
   document.querySelectorAll('[data-bel-close]').forEach(b=>b.addEventListener('click',()=>bel(b.dataset.belClose).close()));
   document.querySelectorAll('[data-bel-ocr]').forEach(b=>b.addEventListener('click',()=>belAlert('OCR tablic zostanie podłączony później.')));
   bel('belManual').addEventListener('click',openBellevilleEntry);
-  bel('belScan').addEventListener('click',()=>{if(belTab==='modules')openTransportModule(true);else belAlert('Skanowanie części zostanie podłączone osobno. Na razie użyj opcji Ręcznie.');});
+  bel('belScan').addEventListener('click',()=>{if(belTab==='modules')openTransportModule(true);else window.gpbsOpenSupplyScanner?.(code=>{
+   const q=String(code||'').trim().toUpperCase(),matches=supplyCatalog().filter(x=>(x.kody||[]).some(k=>String(k).toUpperCase()===q));
+   if(matches.length!==1)return null;
+   return ()=>{openBellevilleEntry();const input=bel('belEntryPart');if(input)input.value=matches[0].indeks||matches[0].sap||matches[0].nazwa;bel('belEntryQty')?.focus();};
+  });});
   document.querySelectorAll('[data-bel-module-mode]').forEach(b=>b.addEventListener('click',()=>chooseTransportScanMode(b.dataset.belModuleMode)));
   bel('belModuleCapture').addEventListener('click',captureModuleOcr);
   bel('belModuleRotate').addEventListener('click',rotateModuleOcr);

@@ -103,17 +103,20 @@ export async function onRequestPost({request,env}){
   const stamp=str(b.draft?.startedAt,40,true);
   if(!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(stamp))return fail('Brak identyfikatora wersji roboczej.');
   const id=b.kind+':'+stamp;
+  const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(b.draft)));
+  const fingerprint=Array.from(new Uint8Array(bytes),n=>n.toString(16).padStart(2,'0')).join('');
   const rows=await read(env.DB,u);
-  if(rows.some(r=>r.request_id===id))return workerJson({ok:true,replayed:true});
+  const old=rows.find(r=>r.request_id===id);
+  if(old)return JSON.parse(old.payload).fingerprint===fingerprint?workerJson({ok:true,replayed:true}):fail('Ten zapis TEST już istnieje, lecz dane robocze się różnią. Sprawdź Office.',409);
   if(rows.length>=2000)return fail('Limit danych TEST. Wyczyść testy w Office.',409);
-  const e=await normalize(env.DB,u,b.kind,b.draft);
+  const e={...await normalize(env.DB,u,b.kind,b.draft),fingerprint};
   // Validate the entire event against the current isolated snapshot before a single atomic append.
   const last=rows.at(-1)?.seq||0;
   projectTest([...rows,{seq:last+1,payload:e}]);
   const result=await env.DB.prepare('INSERT OR IGNORE INTO belleville_acceptance_test(owner,request_id,payload) SELECT ?,?,? WHERE (SELECT COALESCE(MAX(seq),0) FROM belleville_acceptance_test WHERE owner=?)=?').bind(u.id,id,JSON.stringify(e),u.id,last).run();
   if(!result.meta?.changes){
-   const existing=await env.DB.prepare('SELECT 1 FROM belleville_acceptance_test WHERE owner=? AND request_id=?').bind(u.id,id).first();
-   if(existing)return workerJson({ok:true,replayed:true});
+   const existing=await env.DB.prepare('SELECT payload FROM belleville_acceptance_test WHERE owner=? AND request_id=?').bind(u.id,id).first();
+   if(existing)return JSON.parse(existing.payload).fingerprint===fingerprint?workerJson({ok:true,replayed:true}):fail('Ten zapis TEST już istnieje, lecz dane robocze się różnią. Sprawdź Office.',409);
    return fail('Stan TEST zmienił się. Ponów zapis.',409);
   }
   return workerJson({ok:true});
