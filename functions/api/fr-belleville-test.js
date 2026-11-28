@@ -1,0 +1,121 @@
+// Owner-only acceptance testing. Never updates warehouse_stock, real plans or production documents.
+import {verifyWorkerSession,workerAuthReady,workerJson} from '../../lib/pl-worker-auth.js';
+import {verifyRememberSession} from '../../lib/pl-office-remember.js';
+import {projectTest,testKey} from '../../lib/belleville-test-ledger.js';
+const fail=(message,status=400)=>workerJson({ok:false,error:message},status);
+const owner=u=>u?.role==='ADMIN'&&String(u.nickname||'').trim().toUpperCase()==='JJ'&&u.markets?.FR===true;
+const str=(v,max=150,required=false)=>{
+ if(v==null)v='';
+ if(typeof v!=='string'||v.length>max||required&&!v.trim())throw Error('Nieprawidłowe pole TEST.');
+ return v.trim();
+};
+const array=(v,max=1000)=>{if(!Array.isArray(v)||v.length>max)throw Error('Nieprawidłowa lista TEST.');return v;};
+const qty=v=>{if(!Number.isSafeInteger(v)||v<1||v>100000)throw Error('Nieprawidłowa ilość TEST.');return v;};
+function mod(m){
+ const serial=str(m?.serial,100,true).replace(/\s+/g,'').toUpperCase(),type=testKey(str(m?.type,60,true)),status=m?.status;
+ if(!/^[A-Z0-9][A-Z0-9._/-]*$/.test(serial)||!/\d/.test(serial)||!['OK','NOK'].includes(status))throw Error('Nieprawidłowy moduł TEST.');
+ return {serial,type,status};
+}
+function modules(v){
+ const list=array(v).map(mod);
+ if(new Set(list.map(m=>m.serial)).size!==list.length)throw Error('Powtórzony numer seryjny TEST.');
+ return list;
+}
+async function ensure(db){
+ await db.prepare('CREATE TABLE IF NOT EXISTS belleville_acceptance_test (seq INTEGER PRIMARY KEY AUTOINCREMENT, owner TEXT NOT NULL, request_id TEXT NOT NULL, payload TEXT NOT NULL, UNIQUE(owner,request_id))').run();
+}
+async function read(db,user){
+ return (await db.prepare('SELECT seq,request_id,payload FROM belleville_acceptance_test WHERE owner=? ORDER BY seq LIMIT 2001').bind(user.id).all()).results||[];
+}
+function meta(user){
+ const now=new Date(),date=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Paris',year:'numeric',month:'2-digit',day:'2-digit'}).format(now);
+ const time=new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/Paris',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(now);
+ const d=new Date(date+'T00:00:00Z');d.setUTCDate(d.getUTCDate()+4-(d.getUTCDay()||7));
+ const week=Math.ceil(((d-Date.UTC(d.getUTCFullYear(),0,1))/86400000+1)/7);
+ return {date,time,week,worker:user.nickname||'JJ'};
+}
+async function partResolver(db){
+ const rows=(await db.prepare('SELECT id,name,part_number,sap_number FROM parts').all()).results||[];
+ const byId=new Map(rows.map(p=>[String(p.id),p])),byAlias=new Map();
+ for(const p of rows)for(const v of [p.id,p.name,p.part_number,p.sap_number]){
+  const k=testKey(v);if(!k)continue;
+  const found=byAlias.get(k)||new Map();found.set(p.id,p);byAlias.set(k,found);
+ }
+ return p=>{
+  const id=str(p?.partId,120),name=str(p?.name,250,true),amount=qty(p?.qty);
+  let row=id?byId.get(id):null;
+  if(id&&!row)throw Error('Brak części w katalogu: '+name);
+  if(!id){const found=byAlias.get(testKey(name));if(found?.size>1)throw Error('Niejednoznaczna część: '+name+'. Podaj indeks SAP.');if(found?.size===1)row=[...found.values()][0];}
+  return {key:row?'PART:'+row.id:'TEST:'+testKey(name),name:row?.name||name,sap:row?.sap_number||row?.part_number||'TEST',qty:amount};
+ };
+}
+async function normalize(db,user,kind,d){
+ if(!d||typeof d!=='object')throw Error('Brak danych TEST.');
+ const m=meta(user),features=user.features||{};
+ if(kind==='VISIT'){
+  const resolve=await partResolver(db),operations={};
+  for(const dir of ['PZ','WZ']){
+   const op=d.operations?.[dir],ms=modules(op?.modules),ps=array(op?.parts).map(resolve);
+   if((ms.length||ps.length)&&features[dir.toLowerCase()]===false)throw Error('Brak uprawnień '+dir);
+   operations[dir]={modules:ms,parts:ps};
+  }
+  if(!Object.values(operations).some(x=>x.modules.length||x.parts.length))throw Error('Brak pozycji do zapisania.');
+  return {...m,kind,route:str(d.route,100,true),plate:str(d.plate,80,true),carrier:str(d.carrier,200),driver:str(d.driver,150),trailer:str(d.trailer,80),loadingPlanId:str(d.loadingPlanId,100),operations};
+ }
+ if(kind==='SUPPLY'){
+  const resolve=await partResolver(db),lines=array(d.lines).map(p=>{
+   if(!['PZ','WZ'].includes(p?.direction)||features[p.direction.toLowerCase()]===false)throw Error('Brak uprawnień do operacji.');
+   return {...resolve(p),direction:p.direction};
+  });
+  if(!lines.length)throw Error('Brak pozycji do zapisania.');
+  return {...m,kind,team:str(d.team,100,true),lines};
+ }
+ if(kind==='INVENTORY'){
+  if(features.inventory===false)throw Error('Brak uprawnień do inwentaryzacji.');
+  return {...m,kind,rows:modules(d.rows)};
+ }
+ throw Error('Nieznana operacja TEST.');
+}
+export async function onRequestGet({request,env}){
+ try{
+  if(!workerAuthReady(env)||!env.DB)return fail('D1 niedostępne.',503);
+  const u=await verifyWorkerSession(request,env)||await verifyRememberSession(request,env);
+  if(!owner(u)||!u.apps?.office)return fail('Brak dostępu do danych TEST.',403);
+  await ensure(env.DB);const rows=await read(env.DB,u);
+  return workerJson({ok:true,...projectTest(rows)});
+ }catch(e){return fail('Nie udało się odczytać danych TEST.',503);}
+}
+export async function onRequestPost({request,env}){
+ if(request.headers.get('Origin')!==new URL(request.url).origin)return fail('Niedozwolona domena.',403);
+ if(!(request.headers.get('Content-Type')||'').startsWith('application/json'))return fail('Wymagany JSON.',415);
+ try{
+  if(!workerAuthReady(env)||!env.DB)return fail('D1 niedostępne.',503);
+  const raw=await request.text();if(raw.length>220000)return fail('Za duża operacja TEST.',413);
+  const b=JSON.parse(raw);
+  const u=await verifyWorkerSession(request,env)||(b.kind==='RESET'?await verifyRememberSession(request,env):null);
+  if(!owner(u)||!(b.kind==='RESET'?u.apps?.office:u.apps?.mobile))return fail('Tryb TEST dostępny tylko na koncie właściciela JJ.',403);
+  await ensure(env.DB);
+  if(b.kind==='RESET'){
+   if(b.confirm!=='BELLEVILLE-TEST')return fail('Brak potwierdzenia.');
+   await env.DB.prepare('DELETE FROM belleville_acceptance_test WHERE owner=?').bind(u.id).run();
+   return workerJson({ok:true});
+  }
+  const stamp=str(b.draft?.startedAt,40,true);
+  if(!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(stamp))return fail('Brak identyfikatora wersji roboczej.');
+  const id=b.kind+':'+stamp;
+  const rows=await read(env.DB,u);
+  if(rows.some(r=>r.request_id===id))return workerJson({ok:true,replayed:true});
+  if(rows.length>=2000)return fail('Limit danych TEST. Wyczyść testy w Office.',409);
+  const e=await normalize(env.DB,u,b.kind,b.draft);
+  // Validate the entire event against the current isolated snapshot before a single atomic append.
+  const last=rows.at(-1)?.seq||0;
+  projectTest([...rows,{seq:last+1,payload:e}]);
+  const result=await env.DB.prepare('INSERT OR IGNORE INTO belleville_acceptance_test(owner,request_id,payload) SELECT ?,?,? WHERE (SELECT COALESCE(MAX(seq),0) FROM belleville_acceptance_test WHERE owner=?)=?').bind(u.id,id,JSON.stringify(e),u.id,last).run();
+  if(!result.meta?.changes){
+   const existing=await env.DB.prepare('SELECT 1 FROM belleville_acceptance_test WHERE owner=? AND request_id=?').bind(u.id,id).first();
+   if(existing)return workerJson({ok:true,replayed:true});
+   return fail('Stan TEST zmienił się. Ponów zapis.',409);
+  }
+  return workerJson({ok:true});
+ }catch(e){return fail(e?.message||'Nie zapisano danych TEST.');}
+}
