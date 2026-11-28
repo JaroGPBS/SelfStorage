@@ -326,7 +326,7 @@ function openTransportModule(scan=true,existingSerial=null){
  for(const b of document.querySelectorAll('[data-bel-module-mode]'))b.setAttribute('aria-pressed','false');
  refreshTransportModuleTypes();
  bel('belModuleScanDialog').showModal();
- if(!scan)bel('belModuleSerial').focus();else bel('belModuleOcrMode').focus();
+ if(!scan)bel('belModuleSerial').focus();else {bel('belModuleOcrMode').focus({preventScroll:true});bel('belModuleScanDialog').scrollTop=0;}
 }
 function chooseTransportScanMode(mode){
  if(!transportModuleEdit||!bel('belModuleScanDialog').open)return;
