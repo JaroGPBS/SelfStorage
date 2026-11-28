@@ -137,9 +137,30 @@ let inventoryPinGrant=null,inventoryPinRequest=0;
 function inventoryUnlocked(){
  return !!inventoryPinGrant&&inventoryPinGrant===String(loadState()?.team?.id||'')&&canBellevilleOperation('INVENTORY');
 }
+function isInventoryOwner(saved=loadState()){
+ return normalizeRoleLabel(saved?.team?.rola)==='ADMIN'&&String(saved?.team?.nazwa||'').trim().toUpperCase()==='JJ';
+}
+async function openOwnerInventory(){
+ const button=bel('belInventoryStart'),owner=String(loadState()?.team?.id||'');
+ if(button.disabled||!isInventoryOwner()||!canBellevilleOperation('INVENTORY'))return;
+ const token=++inventoryPinRequest;
+ const active=()=>token===inventoryPinRequest&&bellevilleView==='menu'&&bel('screenBelleville').classList.contains('active')&&owner===String(loadState()?.team?.id||'')&&isInventoryOwner()&&canBellevilleOperation('INVENTORY');
+ button.disabled=true;
+ const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),12000);
+ try{
+  if(!navigator.onLine)throw Error('Do odblokowania inwentaryzacji potrzebne jest połączenie z internetem.');
+  const response=await fetch('/api/fr',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'ODBLOKUJ_INWENTARYZACJE_BELLEVILLE',payload:{}}),signal:controller.signal});
+  const data=await response.json();
+  if(!active())return;
+  if(!response.ok||!data.ok)throw Error(data.error||'Nie udało się odblokować inwentaryzacji.');
+  inventoryPinGrant=owner;showBellevilleView('inventory');
+ }catch(error){if(active())belAlert(error.name==='AbortError'?'Brak odpowiedzi serwera. Spróbuj ponownie.':error.message||'Nie udało się odblokować inwentaryzacji.');}
+ finally{clearTimeout(timer);button.disabled=false;}
+}
 function openInventoryPin(){
  if(!canBellevilleOperation('INVENTORY'))return;
  inventoryPinGrant=null;inventoryPinRequest++;
+ if(isInventoryOwner()){void openOwnerInventory();return;}
  const dialog=bel('belInventoryPinDialog');
  bel('belInventoryPin').value='';bel('belInventoryPinStatus').textContent='';
  bel('belInventoryPinSubmit').disabled=false;
@@ -230,7 +251,7 @@ function clearBellevilleSession(){
 }
 function showBellevilleView(view){
  if(['inventory','moduleInventory'].includes(view)&&!inventoryUnlocked())view='menu';
- if(!['inventory','moduleInventory'].includes(view))inventoryPinGrant=null;
+ if(!['inventory','moduleInventory'].includes(view)){inventoryPinGrant=null;inventoryPinRequest++;}
  bellevilleView=view;
  bel('belMainTitle').textContent=view==='inventory'?'Inwentaryzacja':'Belleville';
  const sections={menu:'bellevilleMenuView',form:'bellevilleTransportForm',visit:'bellevilleVisitView',operation:'bellevilleOperationView',supplyForm:'belSupplyForm',supply:'belSupplyWork',inventory:'belInventoryMenu',moduleInventory:'belModuleInventoryWork'};

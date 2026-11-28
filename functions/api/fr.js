@@ -667,6 +667,9 @@ export async function onRequestPost({request,env}){
       if(user.role==='EKIPA'||user.features?.inventory===false)return fail('Brak uprawnień do inwentaryzacji.',403);
       if(!isOwnerAdmin(user)&&!(await mobileWarehouses(env.DB,user)).some(w=>String(w.nazwa||'').toLowerCase().includes('belleville')))return fail('Brak dostępu do Belleville.',403);
       try{
+        // Only the protected owner identified by the verified worker session
+        // is exempt from the separate warehouse inventory PIN.
+        if(isOwnerAdmin(user))return workerJson({ok:true});
         const result=await verifyInventoryPin(env,user.id,body.payload?.pin);
         return result.ok?workerJson({ok:true}):fail(result.error,result.status);
       }catch(error){console.error('Inventory PIN verify failed',error?.name||'Error');return fail('Nie można zweryfikować PIN-u. Spróbuj ponownie.',503);}
