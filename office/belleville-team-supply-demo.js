@@ -2,7 +2,7 @@
    Bez API, bez zapisu w D1, bez korekt stanu magazynowego. */
 (()=>{
   'use strict';
-  const VISIT={
+  const EXAMPLE={
     id:'ZE-0001',
     date:'2026-11-26',
     time:'10:45',
@@ -22,19 +22,23 @@
   const esc=value=>String(value??'').replace(/[&<>"']/g,char=>({
     '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'
   })[char]);
-  const sum=key=>VISIT.lines.reduce((total,line)=>total+line[key],0);
-  const countPositions=key=>VISIT.lines.filter(line=>line[key]>0).length;
+  let testVisits=null;
+  const visits=()=>testVisits===null?[EXAMPLE]:testVisits;
+  const setTestVisits=items=>{testVisits=Array.isArray(items)?items:null;};
+  const find=id=>visits().find(v=>v.id===id);
+  const sum=(v,key)=>v.lines.reduce((total,line)=>total+line[key],0);
+  const countPositions=(v,key)=>v.lines.filter(line=>line[key]>0).length;
   const formatDate=value=>value.slice(8,10)+'.'+value.slice(5,7)+'.'+value.slice(0,4);
   const number=value=>value>0?String(value):'—';
   const positionWord=value=>value===1?'pozycja':
     (value%10>=2&&value%10<=4&&(value%100<12||value%100>14)?'pozycje':'pozycji');
-  const summaryLabel=(key,label)=>'<span>'+label+': <strong>'+countPositions(key)+' poz.</strong></span>';
-  const rows=VISIT.lines.map(line=>
+  const summaryLabel=(v,key,label)=>'<span>'+label+': <strong>'+countPositions(v,key)+' poz.</strong></span>';
+  const rowsFor=VISIT=>VISIT.lines.map(line=>
     '<tr><td>'+esc(line.sap)+'</td><td>'+esc(line.name)+'</td>'+
     '<td class="bel-service-qty bel-service-in">'+number(line.received)+'</td>'+
     '<td class="bel-service-qty bel-service-out">'+number(line.issued)+'</td></tr>'
   ).join('');
-  function render(search,expanded){
+  function renderVisit(VISIT,search,expanded){
     const query=String(search||'').trim().toLocaleLowerCase('pl');
     const haystack=[VISIT.id,VISIT.date,formatDate(VISIT.date),VISIT.crew,VISIT.worker,
       VISIT.warehouse,...VISIT.lines.flatMap(line=>[line.sap,line.name])].join(' ')
@@ -42,11 +46,11 @@
     const visible=!query||haystack.includes(query);
     const open=expanded===VISIT.id;
     const head='<div class="bel-service-demo-banner">'+
-      '<strong>Wizyta pokazowa · dane fikcyjne</strong>'+
-      '<span>Nie wpływa na stany Belleville i nie zapisuje się do D1.</span></div>';
+      '<strong>'+(VISIT.test?'D1 TEST · dane fikcyjne':'Wizyta pokazowa · dane fikcyjne')+'</strong>'+
+      '<span>'+(VISIT.test?'Zapis w wydzielonej bazie testowej.':'Nie wpływa na stany Belleville i nie zapisuje się do D1.')+'</span></div>';
     if(!visible)return {html:head+'<div class="empty">Nie znaleziono wizyt.</div>',shown:0,total:1};
-    const receivedPositions=countPositions('received');
-    const issuedPositions=countPositions('issued');
+    const receivedPositions=countPositions(VISIT,'received');
+    const issuedPositions=countPositions(VISIT,'issued');
     const comment=String(VISIT.note||'').trim();
     const commentMark=comment?'<span class="bel-service-comment-mark" title="Dodano komentarz" aria-label="Dodano komentarz">✎</span>':'';
     const commentPanel=comment?'<aside class="bel-service-comment"><strong>Komentarz</strong><p>'+esc(comment)+'</p></aside>':'';
@@ -56,10 +60,10 @@
       '<div class="bel-service-expanded-grid">'+
       '<div class="bel-service-table-scroll"><table class="bel-service-lines"><thead>'+
       '<tr><th>Indeks SAP</th><th>Nazwa części</th><th>Przyjęto</th><th>Wydano</th></tr>'+
-      '</thead><tbody>'+rows+'</tbody>'+
+      '</thead><tbody>'+rowsFor(VISIT)+'</tbody>'+
       '<tfoot><tr><td colspan="2">RAZEM</td>'+
-      '<td class="bel-service-qty bel-service-in">'+sum('received')+'</td>'+
-      '<td class="bel-service-qty bel-service-out">'+sum('issued')+'</td>'+
+      '<td class="bel-service-qty bel-service-in">'+sum(VISIT,'received')+'</td>'+
+      '<td class="bel-service-qty bel-service-out">'+sum(VISIT,'issued')+'</td>'+
       '</tr></tfoot></table></div>'+commentPanel+'</div>'+
       '</div></td></tr>';
     const table='<div class="bel-service-table-scroll"><table class="table bel-service-demo-table">'+
@@ -80,8 +84,13 @@
       '</td></tr>'+(open?details:'')+'</tbody></table></div>';
     return {html:head+table,shown:1,total:1};
   }
+  function render(search,expanded){
+    const entries=visits(),visible=entries.map(v=>renderVisit(v,search,expanded)).filter(r=>r.shown);
+    if(!visible.length)return {html:'<div class="empty">Brak zapisanych wizyt TEST.</div>',shown:0,total:entries.length};
+    return {html:visible.map(r=>r.html).join(''),shown:visible.length,total:entries.length};
+  }
   function printHtml(id){
-    if(id!==VISIT.id)return null;
+    const VISIT=find(id);if(!VISIT)return null;
     const field=(title,value)=>'<div class="doc-print-field"><span>'+esc(title)+
       '</span><strong>'+esc(value)+'</strong></div>';
     const signature=(title,subtitle)=>'<div class="doc-print-signature">'+
@@ -119,7 +128,7 @@
         '<th>Lp.</th><th>Indeks SAP</th><th>Nazwa części</th><th>Przyjęto</th><th>Wydano</th>'+
       '</tr></thead><tbody>'+printRows+'</tbody></table>'+
       '<div class="doc-print-totals"><span>Pozycji: <strong>'+VISIT.lines.length+'</strong></span>'+
-        summaryLabel('received','Przyjęto')+summaryLabel('issued','Wydano')+'</div>'+
+        summaryLabel(VISIT,'received','Przyjęto')+summaryLabel(VISIT,'issued','Wydano')+'</div>'+
       printComment+
       '<div class="doc-print-bottom">'+
         '<div class="doc-print-notes"><strong>Uwagi:</strong><div></div><div></div><div></div><div></div></div>'+
@@ -129,5 +138,5 @@
         '</div>'+
       '</div></div>';
   }
-  window.GPBSBellevilleTeamSupplyDemo={render,printHtml,id:VISIT.id};
+  window.GPBSBellevilleTeamSupplyDemo={render,printHtml,find,setTestVisits,id:EXAMPLE.id};
 })();

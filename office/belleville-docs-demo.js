@@ -97,7 +97,10 @@
   // Imported PZ records are kept only in the current page's memory, never
   // committed to source, browser storage, D1, or transmitted to a server.
   const localDocuments=new Map();
-  const byId=id=>localDocuments.get(id)||DEMO_DOCUMENTS.find(doc=>doc.id===id)||null;
+  let testDocuments=null;
+  const activeDocs=()=>testDocuments===null?DEMO_DOCUMENTS:testDocuments;
+  const setTestDocuments=docs=>{testDocuments=Array.isArray(docs)?docs:null;};
+  const byId=id=>localDocuments.get(id)||activeDocs().find(doc=>doc.id===id)||null;
   function importPz(raw){
     const value=typeof raw==='string'?JSON.parse(raw):raw;
     if(!value||value.direction!=='PZ'||typeof value.id!=='string'||!/^PZ-\d{4,8}$/.test(value.id))
@@ -129,9 +132,9 @@
     localDocuments.set(doc.id,doc);
     return doc.id;
   }
-  function clearLocal(){localDocuments.clear();}
+  function clearLocal(){localDocuments.clear();testDocuments=null;}
   const related=doc=>doc.visit
-    ?DEMO_DOCUMENTS.find(item=>item.visit===doc.visit&&item.direction!==doc.direction):null;
+    ?activeDocs().find(item=>item.visit===doc.visit&&item.direction!==doc.direction):null;
   const groupModules=modules=>{
     const groups=new Map();
     for(const item of modules){
@@ -172,7 +175,7 @@
       :'<p class="belleville-doc-muted">Brak części w tej operacji.</p>';
     return '<div class="belleville-doc-detail">'+
       '<div class="belleville-doc-detail-head"><strong>'+escape(doc.id)+'</strong>'+
-      '<span>'+(doc.localImport?'IMPORT LOKALNY · DO WYDRUKU':'DANE FIKCYJNE · PODGLĄD')+'</span></div>'+
+      '<span>'+(doc.test?'D1 TEST · DANE FIKCYJNE':doc.localImport?'IMPORT LOKALNY · DO WYDRUKU':'DANE FIKCYJNE · PODGLĄD')+'</span></div>'+
       '<div class="belleville-doc-top-grid">'+
         '<div class="belleville-doc-meta">'+
           '<div class="belleville-doc-field-carrier"><span>Przewoźnik</span><strong>'+escape(doc.carrier)+'</strong></div>'+
@@ -208,7 +211,7 @@
   };
   function render(view,search,expanded){
     const direction=view==='wz'?'WZ':'PZ';
-    const documents=[...localDocuments.values(),...DEMO_DOCUMENTS].filter(d=>d.direction===direction);
+    const documents=[...localDocuments.values(),...activeDocs()].filter(d=>d.direction===direction);
     const list=documents
       .filter(d=>matches(d,String(search||'').trim().toLocaleLowerCase('pl')))
       .sort((a,b)=>b.date.localeCompare(a.date)||b.time.localeCompare(a.time));
@@ -244,7 +247,7 @@
     }).join('')||'<tr><td class="belleville-doc-no-results" colspan="'+(direction==='WZ'?'10':'9')+'">Brak pasujących dokumentów pokazowych.</td></tr>';
     return {
       html:'<div class="belleville-doc-demo">'+
-        '<p class="belleville-doc-banner">'+(direction==='PZ'?'DOKUMENTY POKAZOWE / IMPORT LOKALNY. Bez zapisu do D1 i zmiany stanów. <button type="button" class="belleville-doc-action" data-belleville-import-pz>Wczytaj PZ z pliku</button><input type="file" accept=".json,application/json" data-belleville-import-file hidden>':'DANE FIKCYJNE — PODGLĄD UKŁADU. Nic nie zapisuje się do D1 ani nie zmienia stanów magazynowych.')+'</p>'+
+        '<p class="belleville-doc-banner">'+(testDocuments!==null?'DOKUMENTY TESTOWE Z D1. Nie zmieniają rzeczywistego magazynu.':direction==='PZ'?'DOKUMENTY POKAZOWE / IMPORT LOKALNY. Bez zapisu do D1 i zmiany stanów. <button type="button" class="belleville-doc-action" data-belleville-import-pz>Wczytaj PZ z pliku</button><input type="file" accept=".json,application/json" data-belleville-import-file hidden>':'DANE FIKCYJNE — PODGLĄD UKŁADU. Nic nie zapisuje się do D1 ani nie zmienia stanów magazynowych.')+'</p>'+
         '<div class="belleville-doc-table-scroll">'+
         '<table class="table belleville-doc-table"><thead><tr>'+
         '<th>Numer '+direction+'</th><th>Tydz.</th><th>Trasa</th>'+
@@ -285,6 +288,7 @@
     const nok=doc.modules.filter(item=>item.status==='NOK').length;
     return {direction:doc.direction,localImport:!!doc.localImport,html:
       '<div class="belleville-demo-print">'+
+        (doc.test?'<p style="font-weight:bold;text-align:center">TEST — DANE FIKCYJNE — NIE JEST DOKUMENTEM MAGAZYNOWYM</p>':'')+
         '<div class="doc-print-letterhead">'+
           '<div class="doc-print-brand"><img class="belleville-demo-print-logo" src="./gpbs-logo-print.svg?v=1" alt="Logo GPBS"></div>'+
           '<div class="belleville-demo-print-heading">'+
@@ -497,5 +501,5 @@
       '</div>'
     };
   }
-  window.GPBSBellevilleDocsDemo={render,printHtml,cmrHtml,find:byId,importPz,clearLocal};
+  window.GPBSBellevilleDocsDemo={render,printHtml,cmrHtml,find:byId,importPz,clearLocal,setTestDocuments};
 })();
