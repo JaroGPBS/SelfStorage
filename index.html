@@ -14,7 +14,7 @@
   <link rel="apple-touch-icon" href="./icons/app-icon-192.png?v=8">
   <link rel="stylesheet" href="./css/app.css?v=8">
   <link rel="stylesheet" href="./css/warehouse.css?v=22">
-  <link rel="stylesheet" href="./css/theme-gpbs.css?v=25">
+  <link rel="stylesheet" href="./css/theme-gpbs.css?v=26">
   <style>
     .toast {
       top: 40%;
@@ -161,12 +161,12 @@
     }
     #gpbsPolandWorkspace[hidden] { display: none !important; }
   </style>
-  <script type="module" src="./js/app.js?v=106"></script>
+  <script type="module" src="./js/app.js?v=107"></script>
   <script type="module" src="./js/offline.js"></script>
   <script type="module" src="./js/operation-flow.js?v=2"></script>
   <script type="module" src="./js/manual-part.js?v=2"></script>
   <script type="module" src="./js/auth.js?v=3"></script>
-  <script type="module" src="./js/admin-ui.js?v=31"></script>
+  <script type="module" src="./js/admin-ui.js?v=32"></script>
 </head>
 <body>
   <div class="app-shell">
@@ -397,8 +397,16 @@
             <h3 id="belModuleScanTitle">Skanowanie modułu</h3>
             <div id="belModuleQrViewport" class="hidden"><div id="belModuleQrReader"></div></div>
             <div id="belModuleOcrFrame" class="bel-module-ocr-frame hidden"><video id="belModuleVideo" autoplay playsinline muted></video><span aria-hidden="true"></span></div>
+            <div id="belModuleZoom" class="bel-module-zoom hidden" role="group" aria-label="Powiększenie OCR">
+              <button type="button" class="btn btn-ghost" data-zoom="1" aria-pressed="true">1×</button>
+              <button type="button" class="btn btn-ghost" data-zoom="2" aria-pressed="false">2×</button>
+              <button type="button" class="btn btn-ghost" data-zoom="3" aria-pressed="false">3×</button>
+            </div>
             <div class="bel-module-ocr-actions"><button id="belModuleCapture" class="btn gpbs-menu-btn hidden" type="button">Odczytaj</button><button id="belModuleRotate" class="btn btn-ghost hidden" type="button">Obrót: Auto</button></div>
             <p id="belModuleScanStatus" role="status"></p>
+            <div id="belModuleOcrChoices" class="hidden">
+              <div id="belModuleOcrCandidates" class="bel-ocr-candidates"></div>
+            </div>
             <div id="belModuleReview">
             <label class="field-label" for="belModuleSerial">Numer seryjny</label>
             <div id="belModuleSerialPreview" class="bel-module-serial-preview" aria-hidden="true">—</div>

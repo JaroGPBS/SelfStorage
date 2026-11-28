@@ -1,6 +1,6 @@
 import { loadState } from './storage.js';
 import './install.js?v=1';
-import {startModuleCapture,stopModuleCapture,captureModuleOcr,rotateModuleOcr,requestModuleTiltPermission} from './belleville-module-scan.js?v=5';
+import {startModuleCapture,stopModuleCapture,captureModuleOcr,rotateModuleOcr,requestModuleTiltPermission,setModuleOcrZoom} from './belleville-module-scan.js?v=6';
 
 function normalizeRoleLabel(value) {
   const role = String(value || '').trim().toUpperCase();
@@ -353,6 +353,7 @@ function openTransportModule(scan=true,existingSerial=null){
  transportModuleEdit={teamId:s.teamId,startedAt:s.startedAt,direction:belDirection,originalSerial:existing?.serial||null};
  bel('belModuleScanTitle').textContent=existing?'Edytuj moduł':scan?'Skanowanie modułu':'Dodaj moduł ręcznie';
  bel('belModuleScanModes').classList.toggle('hidden',!scan);
+ clearTransportOcrChoices();
  bel('belModuleSerial').value=existing?.serial||'';
  bel('belModuleType').replaceChildren(new Option('Wybierz typ modułu',''));
  if(existing)bel('belModuleType').append(new Option(existing.type,existing.type));
@@ -365,20 +366,51 @@ function openTransportModule(scan=true,existingSerial=null){
  bel('belModuleScanDialog').showModal();
  if(!scan)bel('belModuleSerial').focus();else {bel('belModuleOcrMode').focus({preventScroll:true});bel('belModuleScanDialog').scrollTop=0;}
 }
+function clearTransportOcrChoices(){
+ bel('belModuleOcrChoices').classList.add('hidden');
+ bel('belModuleOcrCandidates').replaceChildren();
+}
+function acceptTransportSerial(value){
+ const serial=moduleInvSerial(value);
+ if(!moduleInvValidSerial(serial)||!/\d/.test(serial)){bel('belModuleScanStatus').textContent='Nieprawidłowy numer. Wpisz go ręcznie lub zeskanuj ponownie.';return;}
+ if(supplyCatalog().some(p=>(p.kody||[]).some(k=>moduleInvSerial(k)===serial))){bel('belModuleScanStatus').textContent='To kod części, nie modułu.';return;}
+ clearTransportOcrChoices();
+ bel('belModuleSerial').value=serial;refreshTransportModuleTypes(false);
+ bel('belModuleScanStatus').textContent='Sprawdź numer i zatwierdź.';
+}
+function showTransportOcrResults(values){
+ const serials=[...new Set(values.map(moduleInvSerial))].filter(s=>moduleInvValidSerial(s)&&/\d/.test(s)&&!supplyCatalog().some(p=>(p.kody||[]).some(k=>moduleInvSerial(k)===s)));
+ if(serials.length===1){acceptTransportSerial(serials[0]);return;}
+ if(!serials.length){bel('belModuleScanStatus').textContent='Nie rozpoznano numeru seryjnego modułu. Wpisz go ręcznie lub ponów odczyt.';return;}
+ clearTransportOcrChoices();
+ bel('belModuleSerial').value='';refreshTransportModuleTypes(false);
+ const root=bel('belModuleOcrCandidates');
+ for(const serial of serials){
+  const button=node('button',null,'btn gpbs-menu-btn bel-ocr-candidate');button.type='button';
+  const display=node('span',null,'bel-ocr-candidate-serial');fillTransportSerial(display,serial);button.append(display);
+  const matches=moduleInvMatches(serial);
+  if(matches.length)button.append(node('small',matches.map(p=>p.typeName||p.moduleType).join(' / ')));
+  button.onclick=()=>acceptTransportSerial(serial);root.append(button);
+ }
+ bel('belModuleOcrChoices').classList.remove('hidden');
+ bel('belModuleScanStatus').textContent='Znaleziono kilka możliwych numerów. Wybierz właściwy lub wpisz go ręcznie.';
+ bel('belModuleScanDialog').scrollTop=0;
+}
 function chooseTransportScanMode(mode){
  if(!transportModuleEdit||!bel('belModuleScanDialog').open)return;
  if(mode==='OCR')requestModuleTiltPermission();
+ clearTransportOcrChoices();
  for(const b of document.querySelectorAll('[data-bel-module-mode]'))b.setAttribute('aria-pressed',String(b.dataset.belModuleMode===mode));
  bel('belModuleCapture').disabled=false;
  void startModuleCapture(mode,value=>{
   if(!bel('belModuleScanDialog').open)return;
-  const serial=moduleInvSerial(value);
-  if(!moduleInvValidSerial(serial)||!/\d/.test(serial)){bel('belModuleScanStatus').textContent='Nieprawidłowy numer. Wpisz go ręcznie lub zeskanuj ponownie.';return;}
-  if(supplyCatalog().some(p=>(p.kody||[]).some(k=>moduleInvSerial(k)===serial))){bel('belModuleScanStatus').textContent='To kod części, nie modułu.';return;}
-  bel('belModuleSerial').value=serial;refreshTransportModuleTypes(false);
-  bel('belModuleScanStatus').textContent='Sprawdź numer i zatwierdź.';
   for(const b of document.querySelectorAll('[data-bel-module-mode]'))b.setAttribute('aria-pressed','false');
- },status=>{if(bel('belModuleScanDialog').open)bel('belModuleScanStatus').textContent=status;});
+  if(Array.isArray(value))showTransportOcrResults(value);
+  else acceptTransportSerial(value);
+ },status=>{if(bel('belModuleScanDialog').open)bel('belModuleScanStatus').textContent=status;},{
+  prefixes:moduleInvPrefixes().map(p=>p.prefix),
+  excluded:supplyCatalog().flatMap(p=>p.kody||[])
+ });
 }
 function submitTransportModule(event){
  event.preventDefault();const s=getBellevilleSession(),edit=transportModuleEdit;
@@ -954,7 +986,8 @@ document.addEventListener('DOMContentLoaded', () => {
   document.querySelectorAll('[data-bel-module-mode]').forEach(b=>b.addEventListener('click',()=>chooseTransportScanMode(b.dataset.belModuleMode)));
   bel('belModuleCapture').addEventListener('click',captureModuleOcr);
   bel('belModuleRotate').addEventListener('click',rotateModuleOcr);
-  bel('belModuleSerial').addEventListener('input',()=>refreshTransportModuleTypes());
+  bel('belModuleZoom').querySelectorAll('button[data-zoom]').forEach(b=>b.addEventListener('click',()=>void setModuleOcrZoom(b.dataset.zoom)));
+  bel('belModuleSerial').addEventListener('input',()=>{clearTransportOcrChoices();refreshTransportModuleTypes();});
   bel('belModuleScanForm').addEventListener('submit',submitTransportModule);
   bel('belModuleScanDialog').addEventListener('close',()=>{void stopModuleCapture();transportModuleEdit=null;});
   document.addEventListener('visibilitychange',()=>{if(document.hidden&&bel('belModuleScanDialog').open){void stopModuleCapture();bel('belModuleScanStatus').textContent='Aparat wyłączony. Wybierz ponownie OCR lub QR.';}});

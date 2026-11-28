@@ -6,6 +6,7 @@ const loads=new Map();
 const el=id=>document.getElementById(id);
 let generation=0,queue=Promise.resolve(),qr=null,stream=null,worker=null,ocrMode=null,busy=false;
 let orientationMode='auto',sensorAngle=0,ocrAngle=0,orientationWatching=false;
+let zoomBusy=false,zoomRevision=0,hardwareZoom=null;
 const orientationLabels={auto:'Auto',right:'Prawo',left:'Lewo',upright:'Pion'};
 function effectiveOcrAngle(mode,angle,landscape){
  if(mode==='right')return 90;
@@ -71,6 +72,42 @@ function loadScript(src,globalName){
  }).catch(e=>{loads.delete(src);throw e;});
  loads.set(src,p);return p;
 }
+function resetZoom(){
+ zoomRevision++;zoomBusy=false;hardwareZoom=null;
+ el('belModuleVideo').style.transform='';
+ el('belModuleZoom').classList.add('hidden');
+ for(const b of el('belModuleZoom').querySelectorAll('button')){b.disabled=false;b.setAttribute('aria-pressed',String(b.dataset.zoom==='1'));}
+}
+async function configureCamera(track){
+ let caps={};try{caps=track.getCapabilities?.()||{};}catch{}
+ if(caps.focusMode?.includes('continuous')){
+  try{await track.applyConstraints({advanced:[{focusMode:'continuous'}]});}catch{}
+ }
+ return caps.zoom&&Number.isFinite(caps.zoom.min)&&Number.isFinite(caps.zoom.max)?caps.zoom:null;
+}
+export async function setModuleOcrZoom(value){
+ const level=Number(value),context=ocrMode,track=stream?.getVideoTracks()[0];
+ if(![1,2,3].includes(level)||!context||!track||busy||zoomBusy)return;
+ const rev=++zoomRevision;zoomBusy=true;
+ const buttons=el('belModuleZoom').querySelectorAll('button');
+ for(const b of buttons)b.disabled=true;
+ el('belModuleCapture').disabled=true;
+ let digital=level;
+ try{
+  if(hardwareZoom){
+   const {min,max,step}=hardwareZoom,base=Math.max(1,min),target=Math.min(max,base*level);
+   const rounded=step>0?Math.min(max,Math.max(min,min+Math.round((target-min)/step)*step)):target;
+   try{await track.applyConstraints({advanced:[{zoom:rounded}]});}catch{}
+   const actual=track.getSettings?.().zoom;
+   if(Number.isFinite(actual)&&actual>0)digital=Math.max(1,level*base/actual);
+  }
+  if(rev!==zoomRevision||context!==ocrMode)return;
+  el('belModuleVideo').style.transform=digital>1.01?'scale('+digital+')':'';
+  for(const b of buttons)b.setAttribute('aria-pressed',String(Number(b.dataset.zoom)===level));
+ }finally{
+  if(rev===zoomRevision&&context===ocrMode){zoomBusy=false;for(const b of buttons)b.disabled=false;el('belModuleCapture').disabled=false;}
+ }
+}
 function stopTracks(){
  if(stream)for(const track of stream.getTracks())track.stop();
  stream=null;
@@ -81,13 +118,13 @@ async function stopQr(){
  if(current){try{if(current.isScanning)await current.stop();}catch(e){console.warn('QR stop',e);}try{current.clear();}catch{}}
 }
 function endWorker(){const w=worker;worker=null;if(w)void w.terminate().catch(()=>{});}
-function hideCamera(){stopOcrOrientation();el('belModuleQrViewport').classList.add('hidden');el('belModuleOcrFrame').classList.add('hidden');el('belModuleCapture').classList.add('hidden');el('belModuleScanDialog').classList.remove('ocr-active','qr-active');}
+function hideCamera(){resetZoom();stopOcrOrientation();el('belModuleQrViewport').classList.add('hidden');el('belModuleOcrFrame').classList.add('hidden');el('belModuleCapture').classList.add('hidden');el('belModuleScanDialog').classList.remove('ocr-active','qr-active');}
 function enqueue(fn){queue=queue.catch(()=>{}).then(fn);return queue;}
 export function stopModuleCapture(){
  generation++;ocrMode=null;busy=false;stopTracks();endWorker();hideCamera();
  return enqueue(stopQr);
 }
-export function startModuleCapture(mode,onResult,onStatus){
+export function startModuleCapture(mode,onResult,onStatus,options={}){
  const token=++generation;ocrMode=null;busy=false;stopTracks();endWorker();hideCamera();
  const alive=()=>token===generation&&el('belModuleScanDialog').open;
  return enqueue(async()=>{
@@ -113,28 +150,95 @@ export function startModuleCapture(mode,onResult,onStatus){
    }else{
     if(!navigator.mediaDevices?.getUserMedia)throw Error('Aparat jest niedostępny w tej przeglądarce.');
     onStatus('Uruchamianie aparatu…');
-    const camera=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}}});
+    const camera=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:2560},height:{ideal:1920}}});
     if(!alive()){camera.getTracks().forEach(t=>t.stop());return;}
     stream=camera;const video=el('belModuleVideo');video.srcObject=camera;
+    const caps=await configureCamera(camera.getVideoTracks()[0]);if(!alive()){camera.getTracks().forEach(t=>t.stop());return;}hardwareZoom=caps;
     el('belModuleOcrFrame').classList.remove('hidden');el('belModuleScanDialog').classList.add('ocr-active');await video.play();
     if(!alive()){stopTracks();return;}
-    ocrMode={token,onResult,onStatus};el('belModuleCapture').classList.remove('hidden');startOcrOrientation();
+    ocrMode={token,onResult,onStatus,options};el('belModuleCapture').classList.remove('hidden');el('belModuleZoom').classList.remove('hidden');startOcrOrientation();
+    void setModuleOcrZoom(1);
     el('belModuleScanDialog').scrollTop=0;
     onStatus('Ustaw numer w ramce. Obróć telefon lub użyj przycisku Obrót.');
    }
   }catch(e){if(alive()){stopTracks();await stopQr();hideCamera();onStatus(e?.message||'Nie udało się uruchomić aparatu.');}}
  });
 }
-// Preserve the OCR text for review; do not silently substitute O/0 or guess the type.
-export function extractModuleSerial(value){
- const normalized=String(value||'').replace(/[–—]/g,'-').toUpperCase().trim();
- const lines=normalized.split(/[\r\n]+/).map(x=>x.trim()).filter(Boolean);
- const result=[];
- for(const line of lines){
-  const cleaned=line.replace(/^(?:SERIAL\s*(?:NUMBER|NO\.?)|S\/N|SN)\s*[:#]?\s*/i,'').replace(/\s+/g,'');
-  if(/^(?:\d{2,4}\/)?[A-Z0-9][A-Z0-9._/-]*$/.test(cleaned)&&/\d{4,}/.test(cleaned)&&cleaned.length<=100)result.push(cleaned);
+// Conservative recognition: no silent substitutions of letters or digits.
+const compact=value=>String(value||'').toUpperCase().replace(/\s+/g,'');
+export function findModuleSerialCandidates(value,prefixes=[],excluded=[]){
+ const text=String(value||'').toUpperCase().replace(/[–—]/g,'-').replace(/\u00a0/g,' ');
+ const known=[...new Set(prefixes.map(p=>compact(typeof p==='string'?p:p?.prefix)).filter(p=>/^[A-Z0-9]{2,15}$/.test(p)))].sort((a,b)=>b.length-a.length);
+ const blocked=new Set(excluded.map(compact));
+ const found=new Map(),add=(raw,score)=>{
+  const serial=compact(raw);
+  if(blocked.has(serial)||serial.length>40||!/^(?:(?:\d{2}|\d{4})\/)?[A-Z0-9]+$/.test(serial))return;
+  const previous=found.get(serial);
+  if(!previous||previous.score<score)found.set(serial,{serial,score});
+ };
+ const year='(?:19\\d{2}|20\\d{2}|\\d{2})[ \\t]*/[ \\t]*';
+ const digits='\\d{1,12}(?:[ \\t]+\\d{3}){0,3}';
+ const suffix='(?:[A-Z]{2,3}|[ \\t]+(?:FR|PL|EU|UK|IT|DE|ES|BE|NL|PT|AT|CH|CZ|SK|HU|RO|GB)(?![A-Z]))?';
+ const left='(^|[^A-Z0-9/])',right='(?![A-Z0-9/])';
+ for(const line of text.split(/[\r\n]+/)){
+  const labelled=/\b(?:SERIAL(?:\s*(?:NUMBER|NO\.?))?|S\/N|SN)\s*[:#-]?/i.test(line);
+  const technical=/^\s*(?:MODEL|TYPE|P\/N|PART\s*(?:NO|NUMBER)|REF|VOLTAGE|POWER|DATE|EAN|GTIN)\s*[:#]/i.test(line)&&!labelled;
+  if(technical)continue;
+  const work=line.replace(/\b(?:SERIAL(?:\s*(?:NUMBER|NO\.?))?|S\/N|SN)\s*[:#-]?\s*/gi,' ');
+  if(known.length){
+   const rx=new RegExp(left+'((?:'+year+')?('+known.join('|')+')[ \\t]*('+digits+')('+suffix+'))'+right,'g');
+   for(const m of work.matchAll(rx)){
+    const count=compact(m[4]).length;
+    if(count<5||count>12)continue;
+    const hasYear=m[2].includes('/');
+    add(m[2],(hasYear?90:70)+(labelled?12:0)+(count>=7?5:0));
+   }
+  }
+  // Old numeric-only serials and new prefixes require a year separator.
+  const general=new RegExp(left+'('+year+'([A-Z]{0,12})[ \\t]*('+digits+')('+suffix+'))'+right,'g');
+  for(const m of work.matchAll(general)){
+   const count=compact(m[4]).length;
+   if(count<5||count>12)continue;
+   add(m[2],(m[3]?66:60)+(labelled?14:0));
+  }
+  // An explicitly labelled serial without a year can be offered for review.
+  if(labelled){
+   const rx=new RegExp('^\\s*(([A-Z]{0,12})[ \\t]*('+digits+')('+suffix+'))'+right);
+   const m=work.match(rx);
+   if(m&&compact(m[3]).length>=6&&compact(m[3]).length<=12)add(m[1],58);
+  }
  }
- return [...new Set(result)].length===1?result[0]:'';
+ return [...found.values()].sort((a,b)=>b.score-a.score||a.serial.localeCompare(b.serial));
+}
+function selectModuleSerialCandidates(passes){
+ const all=new Map();
+ for(const pass of passes)for(const item of pass.items){
+  const prev=all.get(item.serial);
+  all.set(item.serial,{serial:item.serial,score:Math.max(prev?.score||0,item.score),count:(prev?.count||0)+1});
+ }
+ const rows=[...all.values()].sort((a,b)=>(b.score+Math.min(b.count-1,1)*8)-(a.score+Math.min(a.count-1,1)*8));
+ return rows.filter(x=>x.score>=58).slice(0,8).map(x=>x.serial);
+}
+export function extractModuleSerial(value,prefixes=[]){
+ const rows=findModuleSerialCandidates(value,prefixes);
+ return rows.length===1?rows[0].serial:'';
+}
+function prepareOcrImage(source,enhanced=false){
+ const canvas=document.createElement('canvas');canvas.width=source.width;canvas.height=source.height;
+ const ctx=canvas.getContext('2d',{willReadFrequently:true});ctx.drawImage(source,0,0);
+ const image=ctx.getImageData(0,0,canvas.width,canvas.height),data=image.data,w=canvas.width,h=canvas.height;
+ const gray=new Uint8Array(w*h),hist=new Uint32Array(256);
+ for(let i=0,j=0;i<data.length;i+=4,j++){const v=Math.round(.299*data[i]+.587*data[i+1]+.114*data[i+2]);gray[j]=v;hist[v]++;}
+ const n=gray.length,tail=Math.max(1,Math.floor(n*.015));let lo=0,hi=255,sum=0;
+ while(lo<254&&(sum+=hist[lo])<tail)lo++;sum=0;while(hi>1&&(sum+=hist[hi])<tail)hi--;
+ const gain=255/Math.max(45,hi-lo);
+ for(let i=0;i<n;i++){
+  const y=Math.floor(i/w),x=i%w,v=gray[i];
+  const sharpen=enhanced&&x>0&&x<w-1&&y>0&&y<h-1?v+.35*(4*v-gray[i-1]-gray[i+1]-gray[i-w]-gray[i+w]):v;
+  const pixel=Math.max(0,Math.min(255,(sharpen-lo)*gain));
+  data[4*i]=data[4*i+1]=data[4*i+2]=pixel;data[4*i+3]=255;
+ }
+ ctx.putImageData(image,0,0);return canvas;
 }
 // The camera preview uses object-fit:cover. Convert the visible guide back
 // to the actual sensor coordinates, including the center crop.
@@ -149,9 +253,9 @@ function moduleOcrCrop(w,h,view,guide){
 }
 export async function captureModuleOcr(){
  const context=ocrMode,video=el('belModuleVideo');
- if(!context||context.token!==generation||busy||!video.videoWidth||!video.videoHeight)return;
+ if(!context||context.token!==generation||busy||zoomBusy||!video.videoWidth||!video.videoHeight)return;
  busy=true;el('belModuleCapture').disabled=true;
- const {token,onResult,onStatus}=context,alive=()=>token===generation&&el('belModuleScanDialog').open;
+ const {token,onResult,onStatus,options}=context,alive=()=>token===generation&&el('belModuleScanDialog').open;
  let localWorker=null;
  try{
   const w=video.videoWidth,h=video.videoHeight;
@@ -159,10 +263,10 @@ export async function captureModuleOcr(){
   const {sx,sy,sw,sh}=moduleOcrCrop(w,h,view,guide);
   if(sw<=0||sh<=0)throw Error('Nieprawidłowa ramka OCR.');
   const angle=ocrAngle,turned=angle!==0;
-  const canvas=document.createElement('canvas'),scale=Math.min(2,1800/Math.max(sw,sh));
+  const canvas=document.createElement('canvas'),scale=Math.min(2.5,2400/Math.max(sw,sh));
   const dw=Math.max(1,Math.round(sw*scale)),dh=Math.max(1,Math.round(sh*scale));
   canvas.width=turned?dh:dw;canvas.height=turned?dw:dh;
-  const ctx=canvas.getContext('2d');ctx.filter='grayscale(1) contrast(1.25)';
+  const ctx=canvas.getContext('2d');ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';
   ctx.translate(canvas.width/2,canvas.height/2);ctx.rotate(angle*Math.PI/180);
   ctx.drawImage(video,sx,sy,sw,sh,-dw/2,-dh/2,dw,dh);
   stopTracks();ocrMode=null;hideCamera();onStatus('Odczytywanie numeru seryjnego…');
@@ -170,11 +274,20 @@ export async function captureModuleOcr(){
   localWorker=await T.createWorker('eng',1,{workerPath:'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/worker.min.js',corePath:'https://cdn.jsdelivr.net/npm/tesseract.js-core@5.1.1',logger:m=>{if(alive()&&m.status==='recognizing text')onStatus('Odczytywanie… '+Math.round((m.progress||0)*100)+'%');}});
   if(!alive())return;
   worker=localWorker;
-  await localWorker.setParameters({tessedit_pageseg_mode:'7',tessedit_char_whitelist:'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789/.-_ '});
-  const result=await localWorker.recognize(canvas);if(!alive())return;
-  const serial=extractModuleSerial(result.data?.text);
-  if(serial)onResult(serial);
-  else onStatus('Nie rozpoznano jednoznacznego numeru. Spróbuj ponownie albo wpisz ręcznie.');
+  const passes=[],prefixes=options?.prefixes||[],excluded=options?.excluded||[];
+  async function recognize(image,psm){
+   await localWorker.setParameters({tessedit_pageseg_mode:String(psm),tessedit_char_whitelist:'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789/.-_:# '});
+   const result=await localWorker.recognize(image);
+   return {items:findModuleSerialCandidates(result.data?.text,prefixes,excluded),confidence:Number(result.data?.confidence)||0};
+  }
+  const first=await recognize(prepareOcrImage(canvas),6);if(!alive())return;passes.push(first);
+  if(first.items.length!==1||first.items[0].score<85||first.confidence<78){
+   onStatus('Druga próba rozpoznawania…');
+   const second=await recognize(prepareOcrImage(canvas,true),11);if(!alive())return;passes.push(second);
+  }
+  const candidates=selectModuleSerialCandidates(passes);
+  if(candidates.length)onResult(candidates);
+  else onStatus('Nie rozpoznano numeru seryjnego. Spróbuj ponownie albo wpisz go ręcznie.');
  }catch(e){if(alive())onStatus('OCR niedostępny lub odczyt nieudany. Spróbuj ponownie albo wpisz numer ręcznie.');console.warn('Module OCR',e);}
  finally{if(worker===localWorker)worker=null;if(localWorker)try{await localWorker.terminate();}catch{}if(alive()){busy=false;el('belModuleCapture').disabled=false;}}
 }

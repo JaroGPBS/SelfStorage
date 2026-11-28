@@ -804,3 +804,14 @@ body:has(#screenBelleville.active #bellevilleOperationView:not(.hidden)) .app-ma
  #screenBelleville #belModuleScanDialog.ocr-active #belModuleScanModes{margin:4px 0 0}
  #screenBelleville #belModuleScanDialog.ocr-active #belModuleScanModes .btn{min-height:36px;font-size:14px}
 }
+
+/* OCR zoom and candidate review; no change to the QR camera. */
+#screenBelleville .bel-module-zoom{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin:5px 0 0}
+#screenBelleville .bel-module-zoom .btn{min-height:34px;margin:0;padding:4px;font-size:14px}
+#screenBelleville .bel-module-zoom [aria-pressed="true"]{border:1px solid #65b6ff;background:#263f57;color:#fff}
+#screenBelleville .bel-module-ocr-frame video{transform-origin:center}
+#screenBelleville .bel-ocr-candidates{display:grid;gap:6px;max-height:34dvh;overflow-y:auto;padding:3px}
+#screenBelleville .bel-ocr-candidate{display:flex;flex-direction:column;align-items:center;gap:3px;margin:0;min-height:44px}
+#screenBelleville .bel-ocr-candidate-serial{font-size:clamp(15px,4.6vw,20px);font-weight:400;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+#screenBelleville .bel-ocr-candidate-serial strong{font-weight:800}
+#screenBelleville .bel-ocr-candidate small{font-size:11px;font-weight:500;opacity:.85}
