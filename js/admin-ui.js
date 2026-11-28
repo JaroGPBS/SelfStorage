@@ -529,7 +529,11 @@ function planProgress(){
  const totals=new Map();
  for(const x of op.modules){const k='MODULE:'+planModuleKey(x.type);totals.set(k,(totals.get(k)||0)+1);}
  for(const x of op.parts){const k='PART:'+key(x.name);totals.set(k,(totals.get(k)||0)+x.qty);}
- return belPlan.lines.map(x=>{const k=x.kind+':'+(x.kind==='MODULE'?planModuleKey(x.displayName,x.excelName):key(x.displayName)),available=totals.get(k)||0,done=Math.min(x.quantity,available);totals.set(k,available-done);return {...x,done,remaining:x.quantity-done};});
+ const lineKey=x=>x.kind+':'+(x.kind==='MODULE'?planModuleKey(x.displayName,x.excelName):key(x.displayName));
+ // Allocate repeated plan lines in order. Any excess belongs to the last
+ // matching line so the displayed issued count reflects actual quantities.
+ const last=new Map(belPlan.lines.map((x,i)=>[lineKey(x),i]));
+ return belPlan.lines.map((x,i)=>{const k=lineKey(x),available=totals.get(k)||0,done=last.get(k)===i?available:Math.min(x.quantity,available);totals.set(k,available-done);return {...x,done,remaining:Math.max(0,x.quantity-done)};});
 }
 function renderBellevillePlan(){
  if(!bel('belPlanOpen'))return;
@@ -545,12 +549,11 @@ function renderBellevillePlan(){
  bel('belPlanReload').disabled=belPlanLoading;
  const root=bel('belPlanRows');root.replaceChildren();
  if(!belPlan)return;
- const remainingLines=lines.filter(x=>x.remaining>0);
- if(!remainingLines.length){root.append(node('p','Wszystkie pozycje zostały wydane.','bel-plan-complete'));return;}
- const header=node('div',null,'bel-plan-row bel-plan-header');for(const v of ['Pozycja','Do wydania'])header.append(node('span',v));root.append(header);
- for(const x of remainingLines){
-  const row=node('div',null,'bel-plan-row');row.append(node('span',x.displayName),node('strong',String(x.remaining),'bel-plan-qty'));root.append(row);
+ const header=node('div',null,'bel-plan-row bel-plan-header');for(const v of ['Pozycja','Do wydania','Wydane','Pozostało'])header.append(node('span',v));root.append(header);
+ for(const x of lines){
+  const row=node('div',null,'bel-plan-row');row.append(node('span',x.displayName),node('span',String(x.quantity)),node('span',String(x.done)),node('strong',String(x.remaining),'bel-plan-qty'));root.append(row);
  }
+ if(!remaining)root.append(node('p','Wszystkie pozycje zostały wydane.','bel-plan-complete'));
 }
 function openBellevilleScreen(){
  const saved=loadState();if(!canBelleville(saved))return;
