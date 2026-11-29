@@ -10344,3 +10344,12 @@
 #belModuleCorrectionDialog .bel-correction-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:16px}
 #belModuleCorrectionDialog .bel-correction-delete{margin-right:auto;color:#a12626;border-color:#e4bfc2}
 .belleville-doc-comment p,.belleville-demo-print .doc-print-notes p{white-space:pre-wrap;overflow-wrap:anywhere}
+
+#belCorrectionComment{display:block;width:100%;resize:vertical;min-height:70px;padding:8px 10px;border:1px solid #dce1e6;border-radius:6px;color:#293644;background:#fff;font:inherit}
+.bel-manual-star{color:#8e6815;font-weight:800;margin-left:2px;cursor:default}
+#gpbsOfficeConfirm{width:min(420px,calc(100vw - 28px));padding:20px;margin:auto;border:1px solid #dfe3e8;border-radius:12px;background:#fff;color:#293644;box-shadow:0 20px 70px #15203450}
+#gpbsOfficeConfirm::backdrop{background:#15203480}
+#gpbsOfficeConfirm h2{font-size:18px;margin:0 0 12px}
+#gpbsOfficeConfirmMessage{font-size:14px;line-height:1.5;overflow-wrap:anywhere;white-space:pre-wrap}
+#gpbsOfficeConfirm .gpbs-confirm-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:18px}
+#gpbsOfficeConfirm .gpbs-confirm-actions .btn{min-width:80px}
