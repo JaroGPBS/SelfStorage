@@ -352,3 +352,63 @@ export async function captureModuleOcr(){
  }catch(e){if(alive())onStatus('OCR niedostępny lub odczyt nieudany. Spróbuj ponownie albo wpisz numer ręcznie.');console.warn('Module OCR',e);}
  finally{if(worker===localWorker)worker=null;if(localWorker)try{await localWorker.terminate();}catch{}if(alive()){busy=false;el('belModuleCapture').disabled=false;}}
 }
+
+/* Plate OCR uses the same local Tesseract engine, image preparation and guide crop
+   as module OCR, but deliberately does not apply module-prefix/serial rules. */
+export function createPlateOcrSession(video,guide){
+ let active=true,stream=null,worker=null,busy=false;
+ const stopped=()=>!active;
+ function releaseCamera(){
+  if(stream)for(const track of stream.getTracks())track.stop();
+  stream=null;video.pause();video.srcObject=null;
+ }
+ function stop(){
+  active=false;releaseCamera();
+  const current=worker;worker=null;if(current)void current.terminate().catch(()=>{});
+ }
+ async function start(){
+  if(!navigator.mediaDevices?.getUserMedia)throw Error('Aparat jest niedostępny w tej przeglądarce.');
+  const camera=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:2560},height:{ideal:1920}}});
+  if(stopped()){camera.getTracks().forEach(t=>t.stop());return false;}
+  stream=camera;video.srcObject=camera;
+  try{await configureCamera(camera.getVideoTracks()[0]);if(stopped())return false;await video.play();return !stopped();}
+  catch(error){releaseCamera();throw error;}
+ }
+ async function capture(onStatus){
+  if(stopped()||busy||!video.videoWidth||!video.videoHeight)return null;
+  busy=true;
+  let localWorker=null;
+  try{
+   const {sx,sy,sw,sh}=moduleOcrCrop(video.videoWidth,video.videoHeight,video.getBoundingClientRect(),guide.getBoundingClientRect());
+   if(sw<=0||sh<=0)throw Error('Nieprawidłowa ramka aparatu.');
+   const scale=Math.min(2.5,2400/Math.max(sw,sh)),canvas=document.createElement('canvas');
+   canvas.width=Math.max(1,Math.round(sw*scale));canvas.height=Math.max(1,Math.round(sh*scale));
+   const ctx=canvas.getContext('2d');ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';
+   ctx.drawImage(video,sx,sy,sw,sh,0,0,canvas.width,canvas.height);
+   releaseCamera();onStatus('Odczytywanie tablicy…');
+   const T=await loadScript(OCR_SRC,'Tesseract');if(stopped())return null;
+   localWorker=await T.createWorker('eng',1,{workerPath:'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/worker.min.js',corePath:'https://cdn.jsdelivr.net/npm/tesseract.js-core@5.1.1',logger:m=>{if(!stopped()&&m.status==='recognizing text')onStatus('Odczytywanie… '+Math.round((m.progress||0)*100)+'%');}});
+   if(stopped())return null;worker=localWorker;
+   async function recognize(image,psm){
+    await localWorker.setParameters({tessedit_pageseg_mode:String(psm),tessedit_char_whitelist:'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789- '});
+    const result=await localWorker.recognize(image);
+    const lines=String(result.data?.text||'').toUpperCase().split(/\r?\n/).map(line=>line.replace(/[^A-Z0-9 -]/g,'').trim().replace(/ +/g,' ')).filter(Boolean);
+    const candidates=lines.filter(line=>line.length<=25&&/[0-9]/.test(line)&&line.replace(/[^A-Z0-9]/g,'').length>=3);
+    const value=candidates.sort((a,b)=>Number(/[A-Z]/.test(b))-Number(/[A-Z]/.test(a))||b.length-a.length)[0]||'';
+    return {value,confidence:Number(result.data?.confidence)||0};
+   }
+   const first=await recognize(cleanSerialLine(prepareOcrImage(canvas)),7);if(stopped())return null;
+   let best=first;
+   if(!first.value||first.confidence<85){
+    const second=await recognize(cleanSerialLine(prepareOcrImage(canvas,true),0,false),13);if(stopped())return null;
+    if(second.value&&(!first.value||second.confidence>first.confidence))best=second;
+   }
+   return {value:best.value,confidence:best.confidence};
+  }finally{
+   releaseCamera();if(worker===localWorker)worker=null;
+   if(localWorker)try{await localWorker.terminate();}catch{}
+   busy=false;
+  }
+ }
+ return {start,capture,stop};
+}
