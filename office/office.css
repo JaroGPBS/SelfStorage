@@ -9070,7 +9070,8 @@
 .app.view-fr-empty .belleville-doc-subtable td.num{text-align:center;width:80px}
 .app.view-fr-empty .belleville-doc-parts td.num{width:110px}
 .app.view-fr-empty .belleville-doc-type{font-weight:700;white-space:nowrap;width:150px}
-.app.view-fr-empty .belleville-doc-serials{display:flex;flex-wrap:wrap;gap:5px 8px;align-items:baseline}
+.app.view-fr-empty .belleville-doc-subtable:not(.belleville-doc-parts) tbody td{padding-top:3px;padding-bottom:3px}
+.app.view-fr-empty .belleville-doc-serials{display:flex;flex-wrap:wrap;gap:2px 8px;align-items:baseline}
 .app.view-fr-empty .belleville-doc-serials .belleville-doc-serial+.belleville-doc-serial::before{content:"•";display:inline-block;margin-right:8px;color:#7a8491;font-weight:650}
 .app.view-fr-empty .belleville-doc-serials span{
   display:inline-block;
