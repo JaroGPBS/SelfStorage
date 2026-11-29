@@ -2398,11 +2398,11 @@ function drawBellevilleModules(){
   let shown=0,total=0;
   const sections=groups.map(g=>{
    let cols=g.types.map(t=>({type:t.type,serials:t.items.filter(m=>m.status===status)}));total+=cols.reduce((n,t)=>n+t.serials.length,0);
-   cols=cols.map(t=>({...t,serials:t.serials.filter(m=>!q||m.serial.includes(q)||String(m.type).toUpperCase().includes(q)||String(t.type).toUpperCase().includes(q)).sort((a,b)=>(state.sortReverse?-1:1)*a.serial.localeCompare(b.serial))})).filter(t=>!q||t.serials.length);
+   cols=cols.map(t=>({...t,stockCount:t.serials.length,serials:t.serials.filter(m=>!q||m.serial.includes(q)||String(m.type).toUpperCase().includes(q)||String(t.type).toUpperCase().includes(q)).sort((a,b)=>(state.sortReverse?-1:1)*a.serial.localeCompare(b.serial))})).filter(t=>!q||t.serials.length);
    if(!cols.length)return !q&&!g.types.length?'<section class="belleville-serial-group"><h3 class="belleville-serial-group-heading">'+esc(g.name)+'</h3><div class="empty">Brak typów w katalogu.</div></section>':'';if(state.sortReverse)cols.reverse();shown+=cols.reduce((n,t)=>n+t.serials.length,0);
    const max=Math.max(1,...cols.map(t=>t.serials.length));
    const rows=Array.from({length:max},(_,i)=>'<tr>'+cols.map(t=>'<td>'+esc(t.serials[i]?.serial||'')+'</td>').join('')+'</tr>').join('');
-   return '<section class="belleville-serial-group"><h3 class="belleville-serial-group-heading">'+esc(g.name)+'</h3><div class="belleville-serial-group-scroll"><table class="belleville-serial-grid"><thead><tr>'+cols.map(t=>'<th scope="col">'+esc(t.type)+'</th>').join('')+'</tr></thead><tbody>'+rows+'</tbody></table></div></section>';
+   return '<section class="belleville-serial-group"><h3 class="belleville-serial-group-heading">'+esc(g.name)+'</h3><div class="belleville-serial-group-scroll"><table class="belleville-serial-grid"><thead><tr>'+cols.map(t=>'<th scope="col">'+esc(t.type)+' – '+t.stockCount+' szt.</th>').join('')+'</tr></thead><tbody>'+rows+'</tbody></table></div></section>';
   }).join('');
   area.innerHTML='<div class="belleville-module-serial-layout">'+(sections||'<div class="empty">Brak pasujących modułów.</div>')+'</div>';$('tableFooter').textContent='Belleville · '+status+' · '+shown+' szt.';noteSearch(shown,total,'numerach seryjnych');
  }
