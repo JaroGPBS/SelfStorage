@@ -708,7 +708,7 @@ function showLogin(message=''){
   try{sessionStorage.removeItem(OFFICE_SYNC_STAMP_KEY);}catch{}
   $('app').classList.add('hidden');$('loginScreen').classList.remove('hidden');
   $('loginError').textContent=message;$('loginError').classList.toggle('hidden',!message);
-  $('pin').value='';if(!message)$('pin').focus();
+  $('pin').value='';updateOfficePinSlots();if(!message)$('pin').focus();
 }
 function greetingName(user){
   // Private profile given name takes precedence over the account's short code.
@@ -5833,6 +5833,16 @@ $('logout').addEventListener('click',async()=>{
     $('rememberMe').checked=false;showLogin();
   }catch(ex){errorBanner(ex.message||'Nie udało się wylogować.');}
 });
+function updateOfficePinSlots(){
+  const input=$('pin'),field=input.closest('.office-pin-field');
+  if(!field)return;
+  const length=input.value.length;
+  field.querySelectorAll('.office-pin-slots span').forEach((slot,i)=>slot.classList.toggle('is-filled',i<length));
+  field.classList.add('is-ready');
+}
+for(const event of ['input','change','focus'])$('pin').addEventListener(event,updateOfficePinSlots);
+window.addEventListener('pageshow',updateOfficePinSlots);
+updateOfficePinSlots();
 $('loginForm').addEventListener('submit',async e=>{
   e.preventDefault();$('loginError').classList.add('hidden');const btn=$('loginButton');btn.disabled=true;
   try{
