@@ -793,7 +793,7 @@ async function confirmSupply(){
  if(supplyKey()!==key||getSupplyDraft()?.startedAt!==d.startedAt)return;
  try{localStorage.removeItem(key);}catch{belAlert('Nie udało się zakończyć zaopatrzenia.');return;}
  bel('belSupplyFinishDialog').close();supplySelection=null;showBellevilleView('menu');bel('bellevilleInfo').textContent='Zaopatrzenie zostało zapisane.';bel('bellevilleInfo').classList.remove('hidden');
- if(result.warnings?.length)belAlert('Zaopatrzenie zostało zapisane. Informację o rozbieżnościach w stanach magazynowych przekazano do Office.');
+ if(result.warnings?.length)belAlert('Wizyta została zakończona i zapisana.\n\nPowstały rozbieżności w stanach magazynowych, które przekazano do systemu. Wymagają one wyjaśnienia w panelu Office.');
 }
 
 
