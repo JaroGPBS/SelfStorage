@@ -8498,6 +8498,8 @@
   #sidebar .office-welcome .welcome-line{column-gap:4px}
 }
 
+#sidebar .office-release-version{margin-top:5px;text-align:center;color:#aab7c6;font-size:10px;line-height:1.2;font-variant-numeric:tabular-nums}
+
 /* One page heading in the upper Office bar; no repeated titles in data toolbars.
    Keep functional tabs, search, filters, actions and data-status messages intact. */
 .app.view-stocks .table-toolbar .table-caption{display:none!important}
