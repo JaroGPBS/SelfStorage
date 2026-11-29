@@ -49,3 +49,6 @@
 .app.view-stocks:not(.view-modules) .table.part-stock-table.bel-stock-three .row-link{line-height:17px;padding:0}
 .app.view-stocks:not(.view-modules) .table.part-stock-table.bel-stock-three td.num,
 .app.view-stocks:not(.view-modules) .table.part-stock-table.bel-stock-three th.num{text-align:center}
+
+/* Only the Belleville reorder search: 38px → 30px, other views unchanged. */
+.app.view-receipts .search-wrap.bel-order-search{height:30px}
