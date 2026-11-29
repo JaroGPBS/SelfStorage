@@ -704,6 +704,7 @@ function showLogin(message=''){
   }
   invalidateOfficeReadCache();
   state.user=null;
+  syncOfficeHelpAccess();
   try{sessionStorage.removeItem(OFFICE_SYNC_STAMP_KEY);}catch{}
   $('app').classList.add('hidden');$('loginScreen').classList.remove('hidden');
   $('loginError').textContent=message;$('loginError').classList.toggle('hidden',!message);
@@ -755,6 +756,7 @@ function setLoggedIn(payload){
   $('username').textContent=name?greetingVocative(name)+'!':'!';
   $('userRole').textContent=({ADMIN:'Administrator',KIEROWNIK:'Kierownik',KOORDYNATOR:'Koordynator',MAGAZYNIER:'Magazynier'})[state.user.role]||state.user.role;
   $('loginScreen').classList.add('hidden');$('app').classList.remove('hidden');
+  syncOfficeHelpAccess();
   // Only the signed-in user's own timestamp may be restored. The successful
   // warehouse/session GET immediately stamps this computer's fresh read.
   restoreSyncStamp(state.user);
@@ -4095,6 +4097,41 @@ function drawVehicles(){
 
 // Belleville PZ/WZ layout review: client-only examples (never D1).
 // Fikcyjna wizyta zaopatrzenia jest wyłącznie przykładem wizualnym.
+// Help content follows the active Office view, without any server request.
+function syncOfficeHelpAccess(){
+  const allowed=belTestOwner();
+  document.querySelectorAll('[data-office-help]').forEach(button=>button.classList.toggle('hidden',!allowed));
+  if(!allowed&&$('officeHelpDialog').open)$('officeHelpDialog').close();
+}
+function currentOfficeHelp(){
+  if(isBellevilleCarriers())return window.GPBSOfficeHelp?.carriers;
+  return null;
+}
+function openOfficeHelp(){
+  if(!belTestOwner())return;
+  const entry=currentOfficeHelp(),dialog=$('officeHelpDialog'),content=$('officeHelpContent');
+  $('officeHelpTitle').textContent=entry?.title||(state.view==='home'?'Pulpit':$('pageTitle').textContent||'Informacje');
+  content.replaceChildren();
+  if(entry){
+    for(const section of entry.sections){
+      const block=document.createElement('section'),heading=document.createElement('h3');
+      heading.textContent=section.title;block.append(heading);
+      if(section.text){const p=document.createElement('p');p.textContent=section.text;block.append(p);}
+      if(section.items?.length){
+        const list=document.createElement('ul');
+        for(const item of section.items){const li=document.createElement('li');li.textContent=item;list.append(li);}
+        block.append(list);
+      }
+      content.append(block);
+    }
+  }else{
+    const p=document.createElement('p');p.textContent='Instrukcja tej zakładki nie została jeszcze uzupełniona.';content.append(p);
+  }
+  if(!dialog.open)dialog.showModal();
+}
+document.querySelectorAll('[data-office-help]').forEach(button=>button.addEventListener('click',openOfficeHelp));
+$('officeHelpClose').addEventListener('click',()=>$('officeHelpDialog').close());
+$('officeHelpOk').addEventListener('click',()=>$('officeHelpDialog').close());
 function isBellevilleCarriers(){
   return Boolean(window.GPBSBellevilleCmrCarriers&&state.preview?.type==='module'&&
     state.preview.key==='carriers'&&state.preview.warehouseKey==='belleville');
