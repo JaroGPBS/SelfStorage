@@ -165,6 +165,7 @@
       plate:doc.truck||'',
       trailer:doc.trailer&&doc.trailer!=='—'?doc.trailer:'',
       carrierId:null,
+      carrierCmrText:'',
       carrier:[doc.carrier,doc.truck&&'Nr rej.: '+doc.truck+
         (doc.trailer&&doc.trailer!=='—'?' / '+doc.trailer:''),doc.driver&&'Kierowca: '+doc.driver]
         .filter(Boolean).join('\n'),
@@ -234,9 +235,11 @@
     if(item){
       values.carrierBase=[item.name,item.address].filter(Boolean).join('\n');
       values.carrierId=item.id;
+      values.carrierCmrText=item.cmrText||'';
     }else{
       values.carrierBase='';
       values.carrierId='';
+      values.carrierCmrText='';
     }
     composeCarrier();
   }
@@ -255,7 +258,13 @@
       if(restore){
         const selected=carriers.find(x=>x.id===values.carrierId)||
           (values.carrierId==null?carriers.find(x=>x.name.toUpperCase()===String(values.carrierBase||'').split('\n')[0].trim().toUpperCase()):null);
-        if(selected)select.value=selected.id;
+        if(selected){
+          select.value=selected.id;
+          if(typeof printRecord?.fields?.carrierCmrText!=='string'){
+            values.carrierCmrText=selected.cmrText||'';
+            scheduleRender();
+          }
+        }
       }else if(matched){select.value=matched.id;selectCmrCarrier();}
     }catch(_){
       // CMR remains editable even if the Office carrier list is unavailable.
@@ -766,6 +775,9 @@
       ];
       const overflowFields=[];
       for(const job of jobs)stamp(page,...job,fonts,lib,overflowFields);
+      // Use the upper part of the former PNG area, leaving room below for a signature.
+      stamp(page,B(262.5,756,140,32),snapshot.carrierCmrText,
+        {size:6.5,minSize:5,margin:1,leading:1.04,top:true,label:'Dane do pola 23 CMR'},fonts,lib,overflowFields);
       // The final "CMR Belleville.pdf" has a blank date field.
       stamp(page,B(222,742,65,15),snapshot.issueDate,
         {size:9,margin:1,label:'Data wystawienia'},fonts,lib,overflowFields);
@@ -789,7 +801,7 @@
         $('cmrPdfDemoModal').classList.contains('hidden'))return;
       // A regenerated layout must not silently print a previously saved PDF.
       // Locked archived documents still bypass rendering entirely.
-      values.stampLayoutVersion=4;
+      values.stampLayoutVersion=5;
       cleanPdfBytes=data;
       setPdfPreview(stamped,'draft');
       if(overflowFields.length){
