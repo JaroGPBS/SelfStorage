@@ -129,8 +129,8 @@ export async function onRequestPost({request,env}){
   if(!workerAuthReady(env)||!env.DB)return fail('D1 niedostępne.',503);
   const raw=await request.text();if(raw.length>220000)return fail('Za duża operacja TEST.',413);
   const b=JSON.parse(raw);
-  const u=await verifyWorkerSession(request,env)||(['RESET','COMMENT','LABELS'].includes(b.kind)?await verifyRememberSession(request,env):null);
-  if(!await allowed(env.DB,u)||!(['RESET','COMMENT'].includes(b.kind)?owner(u)&&u.apps?.office:b.kind==='LABELS'?u.apps?.office:u.apps?.mobile))return fail('Brak uprawnień do operacji Belleville TEST.',403);
+  const u=await verifyWorkerSession(request,env)||(['RESET','COMMENT','LABELS','MODULE_CORRECTION'].includes(b.kind)?await verifyRememberSession(request,env):null);
+  if(!await allowed(env.DB,u)||!(['RESET','COMMENT','MODULE_CORRECTION'].includes(b.kind)?owner(u)&&u.apps?.office:b.kind==='LABELS'?u.apps?.office:u.apps?.mobile))return fail('Brak uprawnień do operacji Belleville TEST.',403);
   await ensure(env.DB);
   if(b.kind==='RESET'){
    if(b.confirm!=='BELLEVILLE-TEST')return fail('Brak potwierdzenia.');
@@ -153,6 +153,34 @@ export async function onRequestPost({request,env}){
    if(planTable)statements.unshift(env.DB.prepare('DELETE FROM fr_belleville_test_loading_plan_lines'),env.DB.prepare('DELETE FROM fr_belleville_test_loading_plans'));
    await env.DB.batch(statements);
    return workerJson({ok:true,resetAtMs});
+  }
+  if(b.kind==='MODULE_CORRECTION'){
+   const action=str(b.action,10,true),requestId=str(b.requestId,80,true);
+   if(!['ADD','EDIT','DELETE'].includes(action)||!/^[-a-zA-Z0-9]{16,80}$/.test(requestId))return fail('Nieprawidłowa korekta.');
+   const rows=await read(env.DB),last=rows.at(-1)?.seq||0,stock=projectTest(rows),catalogue=await listModuleCatalog(env.DB);
+   const id='MODULE_CORRECTION:'+requestId;
+   const fingerprint=JSON.stringify([action,b.before??null,b.after??null]);
+   const output=projection=>workerJson({ok:true,...projection,moduleCatalogue:{groups:catalogue.groups,types:catalogue.types},modules:projection.modules.map(m=>({...m,catalogueTypeId:resolveCatalogueModule(catalogue,m)?.id||null}))});
+   const replay=rows.find(r=>r.owner===u.id&&r.request_id===id);
+   if(replay)return JSON.parse(replay.payload).fingerprint===fingerprint?output(stock):fail('Ten identyfikator korekty został już użyty.',409);
+   if(rows.length>=2000)return fail('Limit danych TEST. Wyczyść testy w Office.',409);
+   let before=null,after=null;
+   if(action!=='ADD'){
+    const serial=str(b.before?.serial,100,true),current=stock.modules.find(m=>m.serial===serial);
+    if(!current||current.type!==b.before.type||current.status!==b.before.status||(current.typeId||null)!==(b.before.typeId||null)||current.receiptDate!==(b.before.receiptDate??null)||current.receiptRoute!==(b.before.receiptRoute??null))return fail('Moduł zmienił się. Odśwież stany i ponów korektę.',409);
+    before={serial:current.serial,type:current.type,status:current.status,typeId:current.typeId||null};
+   }
+   if(action!=='DELETE'){
+    const typeId=str(b.after?.typeId,120,true),type=catalogue.types.find(t=>t.id===typeId);
+    if(!type||(!Number(type.active)&&resolveCatalogueModule(catalogue,before||{})?.id!==typeId))return fail('Wybierz aktywny typ modułu.');
+    after={...mod({serial:b.after?.serial,type:type.scannerLabel,status:b.after?.status}),typeId};
+    if(stock.modules.some(m=>m.serial===after.serial&&m.serial!==before?.serial))return fail('Ten numer seryjny już istnieje na stanie.',409);
+   }
+   const e={...await meta(env.DB,u),kind:'MODULE_CORRECTION',action,before,after,fingerprint};
+   const projection=projectTest([...rows,{seq:last+1,payload:e}]);
+   const result=await env.DB.prepare('INSERT OR IGNORE INTO belleville_acceptance_test(owner,request_id,payload) SELECT ?,?,? WHERE (SELECT COALESCE(MAX(seq),0) FROM belleville_acceptance_test)=?').bind(u.id,id,JSON.stringify(e),last).run();
+   if(!result.meta?.changes)return fail('Stan magazynu zmienił się. Odśwież stany i ponów korektę.',409);
+   return output(projection);
   }
   if(b.kind==='LABELS'){
    const ids=[...new Set(array(b.ids,1000).map(id=>str(id,240,true)))];
