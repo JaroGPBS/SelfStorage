@@ -255,5 +255,105 @@ window.GPBSOfficeHelp={
         'Administrator JJ może po potwierdzeniu wyczyścić wszystkie dane testowe Belleville. Nie jest to usuwanie pojedynczego PZ; operacja obejmuje także pozostałe dane testowe magazynu.'
       ]}
     ]
+  },
+  bellevilleStockSum:{
+    title:'Stany magazynowe — SUMA — Belleville',
+    sections:[
+      {title:'Przeznaczenie zakładki',text:'Zbiorcze zestawienie liczby modułów OK i NOK aktualnie znajdujących się w ewidencji magazynu Belleville. Nie jest to historia przyjęć i wydań ani zestawienie stanów części. Obecne ilości pochodzą z wydzielonej ewidencji D1 TEST.'},
+      {title:'Tabela i grupy modułów',items:[
+        'Typ modułu — nazwa typu z katalogu, w odpowiedniej grupie. Grupy i typy pochodzą z aktualnego katalogu; aktywne typy bez modułów również są widoczne.',
+        'OK — liczba modułów ze statusem OK. NOK — liczba modułów ze statusem NOK. SUMA — łączna liczba modułów OK i NOK danego typu.',
+        'Wiersz ŁĄCZNIE i licznik na dole pokazują sumę sztuk dla aktualnie wyświetlanych grup. Po wybraniu konkretnej grupy nie jest to suma całego magazynu.',
+        'Przyciski grup zawężają zestawienie do wybranej grupy. Ponownie kliknij główną zakładkę SUMA, aby wrócić do wszystkich grup.',
+        'Grupa NIEPRZYPISANE pojawia się, jeśli ewidencja zawiera moduły bez dopasowania do aktualnego katalogu. Takie moduły nie są pomijane.'
+      ]},
+      {title:'Eksport i ręczne dodawanie',items:[
+        'Kliknij „Eksport”, wybierz jedną lub kilka grup (możesz zaznaczyć wszystkie), kliknij „Dalej”, a następnie wybierz typy modułów. Na drugim etapie widoczna jest liczba sztuk oraz licznik wybranych modułów.',
+        '„Pobierz CSV (Excel)” zapisuje wykaz z kolumnami Grupa, Typ, Stan i Numer seryjny. W widoku SUMA obejmuje moduły OK oraz NOK z wybranych grup i typów. Eksport nie jest kopią tabeli sumarycznej; każdy moduł zajmuje osobny wiersz.',
+        'Administrator JJ może użyć przycisku „+”, aby ręcznie dodać moduł: numer seryjny, typ z katalogu oraz status OK lub NOK. Zapis dotyczy ewidencji testowej i nie tworzy PZ. Dodany moduł będzie oznaczony gwiazdką na liście numerów seryjnych.'
+      ]},
+      {title:'Aktualność danych',items:[
+        'Przełączanie pomiędzy załadowanymi widokami SUMA, MODUŁY OK i MODUŁY NOK, wybór grupy i eksport korzystają z tej samej listy wczytanej do pamięci.',
+        'Aby sprawdzić zmiany wykonane na innym urządzeniu, użyj „Odśwież” w panelu danych testowych lub synchronizacji Office. Dane testowe nie są stanami produkcyjnymi.',
+        'Opcja „Wyczyść dane testowe” administratora usuwa całą ewidencję testową Belleville po potwierdzeniu, nie tylko widoczne moduły.'
+      ]}
+    ]
+  },
+  bellevilleStockOk:{
+    title:'Stany magazynowe — MODUŁY OK — Belleville',
+    sections:[
+      {title:'Przeznaczenie zakładki',text:'Lista numerów seryjnych modułów oznaczonych aktualnie w ewidencji jako OK. Widok przedstawia stan magazynowy, a nie wszystkie moduły kiedykolwiek przyjęte. Obecnie korzysta z danych D1 TEST.'},
+      {title:'Lista i wyszukiwanie',items:[
+        'Moduły są podzielone na grupy katalogowe, a w każdej grupie typy mają własne kolumny. Nagłówek kolumny pokazuje liczbę wszystkich modułów OK danego typu w wybranej grupie, nawet gdy wyszukiwanie ogranicza listę.',
+        'Każdy numer seryjny oznacza jeden moduł. Pusta komórka nie oznacza dodatkowego modułu ani braku danych o konkretnym numerze.',
+        'Wybierz grupę, aby zawęzić listę. Ponowne kliknięcie głównej zakładki MODUŁY OK przywraca wszystkie grupy.',
+        'Wyszukiwarka przyjmuje cały lub fragment numeru seryjnego oraz nazwę typu. Sortowanie A–Z / Z–A zmienia kolejność numerów i kolumn. Licznik na dole pokazuje liczbę wyświetlonych sztuk.',
+        'Najedź kursorem na numer seryjny na około sekundę, aby zobaczyć datę przyjęcia i trasę, o ile zostały zapisane w PZ. Podwójne kliknięcie komórki kopiuje numer seryjny do schowka.',
+        'Gwiazdka przy numerze oznacza moduł dodany ręcznie. NIEPRZYPISANE oznacza moduły niedopasowane do katalogu.'
+      ]},
+      {title:'Dodawanie, edycja i usuwanie modułów',items:[
+        'Administrator JJ może kliknąć „+”, podać numer seryjny, typ i stan. Domyślny stan w tej zakładce to OK. Zapis ręczny nie tworzy dokumentu PZ.',
+        'Kliknij ikonę ołówka przy numerze, aby zmienić numer seryjny, typ lub status. Przy edycji możesz dodać komentarz. Zmiana na NOK przenosi moduł do listy MODUŁY NOK.',
+        'Usunięcie modułu wymaga potwierdzenia. Nie jest to wydanie WZ; usuwa moduł ze stanu testowego. Gdy moduł ma powiązane przyjęcie, opis korekty może zostać dopisany w PZ, bez zmiany pierwotnych pozycji dokumentu.',
+        'System nie pozwala dodać drugiego modułu o istniejącym numerze seryjnym ani nadpisać nieaktualnych danych korekty. Po zapisie lista korzysta z wyniku zwróconego przez serwer.'
+      ]},
+      {title:'Eksport',items:[
+        'Kliknij „Eksport”, wybierz grupy, następnie typy, i pobierz CSV zgodny z Excelem. Plik zawiera Grupę, Typ, Stan i Numer seryjny, po jednym wierszu na moduł OK.',
+        'Zakres eksportu określasz w oknie eksportu; bieżące wyszukiwanie i filtr grupy na ekranie nie ograniczają automatycznie pliku.'
+      ]},
+      {title:'Dane i synchronizacja',text:'Przełączanie załadowanych widoków modułów, filtrowanie, sortowanie, kopiowanie i eksport odbywają się lokalnie. Dodawanie, korekta i usuwanie wymagają zapisu do D1 TEST. Użyj „Odśwież” lub synchronizacji, aby pobrać zmiany z innych urządzeń. Czyszczenie danych testowych usuwa całą ewidencję testową Belleville, nie tylko moduły OK.'}
+    ]
+  },
+  bellevilleStockNok:{
+    title:'Stany magazynowe — MODUŁY NOK — Belleville',
+    sections:[
+      {title:'Przeznaczenie zakładki',text:'Lista numerów seryjnych modułów oznaczonych obecnie jako NOK w ewidencji Belleville. Jest to stan magazynowy, a nie lista zleceń naprawy. Ilości pochodzą obecnie z D1 TEST.'},
+      {title:'Lista i wyszukiwanie',items:[
+        'Grupy i typy pochodzą z katalogu modułów. Nagłówek typu pokazuje całkowitą liczbę modułów NOK danego typu w wybranej grupie, także podczas wyszukiwania.',
+        'Każdy numer seryjny to jeden moduł. Pusta komórka nie oznacza modułu. Grupa NIEPRZYPISANE zawiera numery bez dopasowania do katalogu.',
+        'Wybierz grupę, aby zawęzić listę; ponowne kliknięcie MODUŁY NOK przywraca wszystkie grupy. Wyszukuj po numerze seryjnym lub typie; sortowanie A–Z / Z–A zmienia kolejność numerów i kolumn.',
+        'Licznik na dole pokazuje liczbę wyświetlonych modułów NOK. Najedź na numer na około sekundę, aby zobaczyć zapisaną datę przyjęcia i trasę. Podwójne kliknięcie komórki kopiuje numer seryjny.',
+        'Gwiazdka oznacza moduł dodany ręcznie.'
+      ]},
+      {title:'Dodawanie, korekta i usuwanie',items:[
+        'Administrator JJ może kliknąć „+” i ręcznie dodać moduł z numerem seryjnym, typem i statusem. Domyślny status w tym widoku to NOK. Zapis nie tworzy PZ.',
+        'Ikona ołówka pozwala poprawić numer seryjny, typ lub stan oraz dopisać komentarz. Zmiana statusu na OK przenosi moduł do listy MODUŁY OK. Nie tworzy to osobnego raportu naprawy.',
+        'Usunięcie wymaga potwierdzenia i usuwa moduł z testowego stanu, bez dokumentu WZ. Jeżeli moduł ma powiązane PZ, korekta może dopisać informację do przyjęcia; pierwotny wykaz pozycji PZ pozostaje bez zmian.',
+        'Powtórzony numer seryjny i nieaktualna korekta są odrzucane. Po udanym zapisie serwer zwraca aktualne dane do wyświetlenia.'
+      ]},
+      {title:'Eksport',items:[
+        'Wybierz „Eksport”, grupy, następnie typy modułów i pobierz CSV (Excel). Plik zawiera Grupę, Typ, Stan oraz Numer seryjny wybranych modułów NOK.',
+        'W oknie eksportu samodzielnie wybierasz zakres. Wyszukiwanie i wybrana na ekranie grupa nie ograniczają automatycznie pliku.'
+      ]},
+      {title:'Dane i synchronizacja',text:'Filtrowanie, sortowanie, kopiowanie, eksport i przełączanie załadowanych widoków modułów są lokalne. Dodawanie, edycja i usuwanie zapisują dane w D1 TEST. Użyj „Odśwież” lub synchronizacji, aby pobrać zmiany z innych urządzeń. Czyszczenie danych testowych usuwa całą ewidencję testową Belleville, nie tylko moduły NOK.'}
+    ]
+  },
+  bellevilleStockParts:{
+    title:'Stany magazynowe — CZĘŚCI — Belleville',
+    sections:[
+      {title:'Przeznaczenie zakładki',text:'Lista części z katalogu oraz ilości znajdujących się w ewidencji Belleville. Katalog jest rzeczywisty i wspólny dla magazynów francuskich; prezentowane ilości Belleville pochodzą obecnie z wydzielonej ewidencji D1 TEST.'},
+      {title:'Tabela części',items:[
+        'Indeks SAP — indeks części w katalogu. Kreska oznacza brak uzupełnionego indeksu.',
+        'Nazwa części — nazwa z katalogu lub nazwa pozycji występującej tylko w testowej ewidencji.',
+        'Stan — liczba sztuk. Zero oznacza brak sztuk w aktualnie wczytanej ewidencji testowej. Kreska oznacza, że dane o stanie nie są dostępne, a nie zero sztuk.',
+        'Wyszukuj według SAP lub nazwy. Przycisk A–Z / Z–A zmienia kolejność nazw części. Licznik na dole pokazuje liczbę widocznych pozycji, a nie sumę sztuk.',
+        'Stany minimalne i ilości do zamówienia znajdują się w osobnej zakładce „Do zamówienia”. Ta lista nie służy do ręcznej zmiany ilości.'
+      ]},
+      {title:'Karta części',items:[
+        'Kliknij wiersz lub nazwę części, aby otworzyć jej kartę po prawej stronie. Pozycje występujące wyłącznie w ewidencji testowej, bez odpowiednika katalogowego, nie mają takiej karty.',
+        'Karta pokazuje nazwę, SAP, zdjęcie (jeśli dodano), aktualną ilość i identyfikator magazynowy. Kliknij zdjęcie, aby je powiększyć.',
+        'W zależności od uprawnień przycisk „Dodaj do druku” zwiększa liczbę etykiet części w kolejce o jedną, maksymalnie do 20 sztuk. Wymagany jest indeks GPBS (identyfikator magazynowy). Etykiety można przygotować w zakładce „Drukowanie etykiet”.'
+      ]},
+      {title:'Dodawanie części do katalogu',items:[
+        'Kliknij „+ Dodaj część”. Najpierw upewnij się, że nie istnieje już taka pozycja w katalogu.',
+        'Podaj nazwę części (najlepiej oryginalną nazwę InPost), opcjonalnie SAP oraz jedno zdjęcie do 20 MB w obsługiwanym formacie.',
+        'Kliknij „Zapisz część”. Ta operacja dodaje część do rzeczywistego wspólnego katalogu FR, a nie wyłącznie do danych testowych. Nie jest przyjęciem magazynowym i nie zwiększa liczby sztuk.'
+      ]},
+      {title:'Aktualizacja stanów i D1',items:[
+        'Ilości testowe wynikają z zapisanych przyjęć, wydań, zaopatrzenia ekip i inwentaryzacji części. Przeglądanie listy nie zmienia stanów.',
+        'Wyszukiwanie i sortowanie pracują lokalnie. Otwarcie karty części może wymagać pobrania jej szczegółów i zdjęcia; dane katalogowe korzystają z pamięci podręcznej Office.',
+        'Aby zobaczyć zmiany z innych urządzeń, użyj „Odśwież” lub synchronizacji. Czyszczenie danych testowych Belleville po potwierdzeniu usuwa testowe ilości i historię, nie usuwa wspólnego katalogu części.'
+      ]}
+    ]
   }
 };
