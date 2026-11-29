@@ -45,7 +45,7 @@
       .toLocaleLowerCase('pl');
     const visible=!query||haystack.includes(query);
     const open=expanded===VISIT.id;
-    const head='<div class="bel-service-demo-banner">'+
+    const head=VISIT.test?'':'<div class="bel-service-demo-banner">'+
       '<strong>'+(VISIT.test?'D1 TEST · dane fikcyjne':'Wizyta pokazowa · dane fikcyjne')+'</strong>'+
       '<span>'+(VISIT.test?'Zapis w wydzielonej bazie testowej.':'Nie wpływa na stany Belleville i nie zapisuje się do D1.')+'</span></div>';
     if(!visible)return {html:head+'<div class="empty">Nie znaleziono wizyt.</div>',shown:0,total:1};
@@ -86,7 +86,7 @@
   }
   function render(search,expanded){
     const entries=visits(),visible=entries.map(v=>renderVisit(v,search,expanded)).filter(r=>r.shown);
-    if(!visible.length)return {html:'<div class="empty">Brak zapisanych wizyt TEST.</div>',shown:0,total:entries.length};
+    if(!visible.length)return {html:'<div class="empty">Brak zapisanych wizyt.</div>',shown:0,total:entries.length};
     return {html:visible.map(r=>r.html).join(''),shown:visible.length,total:entries.length};
   }
   function printHtml(id){

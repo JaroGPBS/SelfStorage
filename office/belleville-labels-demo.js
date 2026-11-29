@@ -2,7 +2,7 @@
 (()=>{
 'use strict';
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
-const deliveries=[
+const demoDeliveries=[
 {id:'m1',date:'26.11.2026',route:'DEMO-01',type:'FM',serial:'DEMO/26-FM-001',status:'NOK'},
 {id:'m2',date:'26.11.2026',route:'DEMO-01',type:'LQ',serial:'DEMO/26-LQ-002',status:'NOK'},
 {id:'m3',date:'26.11.2026',route:'DEMO-01',type:'RQ',serial:'DEMO/26-RQ-003',status:'NOK'},
@@ -16,6 +16,7 @@ const deliveries=[
 // Only this demo catalogue is used until the actual Belleville module ledger
 // and receipt workflow exist. No fictional modules are written to D1.
 // Temporary OK samples for layout review, not a change to real receipt rules.
+let deliveries=demoDeliveries,testModules=false,labelBusy=false;
 const demoOkIds=['m6','m7','m8','m9'];
 const initialModuleQueue=()=>deliveries.filter(p=>p.status==='NOK'||demoOkIds.includes(p.id)).map(p=>p.id);
 let parts=[],partScope='',tab='modules',moduleQueue=new Set(initialModuleQueue()),
@@ -36,7 +37,24 @@ function restoreDemoQueue(scope){
   }
  }catch{}
 }
+function setTestModules(rows){
+ testModules=Array.isArray(rows);
+ if(!testModules){deliveries=demoDeliveries;restoreDemoQueue(partScope);return;}
+ deliveries=rows.map(p=>({...p,date:String(p.date||'').replace(/^(\d{4})-(\d{2})-(\d{2})$/,'$3.$2.$1')}));
+ moduleQueue=new Set(deliveries.filter(p=>p.pending).map(p=>p.id));
+ selected=new Set([...selected].filter(id=>moduleQueue.has(id)));
+ moduleMessage='';
+}
+function resetTestQueue(){setTestModules([]);selected.clear();queue.clear();moduleQuery='';}
+async function setLabelPending(ids,pending){
+ if(!testModules)return true;
+ const response=await fetch('/api/fr-belleville-test',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({kind:'LABELS',ids,pending})});
+ const data=await response.json().catch(()=>({}));
+ if(!response.ok||!data.ok)throw Error(data.error||'Nie udało się zapisać kolejki etykiet.');
+ return true;
+}
 function saveDemoQueue(){
+ if(testModules)return;
  try{localStorage.setItem('gpbs-bel-labels-demo-v1:'+partScope,JSON.stringify([...moduleQueue]));}catch{}
 }
 const pendingModules=()=>deliveries.filter(p=>moduleQueue.has(p.id));
@@ -63,7 +81,7 @@ function setParts(rows,warehouseId,scope){
  for(const id of queue.keys())if(!allowed.has(id))queue.delete(id);
 }
 const current=()=>tab==='modules'?pendingModules().filter(p=>selected.has(p.id)):parts.flatMap(p=>Array.from({length:queue.get(p.id)||0},()=>p));
-const label=(p,mode)=>mode==='modules'?'<article class="bel-lab-card"><div class="bel-lab-card-top"><img src="./gpbs-logo-print.svg?v=1" alt="GPBS"><small>DEMO · Data przyjęcia: <b>'+esc(p.date)+'</b>'+(p.status==='NOK'?'<br>Numer trasy: <b>'+esc(p.route||'—')+'</b>':'')+'</small></div><div class="bel-lab-module-body"><div class="bel-lab-qr" data-bel-lab-qr="'+esc(p.serial)+'"></div><div class="bel-lab-data"><small>TYP</small><strong>'+esc(p.type)+'</strong><small>S/N</small><b class="bel-lab-serial">'+esc(p.serial)+'</b><small>STATUS</small><strong class="'+(p.status==='NOK'?'bel-lab-nok':'bel-lab-ok')+'">'+esc(p.status)+'</strong></div></div></article>':'<article class="bel-lab-card bel-lab-part-card"><div class="bel-lab-part-header"><div class="bel-lab-part-name">'+esc(p.name)+'</div><img class="bel-lab-part-logo" src="./gpbs-logo-print.svg?v=1" alt="GPBS"></div><div class="bel-lab-part-body"><div class="bel-lab-part-left"><div class="bel-lab-data"><small>INDEKS GPBS</small><b>'+esc(p.code)+'</b></div><div class="bel-lab-qr" data-bel-lab-qr="'+esc(p.code)+'"></div></div><div class="bel-lab-part-photo">'+(p.photoUrl?'<img src="'+esc(p.photoUrl)+'" alt="'+esc(p.name)+'">':'<span>ZDJĘCIE</span>')+'</div></div></article>';
+const label=(p,mode)=>mode==='modules'?'<article class="bel-lab-card"><div class="bel-lab-card-top"><img src="./gpbs-logo-print.svg?v=1" alt="GPBS"><small>Data przyjęcia: <b>'+esc(p.date)+'</b>'+(p.status==='NOK'?'<br>Numer trasy: <b>'+esc(p.route||'—')+'</b>':'')+'</small></div><div class="bel-lab-module-body"><div class="bel-lab-qr" data-bel-lab-qr="'+esc(p.serial)+'"></div><div class="bel-lab-data"><small>TYP</small><strong>'+esc(p.type)+'</strong><small>S/N</small><b class="bel-lab-serial">'+esc(p.serial)+'</b><small>STATUS</small><strong class="'+(p.status==='NOK'?'bel-lab-nok':'bel-lab-ok')+'">'+esc(p.status)+'</strong></div></div></article>':'<article class="bel-lab-card bel-lab-part-card"><div class="bel-lab-part-header"><div class="bel-lab-part-name">'+esc(p.name)+'</div><img class="bel-lab-part-logo" src="./gpbs-logo-print.svg?v=1" alt="GPBS"></div><div class="bel-lab-part-body"><div class="bel-lab-part-left"><div class="bel-lab-data"><small>INDEKS GPBS</small><b>'+esc(p.code)+'</b></div><div class="bel-lab-qr" data-bel-lab-qr="'+esc(p.code)+'"></div></div><div class="bel-lab-part-photo">'+(p.photoUrl?'<img src="'+esc(p.photoUrl)+'" alt="'+esc(p.name)+'">':'<span>ZDJĘCIE</span>')+'</div></div></article>';
 function sheets(list,mode){
  let out='';
  for(let i=0;i<list.length;i+=4){out+='<section class="bel-lab-sheet">'+Array.from({length:4},(_,j)=>list[i+j]?label(list[i+j],mode):'<div class="bel-lab-blank"></div>').join('')+'</section>';}
@@ -134,8 +152,8 @@ function render(root,search=''){
  const query=String(search).trim().toLocaleLowerCase('pl');
  const data=(tab==='modules'?pendingModules():parts).filter(p=>!query||(tab==='modules'?Object.values(p):[p.name,p.code,p.sap]).join(' ').toLocaleLowerCase('pl').includes(query));
  const chosen=current(),okChosen=printItems('ok'),mainChosen=printItems('main');
- const rows=data.map(p=>tab==='modules'?'<tr><td><input type="checkbox" data-bel-lab-select="'+p.id+'" aria-label="Wybierz '+esc(p.serial)+'" '+(selected.has(p.id)?'checked':'')+'></td><td>'+esc(p.date)+'</td><td><b>'+esc(p.type)+'</b></td><td>'+esc(p.serial)+'</td><td>'+moduleStatus(p)+'</td></tr>':'<tr><td>'+esc(p.name)+'</td><td>'+esc(p.code||'—')+'</td><td>—</td><td>'+(p.code?'<input class="bel-lab-qty" type="number" min="0" max="20" inputmode="numeric" data-bel-lab-qty="'+esc(p.id)+'" value="'+(queue.get(p.id)||'')+'" placeholder="—" aria-label="Liczba etykiet: '+esc(p.name)+'">':'Brak indeksu GPBS')+'</td></tr>').join('');
- root.innerHTML='<div class="bel-lab-demo"><div class="bel-lab-tabs"><button type="button" class="btn '+(tab==='modules'?'dark':'subtle')+'" data-bel-lab-tab="modules">Dostawy NOK</button><button type="button" class="btn '+(tab==='parts'?'dark':'subtle')+'" data-bel-lab-tab="parts">Etykiety części</button></div><div class="bel-lab-banner">'+(tab==='modules'?'DANE FIKCYJNE · PODGLĄD UKŁADU':'KATALOG CZĘŚCI BELLEVILLE · '+parts.length+' pozycji')+'</div><div class="bel-lab-layout"><div class="bel-lab-left-group'+(okChosen.length?' bel-lab-has-ok':'')+'"><div class="bel-lab-list">'+(tab==='modules'?searchMarkup()+'<div class="bel-lab-queue-title">Oczekujące na wydruk · '+pendingModules().length+'</div>':'')+'<div class="bel-lab-actions">'+(tab==='modules'?'<button type="button" class="btn subtle" data-bel-lab-all="1">Zaznacz wszystkie</button><button type="button" class="btn subtle" data-bel-lab-clear="1">Odznacz wszystkie</button>':'')+'<strong data-bel-lab-summary>'+selectionSummary()+'</strong></div><div class="bel-lab-scroll"><table class="table bel-lab-table"><thead>'+(tab==='modules'?'<tr><th></th><th>Data przyjęcia</th><th>Typ</th><th>Numer seryjny</th><th>Status</th></tr>':'<tr><th>Nazwa części</th><th>Indeks GPBS</th><th>Ostatni wydruk</th><th>Do wydruku</th></tr>')+'</thead><tbody>'+(rows||'<tr><td colspan="'+(tab==='modules'?5:4)+'">'+(tab==='modules'&&!pendingModules().length?'Brak etykiet oczekujących na wydruk.':'Brak wyników.')+'</td></tr>')+'</tbody></table></div>'+(tab==='modules'?'<div class="bel-lab-actions"><button type="button" class="btn subtle" data-bel-lab-confirm '+(chosen.length?'':'disabled')+'>Zatwierdź wydruk</button></div>':'')+'</div>'+(okChosen.length?okPreview(okChosen):'')+'</div><div class="bel-lab-preview"><div class="bel-lab-preview-head"><strong>Podgląd · A4 poziomo · 4 etykiety</strong><button type="button" class="btn dark" data-bel-lab-print '+(mainChosen.length?'':'disabled')+'>Drukuj etykiety</button></div><div data-bel-lab-preview>'+ (mainChosen.length?sheets(mainChosen,tab):'<p>Wybierz etykiety do wydruku.</p>')+'</div></div></div></div>';
+ const rows=data.map(p=>tab==='modules'?'<tr><td><input type="checkbox" data-bel-lab-select="'+esc(p.id)+'" aria-label="Wybierz '+esc(p.serial)+'" '+(selected.has(p.id)?'checked':'')+'></td><td>'+esc(p.date)+'</td><td><b>'+esc(p.type)+'</b></td><td>'+esc(p.serial)+'</td><td>'+moduleStatus(p)+'</td></tr>':'<tr><td>'+esc(p.name)+'</td><td>'+esc(p.code||'—')+'</td><td>—</td><td>'+(p.code?'<input class="bel-lab-qty" type="number" min="0" max="20" inputmode="numeric" data-bel-lab-qty="'+esc(p.id)+'" value="'+(queue.get(p.id)||'')+'" placeholder="—" aria-label="Liczba etykiet: '+esc(p.name)+'">':'Brak indeksu GPBS')+'</td></tr>').join('');
+ root.innerHTML='<div class="bel-lab-demo"><div class="bel-lab-tabs"><button type="button" class="btn '+(tab==='modules'?'dark':'subtle')+'" data-bel-lab-tab="modules">Moduły</button><button type="button" class="btn '+(tab==='parts'?'dark':'subtle')+'" data-bel-lab-tab="parts">Etykiety części</button></div><div class="bel-lab-banner">'+(tab==='modules'?'Etykiety modułów OK i NOK':'KATALOG CZĘŚCI BELLEVILLE · '+parts.length+' pozycji')+'</div><div class="bel-lab-layout"><div class="bel-lab-left-group'+(okChosen.length?' bel-lab-has-ok':'')+'"><div class="bel-lab-list">'+(tab==='modules'?searchMarkup()+'<div class="bel-lab-queue-title">Oczekujące na wydruk · '+pendingModules().length+'</div>':'')+'<div class="bel-lab-actions">'+(tab==='modules'?'<button type="button" class="btn subtle" data-bel-lab-all="1">Zaznacz wszystkie</button><button type="button" class="btn subtle" data-bel-lab-clear="1">Odznacz wszystkie</button>':'')+'<strong data-bel-lab-summary>'+selectionSummary()+'</strong></div><div class="bel-lab-scroll"><table class="table bel-lab-table"><thead>'+(tab==='modules'?'<tr><th></th><th>Data przyjęcia</th><th>Typ</th><th>Numer seryjny</th><th>Status</th></tr>':'<tr><th>Nazwa części</th><th>Indeks GPBS</th><th>Ostatni wydruk</th><th>Do wydruku</th></tr>')+'</thead><tbody>'+(rows||'<tr><td colspan="'+(tab==='modules'?5:4)+'">'+(tab==='modules'&&!pendingModules().length?'Brak etykiet oczekujących na wydruk.':'Brak wyników.')+'</td></tr>')+'</tbody></table></div>'+(tab==='modules'?'<div class="bel-lab-actions"><button type="button" class="btn subtle" data-bel-lab-confirm '+(chosen.length?'':'disabled')+'>Zatwierdź wydruk</button></div>':'')+'</div>'+(okChosen.length?okPreview(okChosen):'')+'</div><div class="bel-lab-preview"><div class="bel-lab-preview-head"><strong>Podgląd · A4 poziomo · 4 etykiety</strong><button type="button" class="btn dark" data-bel-lab-print '+(mainChosen.length?'':'disabled')+'>Drukuj etykiety</button></div><div data-bel-lab-preview>'+ (mainChosen.length?sheets(mainChosen,tab):'<p>Wybierz etykiety do wydruku.</p>')+'</div></div></div></div>';
  qr(root);bindPhotos(root);
  root.querySelectorAll('[data-bel-lab-tab]').forEach(b=>b.onclick=()=>{tab=b.dataset.belLabTab;render(root,search)});
  root.querySelectorAll('[data-bel-lab-select]').forEach(b=>b.onchange=()=>{b.checked?selected.add(b.dataset.belLabSelect):selected.delete(b.dataset.belLabSelect);render(root,search)});
@@ -160,16 +178,20 @@ function render(root,search=''){
   function updateResults(){moduleQuery=find.value;results.innerHTML=resultsMarkup(moduleMatches());}
   find.addEventListener('input',updateResults);
   form.onsubmit=e=>{e.preventDefault();updateResults();};
-  results.onclick=e=>{
-   const button=e.target.closest('[data-bel-lab-add]');if(!button||button.disabled)return;
+  results.onclick=async e=>{
+   const button=e.target.closest('[data-bel-lab-add]');if(!button||button.disabled||labelBusy)return;
    const p=deliveries.find(p=>p.id===button.dataset.belLabAdd);if(!p)return;
+   labelBusy=true;button.disabled=true;
+   try{await setLabelPending([p.id],true);}catch(err){alert(err.message);return;}finally{labelBusy=false;button.disabled=false;}
    moduleQueue.add(p.id);selected.add(p.id);saveDemoQueue();
    moduleMessage='Dodano do wydruku: '+p.serial;render(root,search);
   };
-  root.querySelector('[data-bel-lab-confirm]').onclick=()=>{
-   const ids=current().map(p=>p.id);if(!ids.length)return;
+  root.querySelector('[data-bel-lab-confirm]').onclick=async()=>{
+   const ids=current().map(p=>p.id);if(!ids.length||labelBusy)return;
    const ok=printItems('ok').length,nok=printItems('main').length;
    if(!window.confirm('Potwierdzić wydruk i usunąć '+ids.length+' pozycji z kolejki?'+(ok&&nok?' (NOK: '+nok+', OK: '+ok+'. Upewnij się, że oba wydruki są gotowe.)':'')))return;
+   labelBusy=true;
+   try{await setLabelPending(ids,false);}catch(err){alert(err.message);return;}finally{labelBusy=false;}
    ids.forEach(id=>{moduleQueue.delete(id);selected.delete(id);});
    saveDemoQueue();moduleMessage='Zatwierdzono wydruk: '+ids.length+' poz.';render(root,search);
   };
@@ -189,5 +211,5 @@ async function print(mode='main'){
 }
 function cleanup(){if(!printing)return;document.body.classList.remove('printing-bel-labels','printing-bel-labels-ok');document.getElementById('belLabPrintRoot')?.remove();document.getElementById('belLabPageStyle')?.remove();printing=false;}
 window.addEventListener('afterprint',cleanup);
-window.GPBSBellevilleLabelsDemo={render,setParts,enqueuePart};
+window.GPBSBellevilleLabelsDemo={render,setParts,enqueuePart,setTestModules,resetTestQueue};
 })();

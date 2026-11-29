@@ -378,7 +378,8 @@
   function lockStatus(){
     const mail=$('cmrPdfDemoEmail');
     if(mail){
-      mail.disabled=!window.GPBSBellevilleMail?.allowed()||!printRecord||isSavingPrint;
+      mail.classList.toggle('hidden',currentId.startsWith('WZ-TEST-'));
+      mail.disabled=currentId.startsWith('WZ-TEST-')||!window.GPBSBellevilleMail?.allowed()||!printRecord||isSavingPrint;
       mail.title=!window.GPBSBellevilleMail?.allowed()?'Brak uprawnień':!printRecord?'Najpierw zapisz CMR':'Wyślij ostatnią zapisaną wersję CMR';
     }
     if(!initialized)return;
@@ -639,7 +640,7 @@
       }catch(err){showError(err.message||'Nie udało się wczytać CMR PDF.');setHint('');}
     });
     $('cmrPdfDemoEmail').addEventListener('click',()=>{
-      if(!printRecord||isSavingPrint||!window.GPBSBellevilleMail?.allowed())return;
+      if(currentId.startsWith('WZ-TEST-')||!printRecord||isSavingPrint||!window.GPBSBellevilleMail?.allowed())return;
       window.GPBSBellevilleMail.open('CMR',currentId,null,Number(printRecord.revision));
     });
     $('cmrPdfDemoPrint').addEventListener('click',()=>{void saveAndPrint();});
@@ -779,6 +780,7 @@
       };
       if(sequence!==renderCounter)return;
       const page=pdf.getPages()[0];
+      if(docId.startsWith('WZ-TEST-'))page.drawText('TEST - NIE DO TRANSPORTU',{x:78,y:400,size:26,font:fonts.bold,color:lib.rgb(.8,.1,.1),opacity:.32,rotate:lib.degrees(35)});
       // Center the value in physical CMR column 7, vertically alongside
       // the module serial list in column 6 (not next to the parts list).
       const moduleCount=Number(snapshot.moduleCount)||0;
@@ -885,6 +887,7 @@
     $('cmrPdfDemoUpload').classList.add('hidden');
     $('cmrPdfDemoModal').classList.remove('hidden');
     $('cmrPdfDemoTitle').textContent='Podgląd CMR · '+id;
+    $('cmrPdfDemoModal').querySelector('.cmr-pdf-demo-kicker').textContent=id.startsWith('WZ-TEST-')?'BELLEVILLE · DANE TESTOWE':'BELLEVILLE';
     $('cmrPdfDemoPrint').disabled=true;
     showError('');
     setHint('');

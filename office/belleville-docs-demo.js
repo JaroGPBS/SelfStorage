@@ -175,7 +175,7 @@
       :'<p class="belleville-doc-muted">Brak części w tej operacji.</p>';
     return '<div class="belleville-doc-detail">'+
       '<div class="belleville-doc-detail-head"><strong>'+escape(doc.id)+'</strong>'+
-      '<span>'+(doc.test?'D1 TEST · DANE FIKCYJNE':doc.localImport?'IMPORT LOKALNY · DO WYDRUKU':'DANE FIKCYJNE · PODGLĄD')+'</span></div>'+
+      '<span>'+(doc.test?'':doc.localImport?'IMPORT LOKALNY · DO WYDRUKU':'DANE FIKCYJNE · PODGLĄD')+'</span></div>'+
       '<div class="belleville-doc-top-grid">'+
         '<div class="belleville-doc-meta">'+
           '<div class="belleville-doc-field-carrier"><span>Przewoźnik</span><strong>'+escape(doc.carrier)+'</strong></div>'+
@@ -211,7 +211,7 @@
   };
   function render(view,search,expanded){
     const direction=view==='wz'?'WZ':'PZ';
-    const documents=[...localDocuments.values(),...activeDocs()].filter(d=>d.direction===direction);
+    const documents=(testDocuments!==null?activeDocs():[...localDocuments.values(),...activeDocs()]).filter(d=>d.direction===direction);
     const list=documents
       .filter(d=>matches(d,String(search||'').trim().toLocaleLowerCase('pl')))
       .sort((a,b)=>b.date.localeCompare(a.date)||b.time.localeCompare(a.time));
@@ -244,10 +244,9 @@
           'data-belleville-demo-direct-print="'+escape(doc.id)+'" aria-label="Drukuj '+escape(doc.id)+'">Drukuj</button></td></tr>'+
         (isExpanded?'<tr class="belleville-doc-expansion"><td colspan="'+
           (doc.direction==='WZ'?'10':'9')+'">'+details(doc)+'</td></tr>':'');
-    }).join('')||'<tr><td class="belleville-doc-no-results" colspan="'+(direction==='WZ'?'10':'9')+'">Brak pasujących dokumentów pokazowych.</td></tr>';
+    }).join('')||'<tr><td class="belleville-doc-no-results" colspan="'+(direction==='WZ'?'10':'9')+'">Brak dokumentów.</td></tr>';
     return {
       html:'<div class="belleville-doc-demo">'+
-        '<p class="belleville-doc-banner">'+(testDocuments!==null?'DOKUMENTY TESTOWE Z D1. Nie zmieniają rzeczywistego magazynu.':direction==='PZ'?'DOKUMENTY POKAZOWE / IMPORT LOKALNY. Bez zapisu do D1 i zmiany stanów. <button type="button" class="belleville-doc-action" data-belleville-import-pz>Wczytaj PZ z pliku</button><input type="file" accept=".json,application/json" data-belleville-import-file hidden>':'DANE FIKCYJNE — PODGLĄD UKŁADU. Nic nie zapisuje się do D1 ani nie zmienia stanów magazynowych.')+'</p>'+
         '<div class="belleville-doc-table-scroll">'+
         '<table class="table belleville-doc-table"><thead><tr>'+
         '<th>Numer '+direction+'</th><th>Tydz.</th><th>Trasa</th>'+
