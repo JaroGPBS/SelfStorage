@@ -194,6 +194,7 @@ let belMessageResolve=null;
 function belMessage(text,confirmation=false,labels=null){
  const dialog=bel('belMessageDialog');
  if(dialog.open)return Promise.resolve(false);
+ bel('belMessageTitle').textContent=labels?.title||'GPBS Storage';
  bel('belMessageText').textContent=text;
  bel('belMessageNo').classList.toggle('hidden',!confirmation);
  bel('belMessageYes').textContent=labels?.yes||(confirmation?'Tak':'OK');
@@ -544,11 +545,21 @@ function finishBellevilleOperation(){
  else bel('belFinishExplain').textContent='Dane trafią do Office i zaktualizują stany magazynowe.';
  bel('belFinishDialog').dataset.from='operation';bel('belFinishDialog').showModal();
 }
+const CANCEL_VISIT_MESSAGE='Czy na pewno chcesz anulować wizytę? Wszystkie niezapisane dane tej wizyty zostaną usunięte z urządzenia.';
+async function cancelBellevilleForm(formId){
+ const form=bel(formId),view=bellevilleView,owner=String(loadState()?.team?.id||'');
+ if([...form.querySelectorAll('input')].some(input=>input.value.trim())&&!await belMessage(CANCEL_VISIT_MESSAGE,true,{title:'Anulowanie wizyty'}))return;
+ if(bellevilleView!==view||String(loadState()?.team?.id||'')!==owner)return;
+ form.reset();showBellevilleView('menu');
+}
 async function cancelBellevilleVisit(){
  const draft=getBellevilleSession();if(!draft||belTestSaving)return;
- if(!await belConfirm('Anulować wizytę? Niezapisane dane tej wizyty zostaną usunięte z telefonu.'))return;
- const current=getBellevilleSession();if(belTestSaving||current?.teamId!==draft.teamId||current?.startedAt!==draft.startedAt)return;
- if(clearBellevilleSession())showBellevilleView('menu');
+ if(!await belMessage(CANCEL_VISIT_MESSAGE+' Dotyczy to zarówno przyjęcia, jak i wydania w ramach tej wizyty.',true,{title:'Anulowanie wizyty'}))return;
+ const current=getBellevilleSession();if(belTestSaving||current?.teamId!==draft.teamId||current?.startedAt!==draft.startedAt||JSON.stringify(current)!==JSON.stringify(draft))return;
+ if(!clearBellevilleSession())return;
+ bel('bellevilleTransportForm').reset();bel('belRows').replaceChildren();bel('belVisitRoute').textContent='';bel('bellevilleOperationRoute').textContent='';
+ transportModuleEdit=null;transportPartContext=null;transportPartSelection=null;
+ bel('bellevilleInfo').classList.add('hidden');showBellevilleView('menu');
 }
 function finishBellevilleSession(){
  const s=getBellevilleSession();if(!s)return;
@@ -781,6 +792,13 @@ function scanSupply(){
   if(matches.length!==1)return null;
   return ()=>selectSupplyPart(matches[0]);
  });
+}
+async function cancelSupply(){
+ const draft=getSupplyDraft(),key=supplyKey();if(!draft||!key||belTestSaving)return;
+ if(!await belMessage('Czy na pewno chcesz anulować zaopatrzenie ekipy? Wszystkie niezapisane dane tej wizyty zostaną usunięte z urządzenia.',true,{title:'Anulowanie wizyty'}))return;
+ const current=getSupplyDraft();if(belTestSaving||supplyKey()!==key||current?.startedAt!==draft.startedAt||JSON.stringify(current)!==JSON.stringify(draft))return;
+ try{localStorage.removeItem(key);}catch{belAlert('Nie udało się anulować zaopatrzenia. Spróbuj ponownie.');return;}
+ supplySelection=null;bel('belSupplyForm').reset();bel('belSupplyQtyForm').reset();bel('belSupplyQuery').value='';bel('belSupplyCode').textContent='';bel('belSupplyRows').replaceChildren();bel('belSupplyMatches').replaceChildren();bel('bellevilleInfo').classList.add('hidden');showBellevilleView('menu');
 }
 function finishSupply(){
  const d=getSupplyDraft();if(!d)return;
@@ -1161,10 +1179,11 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   });
   document.getElementById('bellevilleTransportForm')?.addEventListener('submit', startBellevilleSession);
-  document.getElementById('bellevilleCancelFormBtn')?.addEventListener('click', backBellevilleView);
+  document.getElementById('bellevilleCancelFormBtn')?.addEventListener('click',()=>cancelBellevilleForm('bellevilleTransportForm'));
   document.getElementById('bellevilleOperationBackBtn')?.addEventListener('click', backBellevilleView);
   bel('belVisitFinish').addEventListener('click',finishBellevilleSession);
   bel('belVisitCancel').addEventListener('click',cancelBellevilleVisit);
+  bel('belOperationCancel')?.addEventListener('click',cancelBellevilleVisit);
   document.querySelectorAll('[data-bel-enter]').forEach(b=>b.addEventListener('click',()=>enterBellevilleOperation(b.dataset.belEnter)));
   document.querySelectorAll('[data-bel-tab]').forEach(b=>b.addEventListener('click',()=>{belTab=b.dataset.belTab;renderBellevilleRows();}));
   document.querySelectorAll('[data-bel-close]').forEach(b=>b.addEventListener('click',()=>bel(b.dataset.belClose).close()));
@@ -1197,6 +1216,8 @@ document.addEventListener('DOMContentLoaded', () => {
   bel('belPlanReload').addEventListener('click',()=>{if(!belPlanLoading)void loadBellevillePlan();});
   bel('belSupplyTeam').addEventListener('input',()=>{bel('belSupplyTeam').value=bel('belSupplyTeam').value.toUpperCase();});
   bel('belSupplyForm').addEventListener('submit',startSupply);
+  bel('belSupplyFormCancel')?.addEventListener('click',()=>cancelBellevilleForm('belSupplyForm'));
+  bel('belSupplyCancel')?.addEventListener('click',cancelSupply);
   bel('belSupplyBack').addEventListener('click',backBellevilleView);
   bel('belSupplyQuery').addEventListener('input',renderSupplyMatches);
   bel('belSupplyScan').addEventListener('click',scanSupply);
