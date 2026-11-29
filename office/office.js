@@ -4221,6 +4221,7 @@ function currentOfficeHelp(){
   if(isBellevilleTeamSupplyDemo())return window.GPBSOfficeHelp?.bellevilleSupply;
   if(isBellevilleInventory())return window.GPBSOfficeHelp?.bellevilleInventory;
   if(isBellevilleDemoDocuments()&&state.view==='wz')return window.GPBSOfficeHelp?.bellevilleIssues;
+  if(isBellevilleDemoDocuments()&&state.view==='pz')return window.GPBSOfficeHelp?.bellevilleReceipts;
   return null;
 }
 function officeInstructionText(entry){
