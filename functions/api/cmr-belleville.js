@@ -1,6 +1,6 @@
 // Authenticated Belleville Office CMR configuration.
 // Weights are read-only here; their editors live in Admin. Carriers are edited
-// ONLY in Office/Belleville and stored in shared D1 (including optional PNG).
+// ONLY in Office/Belleville and stored in shared D1 (including optional field 23 text).
 import {verifyWorkerSession,workerAuthReady,workerJson} from '../../lib/pl-worker-auth.js';
 import {verifyRememberSession} from '../../lib/pl-office-remember.js';
 import {listCmrCarriers,upsertCmrCarrier,deleteCmrCarrier,
@@ -23,7 +23,7 @@ export async function onRequestGet({request,env}){
   try{
     const action=new URL(request.url).searchParams.get('view')||'carriers';
     if(action==='carriers')
-      return workerJson({ok:true,canManage:user.role==='ADMIN',carriers:await listCmrCarriers(env.DB,user.role==='ADMIN')});
+      return workerJson({ok:true,canManage:user.role==='ADMIN',carriers:await listCmrCarriers(env.DB)});
     if(action==='weights'){
       // D1 schema setup runs once per table; avoid concurrent CREATE TABLE
       // operations on the first request after deployment.
@@ -46,13 +46,13 @@ export async function onRequestPost({request,env}){
   let user;
   try{user=await allowedUser(request,env);}catch(_){return fail('Błąd sesji.',503);}
   if(!user)return fail('Brak dostępu do Office Francja.',403);
-  // Only ADMIN may modify a carrier, including deleting its stamp indirectly.
+  // Only ADMIN may modify a carrier and its field 23 text.
   if(user.role!=='ADMIN')
     return fail('Brak uprawnień do edycji przewoźników.',403);
   let body;
   try{
     const raw=await request.text();
-    if(raw.length>270000)return fail('Zbyt duża pieczątka PNG.',413);
+    if(raw.length>270000)return fail('Zbyt duże dane przewoźnika.',413);
     body=JSON.parse(raw);
   }catch(_){return fail('Nieprawidłowe dane.',400);}
   if(!body||typeof body!=='object'||Array.isArray(body))
