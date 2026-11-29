@@ -19,6 +19,7 @@
     modulePrefixes:['Katalog modułów','Grupy, typy modułów i prefiksy numerów seryjnych.'],
     cmrModuleWeights:['Wagi modułów','Wagi modułów wykorzystywane w dokumentach CMR.'],
     loadingListParts:['Części listy załadunkowej','Powiązania nazw z Excela z indeksami magazynowymi.'],
+    documentTemplates:['Szablony dokumentów','Centralne szablony dokumentów w R2.'],
     documentEmails:['E-maile','Domyślni odbiorcy PZ, WZ i CMR w Belleville.'],
     security:['Bezpieczeństwo','Zabezpieczenie sesji administratora.'],
     settings:['Ustawienia','Wygląd i preferencje panelu administracyjnego.'],
@@ -1504,6 +1505,44 @@
     select.value=state.currentPartsWarehouse;
   }
 
+  let cmrTemplate=null,cmrTemplateReady=false,cmrTemplateBusy=false,cmrTemplateTicket=0;
+  function showCmrTemplate(){
+    const item=cmrTemplate,disabled=!cmrTemplateReady||cmrTemplateBusy;
+    $('cmrTemplateName').textContent=item?.name||'Brak aktywnego szablonu CMR';
+    $('cmrTemplateMeta').textContent=item?('Aktywny · '+Math.ceil(item.size/1024)+' KB · '+(item.updatedAt?new Date(item.updatedAt).toLocaleString('pl-PL'):'') ):'';
+    $('cmrTemplateReplace').textContent=item?'Zmień szablon':'Wgraj szablon';
+    $('cmrTemplateReplace').disabled=disabled;
+    for(const id of ['cmrTemplatePreview','cmrTemplateDownload','cmrTemplateDelete'])$(id).disabled=disabled||!item;
+  }
+  async function loadCmrTemplate(){
+    const ticket=++cmrTemplateTicket;
+    cmrTemplateReady=false;showCmrTemplate();$('cmrTemplateMessage').textContent='Wczytywanie…';
+    try{
+      const data=await api('cmrTemplate');
+      if(ticket!==cmrTemplateTicket||!state.loggedIn||state.view!=='documentTemplates')return;
+      cmrTemplate=data;cmrTemplateReady=true;$('cmrTemplateMessage').textContent='';
+    }catch(error){if(ticket===cmrTemplateTicket)$('cmrTemplateMessage').textContent=error.message;}
+    finally{if(ticket===cmrTemplateTicket)showCmrTemplate();}
+  }
+  async function changeTemplate(operation,file=null){
+    if(!state.loggedIn||state.view!=='documentTemplates'||!cmrTemplateReady||cmrTemplateBusy)return;
+    const previous=cmrTemplate?.version||'';
+    if(operation==='delete'){
+      if(!cmrTemplate||!await confirmAction({title:'Usuń szablon CMR',description:'Czy usunąć pusty szablon CMR? Zapisane dokumenty pozostaną bez zmian.',confirmLabel:'Tak',danger:true}))return;
+    }else if(cmrTemplate&&!await confirmAction({title:'Zmień szablon CMR',description:'Czy zastąpić obecny szablon plikiem '+file.name+'?',confirmLabel:'Tak'}))return;
+    if(!state.loggedIn||state.view!=='documentTemplates'||cmrTemplateBusy||(cmrTemplate?.version||'')!==previous)return;
+    cmrTemplateBusy=true;showCmrTemplate();$('cmrTemplateMessage').textContent='Zapisywanie…';
+    try{
+      const form=new FormData();form.append('operation',operation);form.append('version',previous);
+      if(file)form.append('file',file);
+      const response=await fetch('/api/panel?action=cmrTemplate',{method:'POST',credentials:'same-origin',body:form});
+      const data=await response.json().catch(()=>({}));
+      if(response.status===401){logoutLocally();return;}
+      if(!response.ok||!data.ok)throw Error(data.error||'Nie udało się zapisać szablonu.');
+      if(state.loggedIn&&state.view==='documentTemplates'){cmrTemplate=data.data;cmrTemplateReady=true;$('cmrTemplateMessage').textContent=operation==='delete'?'Szablon usunięty.':'Szablon aktywny w Office.';}
+    }catch(error){$('cmrTemplateMessage').textContent=error.message;}
+    finally{cmrTemplateBusy=false;showCmrTemplate();}
+  }
   function showView(view) {
     if(!defs[view]||(view==='superAdmin'&&!state.isSuperAdmin))return;
     state.view=view;
@@ -1513,9 +1552,10 @@
     document.title='GPBS Storage - Admin';
     document.querySelectorAll('[data-view]').forEach(el=>el.classList.toggle('active',el.dataset.view===view));
     $('dashboardView').classList.toggle('hidden',view!=='summary');
-    $('tableView').classList.toggle('hidden',view==='summary'||view==='security'||view==='indexMigration'||view==='settings'||view==='superAdmin'||view==='frWeeklySettings'||view==='documentEmails'||view==='modulePrefixes'||view==='cmrModuleWeights'||view==='loadingListParts');
+    $('tableView').classList.toggle('hidden',view==='summary'||view==='security'||view==='indexMigration'||view==='settings'||view==='superAdmin'||view==='frWeeklySettings'||view==='documentEmails'||view==='modulePrefixes'||view==='cmrModuleWeights'||view==='loadingListParts'||view==='documentTemplates');
     $('modulePrefixesView').classList.toggle('hidden',view!=='modulePrefixes');
     $('cmrModuleWeightsView').classList.toggle('hidden',view!=='cmrModuleWeights');
+    $('documentTemplatesView').classList.toggle('hidden',view!=='documentTemplates');
     $('loadingListPartsView').classList.toggle('hidden',view!=='loadingListParts');
     $('frWeeklySettingsView').classList.toggle('hidden',view!=='frWeeklySettings');
     $('documentEmailsView').classList.toggle('hidden',view!=='documentEmails');
@@ -1564,6 +1604,7 @@
         await refreshModulePrefixes();
         return;
       }
+      if(view==='documentTemplates'){await loadCmrTemplate();return;}
       if(view==='cmrModuleWeights'){
         await refreshCmrModuleWeights();
         return;
@@ -2791,6 +2832,16 @@
     $('inventoryPinGenerate').addEventListener('click',generateInventoryPin);
     $('inventoryPinForm').addEventListener('submit',submitInventoryPin);
     $('frWeeklySettingsForm').addEventListener('submit',saveFrWeeklySettings);
+    $('cmrTemplateReplace').addEventListener('click',()=>$('cmrTemplateFile').click());
+    $('cmrTemplateFile').addEventListener('change',event=>{
+      const file=event.target.files?.[0];event.target.value='';
+      if(!file)return;
+      if(!/\.pdf$/i.test(file.name)||file.size>6*1024*1024){$('cmrTemplateMessage').textContent='Wybierz PDF do 6 MB.';return;}
+      void changeTemplate('replace',file);
+    });
+    $('cmrTemplateDelete').addEventListener('click',()=>void changeTemplate('delete'));
+    $('cmrTemplatePreview').addEventListener('click',()=>window.open('/api/panel?view=cmrTemplatePdf','_blank','noopener'));
+    $('cmrTemplateDownload').addEventListener('click',()=>{const a=document.createElement('a');a.href='/api/panel?view=cmrTemplatePdf&download=1';a.click();});
     $('documentEmailsForm').addEventListener('submit',saveDocumentEmails);
     for(const id of ['moduleCatalogName','modulePrefixCode']){
       const field=$(id);
