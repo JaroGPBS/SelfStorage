@@ -1,4 +1,4 @@
-const CACHE_NAME = 'selfstorage-shell-v234';
+const CACHE_NAME = 'selfstorage-shell-v235';
 const SCANNER_LIBRARY_URL = 'https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js';
 const LOCAL_DATA_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
 const API_CACHE_DB = 'selfstorage-api-cache-v1';
@@ -15,8 +15,8 @@ const APP_SHELL = [
   './index.html',
   './css/app.css?v=8',
   './css/warehouse.css?v=23',
-  './css/theme-gpbs.css?v=42',
-  './js/app.js?v=135',
+  './css/theme-gpbs.css?v=43',
+  './js/app.js?v=136',
   './js/pl-integration.js?v=26',
   './js/api.js?v=4',
   './js/api.js',
@@ -30,7 +30,7 @@ const APP_SHELL = [
   './js/install.js?v=1',
   './js/auth.js?v=3',
   './js/runtime-fixes.js?v=10',
-  './js/admin-ui.js?v=55',
+  './js/admin-ui.js?v=56',
   './js/belleville-module-scan.js?v=9',
   './manifest.webmanifest',
   './icons/app-icon.svg',
