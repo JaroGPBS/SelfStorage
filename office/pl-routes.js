@@ -564,16 +564,17 @@
     target.textContent=message;
     target.className='pl-route-ai-status'+(kind?' is-'+kind:'');
   }
-  function applyRecognizedRoute(result){
+  async function applyRecognizedRoute(result,seq){
     // Existing manual work may be replaced only with an explicit confirmation.
     const manuallyFilled=[...byId('plRouteParts').children].some(row=>
       row.querySelector('[data-pl-route-part-name]').value.trim()||
       row.querySelector('[data-pl-route-part-code]').value.trim()||
       row.querySelector('[data-pl-route-part-quantity]').value.trim()
     );
-    if(manuallyFilled&&!window.confirm(
+    if(manuallyFilled&&!await window.GPBSDialogs.confirm(
       'Odczyt AI zastąpi aktualną listę części i rozpoznane dane trasy. Kontynuować?'
     ))return false;
+    if(recognitionSequence!==seq||!byId('plRouteDialog').open)return false;
     if(result.routeNumber)byId('plRouteNumber').value=result.routeNumber;
     // Do not silently keep today's default when the WZ date is unreadable.
     byId('plRouteDate').value=result.routeDate||'';
@@ -609,7 +610,8 @@
       const result=data;
       if(recognitionSequence!==seq||!byId('plRouteDialog').open)return;
       setRawAiCopy(result.rawAiText);
-      const applied=savedRouteId?false:applyRecognizedRoute(result);
+      const applied=savedRouteId?false:await applyRecognizedRoute(result,seq);
+      if(recognitionSequence!==seq||!byId('plRouteDialog').open)return;
       const count=Number(result.expectedPositions)||0;
       const found=Number(result.recognizedPositions)||0;
       const extracted=Number(result.componentCount)||0;
@@ -1684,21 +1686,21 @@
   }
     async function clearPresentationRoutes(){
     if(busy||routeContext()?.role!=='ADMIN')return;
-    if(!window.confirm(
+    if(!await window.GPBSDialogs.confirm(
       'RESET TESTÓW PL\\n\\nUsunąć WSZYSTKIE zapisane trasy PL (również historyczne), '+
       'ich rozliczenia, dokumenty i cały katalog części TRAS PL?\\n\\n'+
       'Po usunięciu nowe trasy będą już rzeczywiste. '+
       'Stany magazynu Tychy i główny katalog GPBS pozostaną bez zmian.\\n\\n'+
       'Tej operacji nie można cofnąć.'
     ))return;
-    const confirmation=window.prompt('Wpisz dokładnie RESET TRAS PL, aby potwierdzić:');
-    if(confirmation===null)return;
+    const confirmation=await window.GPBSDialogs.prompt('Wpisz dokładnie RESET TRAS PL, aby potwierdzić:',{title:'Potwierdzenie resetu'});
+    if(confirmation===null||busy||routeContext()?.role!=='ADMIN')return;
     if(confirmation!=='RESET TRAS PL'){
       byId('plRoutesListStatus').textContent='Nieprawidłowe potwierdzenie resetu.';
       return;
     }
-    const pin=window.prompt('Potwierdź reset 4-cyfrowym PIN-em administratora:');
-    if(pin===null)return;
+    const pin=await window.GPBSDialogs.prompt('Potwierdź reset 4-cyfrowym PIN-em administratora:',{pin:true,title:'PIN administratora'});
+    if(pin===null||busy||routeContext()?.role!=='ADMIN')return;
     const status=byId('plRoutesListStatus');
     status.classList.remove('is-error');
     if(!/^\d{4}$/.test(pin)){
@@ -1729,7 +1731,7 @@
   byId('plRoutesClearPresentation').addEventListener('click',clearPresentationRoutes);
   async function seedDemoWeek48(){
     if(busy||routeContext()?.role!=='ADMIN')return;
-    if(!window.confirm(
+    if(!await window.GPBSDialogs.confirm(
       'Dodać brakujące przykładowe trasy z tygodnia 48? '+
       'Już zapisane trasy pozostaną bez zmian; nowe będą oznaczone gwiazdką (*).'
     ))return;
@@ -1804,12 +1806,12 @@
   }
   async function deleteDemoWeek48(){
     if(busy||routeContext()?.role!=='ADMIN')return;
-    if(!window.confirm(
+    if(!await window.GPBSDialogs.confirm(
       'Usunąć TYLKO trasy demo tygodnia 48 i ich przykładowe ilości? '+
       'Pozostałe trasy (w tym wcześniejsze prezentacyjne) pozostaną bez zmian.'
     ))return;
-    const pin=window.prompt('Potwierdź usunięcie PIN-em administratora:');
-    if(pin===null)return;
+    const pin=await window.GPBSDialogs.prompt('Potwierdź usunięcie PIN-em administratora:',{pin:true,title:'PIN administratora'});
+    if(pin===null||busy||routeContext()?.role!=='ADMIN')return;
     const status=byId('plRoutesListStatus');
     if(!/^[0-9]{4}$/.test(pin)){
       status.classList.add('is-error');
@@ -1855,9 +1857,9 @@
       three.routeNumber+' – Potwierdzona (bez zakończenia)\n\n'+
       'Nie przenosi to tras do historii ani nie zmienia stanów magazynowych. '+
       'Zakończone trasy przejdą do historii dopiero po północy z niedzieli na poniedziałek.';
-    if(!window.confirm(confirmText))return;
-    const pin=window.prompt('Wpisz 4-cyfrowy PIN administratora:');
-    if(pin===null)return;
+    if(!await window.GPBSDialogs.confirm(confirmText))return;
+    const pin=await window.GPBSDialogs.prompt('Wpisz 4-cyfrowy PIN administratora:',{pin:true,title:'PIN administratora'});
+    if(pin===null||busy||routeContext()?.role!=='ADMIN')return;
     const status=byId('plRoutesListStatus');
     if(!/^\d{4}$/.test(pin)){
       status.classList.add('is-error');
@@ -1891,13 +1893,13 @@
   byId('plRoutesPrepareDemo47').addEventListener('click',prepareDemoWeek47);
   async function completeDemoWeek45(){
     if(busy||routeContext()?.role!=='ADMIN'||routeContext()?.tab!=='history')return;
-    if(!window.confirm(
+    if(!await window.GPBSDialogs.confirm(
       'Rozliczyć TYLKO trasy pokazowe 02HH i 02HP z tygodnia 45? '+
       '02HH: bez zwrotów. 02HP: 5 słupków → InPost, 2 kotwy → Magazyn Tychy. '+
       'Stany magazynowe nie zostaną zmienione.'
     ))return;
-    const pin=window.prompt('Wpisz 4-cyfrowy PIN administratora:');
-    if(pin===null)return;
+    const pin=await window.GPBSDialogs.prompt('Wpisz 4-cyfrowy PIN administratora:',{pin:true,title:'PIN administratora'});
+    if(pin===null||busy||routeContext()?.role!=='ADMIN')return;
     const status=byId('plRoutesListStatus');
     if(!/^\d{4}$/.test(pin)){
       status.classList.add('is-error');
