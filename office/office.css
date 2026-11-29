@@ -10373,8 +10373,11 @@
 #officeHelpContent li+li{margin-top:4px}
 .office-help-footer{display:flex;justify-content:flex-end;margin-top:18px;padding-top:12px;border-top:1px solid #e1e6eb}
 
-.office-help-notes{margin-top:20px;padding-top:16px;border-top:1px solid #e1e6eb}
-.office-help-notes h3{margin:0 0 8px;font-size:14px}
+.office-help-notes{margin-top:20px;padding:14px;border:1px solid #eadca6;border-left:3px solid #d5ab45;border-radius:6px;background:#fff9e6}
+.office-help-notes:has(#officeHelpNote:not(:placeholder-shown)){background:#fff0bd;border-color:#e2c36d;border-left-color:#b78718}
+.office-help-notes:has(#officeHelpNote:not(:placeholder-shown)) #officeHelpNote{background:#fffcf0;border-color:#d8b962}
+.office-help-notes #officeHelpNote:focus{outline:2px solid #d5ab45;outline-offset:1px}
+.office-help-notes h3{margin:0 0 8px;font-size:14px;color:#664b14}
 #officeHelpNote{box-sizing:border-box;display:block;width:100%;min-height:110px;resize:vertical;border:1px solid #d5dce3;border-radius:6px;padding:10px;font:inherit;font-size:13px;color:#293644;background:#fff;line-height:1.5}
 .office-help-note-actions{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px}
 #officeHelpNoteStatus{font-size:12px;color:#647484;overflow-wrap:anywhere;flex:1}
