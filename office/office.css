@@ -10291,6 +10291,12 @@
 /* Belleville stock export and read-only receipt tooltip. */
 .belle-export-group{border-top:1px solid #dfe4e9;padding-top:10px;margin-top:12px}
 .belle-export-group h3{margin:0 0 7px}
-.belle-serial-receipt{cursor:default}
+.belle-serial-receipt,.belle-serial-cell{cursor:copy}
+@media (hover:hover) {
+ .app.view-stocks.view-belleville-stock.view-modules .belleville-serial-grid td.belle-serial-cell:hover{background:#edf0f3}
+}
+.belle-copy-notice{position:fixed;right:16px;bottom:16px;z-index:10001;padding:8px 12px;border-radius:5px;background:#263442;color:#fff;font-size:12px;box-shadow:0 3px 12px #0003;pointer-events:none}
+.belle-copy-notice[hidden]{display:none}
+.belle-export-error{color:#a12626;font-size:12px}
 .belle-receipt-tip{position:fixed;z-index:10000;max-width:calc(100vw - 16px);background:#263442;color:#fff;border:1px solid #48596a;border-radius:5px;padding:8px 11px;font-size:12px;line-height:1.5;white-space:pre-line;pointer-events:none;box-shadow:0 3px 12px #0003}
 .belle-receipt-tip[hidden]{display:none}
