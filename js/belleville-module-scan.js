@@ -359,8 +359,9 @@ export function createPlateOcrSession(video,guide){
  let active=true,stream=null,worker=null,busy=false;
  const stopped=()=>!active;
  function releaseCamera(){
-  if(stream)for(const track of stream.getTracks())track.stop();
-  stream=null;video.pause();video.srcObject=null;
+  const camera=stream;stream=null;if(!camera)return;
+  for(const track of camera.getTracks())track.stop();
+  if(video.srcObject===camera){video.pause();video.srcObject=null;}
  }
  function stop(){
   active=false;releaseCamera();
