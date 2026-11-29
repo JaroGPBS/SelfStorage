@@ -105,7 +105,7 @@
 
   function logoutLocally() {
     state.loggedIn=false;
-    $('inventoryPinValue').value='';
+    $('inventoryPinValue').value='';$('boxSupplyPinValue').value='';
     resetDocumentEmails();
     state.isSuperAdmin=false;
     $('superAdminNav').classList.add('hidden');
@@ -1557,7 +1557,7 @@
     showView(view);
     closeSide();
     try {
-      if(view==='security'){await loadInventoryPinStatus();return;}
+      if(view==='security'){await Promise.all([loadInventoryPinStatus(),loadBoxSupplyPinStatus()]);return;}
       if(view==='settings') return;
       if(view==='modulePrefixes'){
         resetModulePrefixEditor();
@@ -2490,6 +2490,24 @@
       }
     }
   }
+  async function loadBoxSupplyPinStatus(){
+    $('boxSupplyPinValue').value='';$('boxSupplyPinStatus').textContent='Sprawdzanie ustawień…';
+    $('boxSupplyPinSave').disabled=true;$('boxSupplyPinGenerate').disabled=true;
+    const result=await api('boxSupplyPin');if(state.view!=='security')return;
+    $('boxSupplyPinStatus').textContent=result.ready?(result.configured?'PIN jest ustawiony.':'PIN nie jest ustawiony. Zaopatrzenie zablokowane.'):'Brak konfiguracji PIN_PEPPER.';
+    $('boxSupplyPinSave').disabled=!result.ready;$('boxSupplyPinGenerate').disabled=!result.ready;
+  }
+  function generateBoxSupplyPin(){
+    const a=new Uint16Array(1);do{crypto.getRandomValues(a);}while(a[0]>=60000);
+    $('boxSupplyPinValue').value=String(a[0]%10000).padStart(4,'0');
+  }
+  async function submitBoxSupplyPin(event){
+    event.preventDefault();const button=$('boxSupplyPinSave'),field=$('boxSupplyPinValue'),pin=field.value;
+    if(button.disabled||!/^[0-9]{4}$/.test(pin))return;
+    busy(button,true);$('boxSupplyPinGenerate').disabled=true;
+    try{await post({action:'saveBoxSupplyPin',pin});field.value='';$('boxSupplyPinStatus').textContent='PIN jest ustawiony.';message('Zapisano PIN zaopatrzenia obu boxów.','success');}
+    catch(error){message(error.message,'error');}finally{busy(button,false);$('boxSupplyPinGenerate').disabled=false;}
+  }
   async function loadInventoryPinStatus(){
     $('inventoryPinValue').value='';
     $('inventoryPinStatus').textContent='Sprawdzanie ustawień…';
@@ -2768,6 +2786,8 @@
       if(input.matches('input[name="adminFontSize"]'))applyFontSize(input.value);
     });
     $('loginForm').addEventListener('submit',performLogin);
+    $('boxSupplyPinGenerate').addEventListener('click',generateBoxSupplyPin);
+    $('boxSupplyPinForm').addEventListener('submit',submitBoxSupplyPin);
     $('inventoryPinGenerate').addEventListener('click',generateInventoryPin);
     $('inventoryPinForm').addEventListener('submit',submitInventoryPin);
     $('frWeeklySettingsForm').addEventListener('submit',saveFrWeeklySettings);

@@ -10,7 +10,7 @@
   <link rel="icon" href="/icons/app-icon-192.png?v=8">
   <link rel="stylesheet" href="./panel.css?v=55">
   <script src="./qrcode.min.js?v=1" defer></script>
-  <script src="./panel.js?v=93" defer></script>
+  <script src="./panel.js?v=94" defer></script>
 </head>
 <body>
   <div class="login-wrap" id="loginWrap">
@@ -154,6 +154,16 @@
                 <button id="inventoryPinSave" type="submit" class="btn primary">Zapisz PIN</button>
               </div>
               <p class="hint">Zapis zastępuje poprzedni PIN. Zapamiętaj go przed zapisem – nie można go później wyświetlić. Nie zmienia PIN-ów logowania.</p>
+            </form>
+          </div>
+          <div class="table-panel security-card">
+            <div class="table-title"><div><h2>PIN zaopatrzenia – Box Paryż i Box Toulouse</h2><p>Jeden osobny PIN dla obu boxów. Nie zmienia PIN-u Belleville.</p></div></div>
+            <form id="boxSupplyPinForm" class="security-content owner-pin-form" autocomplete="off">
+              <p id="boxSupplyPinStatus" class="hint" role="status">Sprawdzanie ustawień…</p>
+              <label for="boxSupplyPinValue">Nowy PIN (4 cyfry)</label>
+              <input id="boxSupplyPinValue" type="text" inputmode="numeric" pattern="[0-9]{4}" minlength="4" maxlength="4" autocomplete="off" required>
+              <div class="security-actions"><button id="boxSupplyPinGenerate" type="button" class="btn ghost">Generuj PIN</button><button id="boxSupplyPinSave" type="submit" class="btn primary">Zapisz PIN</button></div>
+              <p class="hint">Zapis zastępuje poprzedni PIN. Zapamiętaj go przed zapisem.</p>
             </form>
           </div>
           <div class="table-panel security-card">

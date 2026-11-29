@@ -1,5 +1,6 @@
 // GPBS Storage: guarded web-panel API, independent from production /api.
 import {readInventoryPinStatus,saveInventoryPin} from '../../lib/belleville-inventory-pin.js';
+import {readBoxSupplyPinStatus,saveBoxSupplyPin} from '../../lib/box-supply-pin.js';
 import {ensurePartIndexes} from '../../lib/pl-part-indexes.js';
 import {listModuleCatalog,mutateModuleCatalog} from '../../lib/module-catalog.js';
 import {listModulePrefixes,saveModulePrefix,deleteModulePrefix} from '../../lib/module-prefix-registry.js';
@@ -509,6 +510,7 @@ async function rotateBoxQr(env,body,actor) {
 
 async function queryPanel(env,view,url) {
   if(view==='bellevilleInventoryPin')return readInventoryPinStatus(env);
+  if(view==='boxSupplyPin')return readBoxSupplyPinStatus(env);
   if(view==='moduleCatalog')return listModuleCatalog(env.DB);
   if(view==='modulePrefixes')return listModulePrefixes(env.DB);
   if(view==='cmrModuleWeights')return listCmrModuleWeights(env.DB);
@@ -1745,6 +1747,11 @@ async function route(request,env) {
       }
       return fail(error?.message||'Nie udało się zapisać powiązania.',400);
     }
+  }
+  if(body?.action==='saveBoxSupplyPin'){
+    if(session.role!=='ADMIN')return fail('Brak uprawnień.',403);
+    try{const result=await saveBoxSupplyPin(env,body.pin,session.id);if(!result.ok)return fail(result.error,result.status);return respond({ok:true});}
+    catch(error){return fail('Nie udało się zapisać PIN-u zaopatrzenia BOX.',503);}
   }
   if(body?.action==='saveBellevilleInventoryPin'){
     if(session.role!=='ADMIN')return fail('Brak uprawnień.',403);
