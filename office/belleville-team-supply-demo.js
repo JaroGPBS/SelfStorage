@@ -135,9 +135,9 @@
       '<div class="bel-service-print-demo-mark">WZÓR · DANE FIKCYJNE · NIE JEST DOKUMENTEM MAGAZYNOWYM</div>'+
       '<div class="doc-print-fields">'+
         field('Magazyn',VISIT.warehouse)+
-        field('Ekipa',VISIT.crew)+
-        field('Data i godzina',formatDate(VISIT.date)+' · '+VISIT.time)+
         field('Tydzień',VISIT.week)+
+        field('Data',formatDate(VISIT.date))+
+        field('Ekipa',VISIT.crew)+
         field('Obsługiwał',VISIT.worker)+
       '</div>'+
       '<div class="doc-print-section-title">Części przyjęte i wydane podczas jednej wizyty</div>'+
