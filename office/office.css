@@ -10305,3 +10305,19 @@
 .belle-export-error{color:#a12626;font-size:12px}
 .belle-receipt-tip{position:fixed;z-index:10000;max-width:calc(100vw - 16px);background:#263442;color:#fff;border:1px solid #48596a;border-radius:5px;padding:8px 11px;font-size:12px;line-height:1.5;white-space:pre-line;pointer-events:none;box-shadow:0 3px 12px #0003}
 .belle-receipt-tip[hidden]{display:none}
+
+/* ZE print metadata: all five fields in one row, without a time field. */
+.doc-print-sheet .bel-service-print .doc-print-fields{
+  grid-template-columns:minmax(0,1.2fr) minmax(0,.65fr) minmax(0,1fr) minmax(0,.8fr) minmax(0,1.75fr);
+  grid-template-rows:auto;
+}
+.doc-print-sheet .bel-service-print .doc-print-field,
+.doc-print-sheet .bel-service-print .doc-print-field:last-child{
+  grid-column:auto;
+  min-height:0;
+  padding:6px 8px;
+  border:0;
+  border-left:1px solid #e8ebef;
+}
+.doc-print-sheet .bel-service-print .doc-print-field:first-child{border-left:0}
+.doc-print-sheet .bel-service-print .doc-print-field span{margin-bottom:3px}
