@@ -1260,7 +1260,6 @@ document.addEventListener('DOMContentLoaded', () => {
   window.addEventListener('pagehide',()=>{if(bel('belModuleScanDialog').open&&transportModuleStep==='camera'){void stopModuleCapture();setTransportModuleStep('modes');}});
   bel('belEntryPart').addEventListener('input',renderBellevillePartMatches);
   bel('belEntryPart').addEventListener('keydown',e=>{if(e.key==='Enter')e.preventDefault();});
-  bel('belEntryBack').addEventListener('click',showBellevillePartSearch);
   bel('belEntryDialog').addEventListener('close',()=>{if(!bel('belEntryDialog').open){transportPartSelection=null;transportPartContext=null;}});
   bel('belEntryForm').addEventListener('submit',saveBellevilleEntry);
   bel('belOperationFinish').addEventListener('click',finishBellevilleOperation);
