@@ -9,7 +9,7 @@
   <title>GPBS Storage - Office</title>
   <link rel="icon" href="/icons/app-icon-192.png">
   <link rel="manifest" href="./manifest.webmanifest">
-  <link rel="stylesheet" href="./office.css?v=226">
+  <link rel="stylesheet" href="./office.css?v=227">
   <link rel="stylesheet" href="./pl-routes.css?v=61">
   <link rel="stylesheet" href="./office-labels.css?v=5">
   <link rel="stylesheet" href="./belleville-loading-plans.css?v=1">
@@ -135,8 +135,8 @@
   <script defer src="./belleville-order-demo.js?v=3"></script>
   <script defer src="./belleville-labels-demo.js?v=15"></script>
   <script defer src="./belleville-mail.js?v=5"></script>
-  <script defer src="./office-help.js?v=6"></script>
-  <script defer src="./office.js?v=245"></script>
+  <script defer src="./office-help.js?v=7"></script>
+  <script defer src="./office.js?v=246"></script>
   <script defer src="./belleville-loading-plans.js?v=5"></script>
   <script defer src="./pl-routes-export.js?v=5"></script>
   <script defer src="./pl-routes.js?v=67"></script>
@@ -208,7 +208,7 @@
           <p class="welcome-wish">Miłego dnia!</p>
           <div class="office-footer-bottom">
             <button type="button" id="logout" class="office-logout-button" title="Wyloguj" aria-label="Wyloguj">WYLOGUJ</button>
-            <div id="officeVersion" class="office-release-version">v.1.20</div>
+            <div id="officeVersion" class="office-release-version">v.1.21</div>
           </div>
         </div>
       </div>
@@ -641,8 +641,14 @@
     </form>
   </dialog>
   <dialog id="officeHelpDialog" aria-labelledby="officeHelpTitle">
-    <div class="office-help-header"><div><small>GPBS STORAGE · INFORMACJE</small><h2 id="officeHelpTitle">Informacje</h2><span id="officeHelpNoteFlag" class="hidden" role="status">Dodana notatka</span></div><button id="officeHelpClose" type="button" aria-label="Zamknij">×</button></div>
+    <div class="office-help-header"><div><small>GPBS STORAGE · INFORMACJE</small><h2 id="officeHelpTitle">Informacje</h2><span id="officeHelpNoteFlag" class="hidden" role="status">Dodana notatka</span></div><div class="office-help-header-actions"><button id="officeHelpClose" type="button" aria-label="Zamknij">×</button><div class="office-help-header-tools"><button id="officeHelpEdit" class="btn subtle" type="button" disabled><span aria-hidden="true">✎</span> Edytuj</button><button id="officeHelpPrint" class="btn subtle" type="button" disabled><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9V3h12v6M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2M6 14h12v8H6z"/></svg> Drukuj</button></div></div></div>
+    <div id="officeHelpInstructionStatus" role="status"></div>
     <div id="officeHelpContent"></div>
+    <section id="officeHelpEditor" class="hidden">
+      <p class="office-help-edit-hint">Możesz zmieniać cały opis. Użyj ## przed nagłówkiem oraz kreski przed punktem listy.</p>
+      <textarea id="officeHelpInstructionEdit" rows="14" maxlength="10000" aria-label="Treść instrukcji" disabled></textarea>
+      <div class="office-help-editor-actions"><button id="officeHelpInstructionCancel" class="btn subtle" type="button">Anuluj</button><button id="officeHelpInstructionSave" class="btn dark" type="button" disabled>Zapisz instrukcję</button></div>
+    </section>
     <section class="office-help-notes" aria-labelledby="officeHelpNoteTitle">
       <h3 id="officeHelpNoteTitle">Moje notatki <small style="font-size:11px;font-weight:500">(Naciśnij Win + H, aby dodać notatkę głosowo)</small></h3>
       <textarea id="officeHelpNote" rows="5" maxlength="10000" placeholder="Własne uwagi dotyczące tej zakładki…" aria-labelledby="officeHelpNoteTitle" disabled></textarea>
