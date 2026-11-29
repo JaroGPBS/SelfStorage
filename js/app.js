@@ -4,7 +4,7 @@ import { startScanner, stopScanner } from './scanner.js?v=2';
 import { getDeviceId } from './device.js';
 import { tryPolishLogin, resumePolishSession, handlePolishSystemBack } from './pl-integration.js?v=26';
 
-const APP_VERSION = '1.22';
+const APP_VERSION = '1.23';
 // TEMPORARY: preview FR crew screens without completing first vehicle inventory.
 // D1 still verifies first inventory before stock-changing writes.
 // Set to false when restoring the mandatory first-inventory flow.
@@ -674,7 +674,8 @@ async function submitBoxSupply(e){
  if(!['ADD','SUB'].includes(direction)||!Number.isSafeInteger(qty)||qty<1||qty>100000)return;
  const warehouse=boxStockWarehouseId,user=state.team.id,part=boxSupplySelection,key=boxPendingKey();
  if(!boxSupplyPending){
-  if(!window.confirm((direction==='ADD'?'Dodać ':'Odjąć ')+qty+' szt. — '+part.nazwa+' — '+boxStockName(warehouse)+'? Zmieni się rzeczywisty stan magazynowy.'))return;
+  if(!await window.GPBSDialogs.confirm((direction==='ADD'?'Dodać ':'Odjąć ')+qty+' szt. — '+part.nazwa+' — '+boxStockName(warehouse)+'? Zmieni się rzeczywisty stan magazynowy.','Korekta stanu magazynowego'))return;
+  if(boxSupplyBusy||boxSupplyPending||!boxSupplyPin||state.team?.id!==user||boxStockWarehouseId!==warehouse||boxSupplySelection!==part||!$('boxSupplyQtyDialog').open||Number($('boxSupplyQty').value)!==qty)return;
   boxSupplyPending={requestId:crypto.randomUUID(),part,qty,direction};
   try{localStorage.setItem(key,JSON.stringify(boxSupplyPending));}catch{boxSupplyPending=null;$('boxSupplyQtyError').textContent='Nie można zabezpieczyć zapisu w telefonie.';return;}
  }
