@@ -257,3 +257,9 @@
     page-break-inside:avoid;
   }
 }
+
+/* Count and export share the right edge of the service visit toolbar. */
+#belServiceVisitCount{font-size:12px;font-weight:700;color:#465366;white-space:nowrap;font-variant-numeric:tabular-nums}
+#belServiceVisitCount.hidden{display:none!important}
+.app.view-receipts #tableToolbarTools:has(#belServiceVisitCount:not(.hidden)){margin-left:auto;align-items:center;gap:12px}
+#officeTableCard:has(#belServiceVisitCount:not(.hidden)) #tableFooter{display:none}
