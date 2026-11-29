@@ -1580,11 +1580,7 @@ function syncStockTabUI(){
   $('stockTabs').classList.toggle('belleville-stock-tabs',belleville);
   $('app').classList.toggle('view-modules',modules);
   $('moduleCategories').classList.toggle('hidden',!modules);
-  $('moduleCategories').querySelector('[data-module-category="all"]')
-    .classList.toggle('hidden',belleville);
-  // Keep the Bovis abbreviation unchanged; Belleville uses the full brand label.
-  $('moduleCategories').querySelector('[data-module-category="bq"]').textContent=
-    belleville?'BLOQ.IT':'BQ';
+  syncModuleCategoryButtons(belleville);
   const moduleNotice=$('bellevilleModuleNotice');
   moduleNotice.classList.add('hidden');
   if(belleville&&modules){
@@ -1669,7 +1665,7 @@ function setStockTab(tab){
 }
 function setModuleCategory(category){
   if(state.view!=='stocks'||state.stockTab!=='modules'||state.bovisParisProcess)return;
-  if(!MODULE_CATEGORIES.some(c=>c.id===category)||state.moduleCategory===category)return;
+  if(!(isBellevilleStock()?belleModuleCategories():MODULE_CATEGORIES).some(c=>c.id===category)||state.moduleCategory===category)return;
   state.moduleCategory=category;
   if(isBovisParisStock())state.bovisParisSnStatus='ok';
   state.search='';
@@ -2343,28 +2339,56 @@ function drawBovisParisSerials(group,search){
 }
 // Belleville is layout-only until its real serial-number inventory is connected.
 // No sample quantities or serial numbers are borrowed from the Bovis demonstration.
-function belleModuleKey(type){return String(type||'').toUpperCase().replace(/[^A-Z0-9]/g,'');}
-function belleModuleGroups(modules){
- const groups=MODULE_GROUPS.map(g=>({...g,name:g.id==='bq'?'Bloq.it':g.name,types:g.types.map(type=>({type,items:[]}))}));
- const other={id:'other',name:'INNE',types:[]};
+function belleModuleGroups(modules,catalogue){
+ const groups=(catalogue?.groups||[]).map(g=>({id:g.id,name:g.name,types:[]}));
+ const byGroup=new Map(groups.map(g=>[g.id,g])),byType=new Map();
+ for(const t of catalogue?.types||[]){
+  const group=byGroup.get(t.groupId);if(!group)continue;
+  const items=modules.filter(m=>m.catalogueTypeId===t.id);
+  if(!Number(t.active)&&!items.length)continue;
+  const col={id:t.id,type:t.name,items};group.types.push(col);byType.set(t.id,col);
+ }
+ const other={id:'__unassigned',name:'NIEPRZYPISANE',types:[]};
  for(const m of modules){
-  const key=belleModuleKey(m.type),group=/^(BQ|BLOQIT)/.test(key)?'bq':/^NEWGEN/.test(key)?'newgen':/^INDOOR/.test(key)?'indoor':/^OUTDOOR/.test(key)?'outdoor':null;
-  const bare=key.replace(/^(BLOQIT|BQ|NEWGENERATION|NEWGEN|INDOOR|OUTDOOR)/,'');
-  let target=groups.filter(g=>!group||g.id===group).flatMap(g=>g.types).find(t=>belleModuleKey(t.type)===bare);
-  if(!target){target=other.types.find(t=>t.type===m.type);if(!target){target={type:m.type,items:[]};other.types.push(target);}}
-  target.items.push(m);
+  if(byType.has(m.catalogueTypeId))continue;
+  let col=other.types.find(t=>t.type===m.type);
+  if(!col){col={type:m.type,items:[]};other.types.push(col);}
+  col.items.push(m);
  }
  if(other.types.length)groups.push(other);
  return groups;
 }
+function belleModuleCategories(){
+ return [{id:'all',name:'SUMA'},...belleModuleGroups(belTestData?.modules||[],belTestData?.moduleCatalogue)];
+}
+function syncModuleCategoryButtons(belleville){
+ const root=$('moduleCategories'),notice=$('bellevilleModuleNotice');
+ const options=belleville?belleModuleCategories():MODULE_CATEGORIES;
+ if(!options.some(c=>c.id===state.moduleCategory))state.moduleCategory='all';
+ const previous=Array.from(root.querySelectorAll('[data-module-category]'));
+ const signature=JSON.stringify(options.map(c=>[c.id,c.name]));
+ if(root.dataset.catalogueSignature!==signature){
+  previous.forEach(b=>b.remove());
+  for(const c of options){
+   const b=document.createElement('button');b.type='button';b.className='module-category';b.dataset.moduleCategory=c.id;b.textContent=c.name;root.insertBefore(b,notice);
+  }
+  root.dataset.catalogueSignature=signature;
+ }
+ for(const b of root.querySelectorAll('[data-module-category]')){
+  b.classList.toggle('hidden',belleville&&b.dataset.moduleCategory==='all');
+  const selected=b.dataset.moduleCategory===state.moduleCategory;
+  b.classList.toggle('active',selected);b.setAttribute('aria-pressed',String(selected));
+ }
+}
 function drawBellevilleModules(){
  const area=$('tableArea'),summary=state.bellevilleModuleStatus==='sum',status=state.bellevilleModuleStatus.toUpperCase();
- if(!belTestData){area.innerHTML='<div class="empty">'+escapeHtml(belTestError||'Wczytywanie stanów magazynowych…')+'</div>';$('tableFooter').textContent='';return;}
+ syncModuleCategoryButtons(true);
+ if(!belTestData?.moduleCatalogue){area.innerHTML='<div class="empty">'+escapeHtml(belTestError||'Wczytywanie stanów magazynowych…')+'</div>';$('tableFooter').textContent='';return;}
  const q=state.search.trim().toUpperCase(),esc=escapeHtml;
- const groups=belleModuleGroups(belTestData.modules).filter(g=>state.moduleCategory==='all'||g.id===state.moduleCategory);
+ const groups=belleModuleGroups(belTestData.modules,belTestData.moduleCatalogue).filter(g=>state.moduleCategory==='all'||g.id===state.moduleCategory);
  if(summary){
   let ok=0,nok=0;
-  const rows=groups.map(g=>'<tr class="module-group-row belleville-summary-group-row"><th scope="rowgroup">'+esc(g.name)+'</th><td colspan="3" class="belleville-summary-group-empty"></td></tr>'+g.types.map(t=>{
+  const rows=groups.map(g=>'<tr class="module-group-row belleville-summary-group-row"><th scope="rowgroup">'+esc(g.name)+'</th><td colspan="3" class="belleville-summary-group-empty"></td></tr>'+(!g.types.length?'<tr><td colspan="4">Brak typów w katalogu.</td></tr>':'')+g.types.map(t=>{
    const a=t.items.filter(m=>m.status==='OK').length,b=t.items.filter(m=>m.status==='NOK').length;ok+=a;nok+=b;
    return '<tr><th scope="row" class="module-type">'+esc(t.type)+'</th><td class="num">'+a+'</td><td class="num">'+b+'</td><td class="num module-count-total">'+(a+b)+'</td></tr>';
   }).join('')).join('');
@@ -2374,11 +2398,11 @@ function drawBellevilleModules(){
   let shown=0,total=0;
   const sections=groups.map(g=>{
    let cols=g.types.map(t=>({type:t.type,serials:t.items.filter(m=>m.status===status)}));total+=cols.reduce((n,t)=>n+t.serials.length,0);
-   cols=cols.map(t=>({...t,serials:t.serials.filter(m=>!q||m.serial.includes(q)||String(m.type).toUpperCase().includes(q)).sort((a,b)=>(state.sortReverse?-1:1)*a.serial.localeCompare(b.serial))})).filter(t=>!q||t.serials.length);
-   if(!cols.length)return '';if(state.sortReverse)cols.reverse();shown+=cols.reduce((n,t)=>n+t.serials.length,0);
+   cols=cols.map(t=>({...t,serials:t.serials.filter(m=>!q||m.serial.includes(q)||String(m.type).toUpperCase().includes(q)||String(t.type).toUpperCase().includes(q)).sort((a,b)=>(state.sortReverse?-1:1)*a.serial.localeCompare(b.serial))})).filter(t=>!q||t.serials.length);
+   if(!cols.length)return !q&&!g.types.length?'<section class="belleville-serial-group"><h3 class="belleville-serial-group-heading">'+esc(g.name)+'</h3><div class="empty">Brak typów w katalogu.</div></section>':'';if(state.sortReverse)cols.reverse();shown+=cols.reduce((n,t)=>n+t.serials.length,0);
    const max=Math.max(1,...cols.map(t=>t.serials.length));
    const rows=Array.from({length:max},(_,i)=>'<tr>'+cols.map(t=>'<td>'+esc(t.serials[i]?.serial||'')+'</td>').join('')+'</tr>').join('');
-   return '<section class="belleville-serial-group"><h3 class="belleville-serial-group-heading">'+esc(g.name.toUpperCase())+'</h3><div class="belleville-serial-group-scroll"><table class="belleville-serial-grid"><thead><tr>'+cols.map(t=>'<th scope="col">'+esc(t.type.toUpperCase())+'</th>').join('')+'</tr></thead><tbody>'+rows+'</tbody></table></div></section>';
+   return '<section class="belleville-serial-group"><h3 class="belleville-serial-group-heading">'+esc(g.name)+'</h3><div class="belleville-serial-group-scroll"><table class="belleville-serial-grid"><thead><tr>'+cols.map(t=>'<th scope="col">'+esc(t.type)+'</th>').join('')+'</tr></thead><tbody>'+rows+'</tbody></table></div></section>';
   }).join('');
   area.innerHTML='<div class="belleville-module-serial-layout">'+(sections||'<div class="empty">Brak pasujących modułów.</div>')+'</div>';$('tableFooter').textContent='Belleville · '+status+' · '+shown+' szt.';noteSearch(shown,total,'numerach seryjnych');
  }
