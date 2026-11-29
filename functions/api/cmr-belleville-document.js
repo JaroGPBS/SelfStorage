@@ -7,6 +7,7 @@ import {
   r2Ready,ensurePhotoTables,reservePhotoWrite,releasePhotoBytes,recordPhotoRead
 } from '../../lib/pl-r2-photos.js';
 
+import {cmrTemplateStatus,cmrTemplatePdf} from '../../lib/cmr-template.js';
 import {cmrPublicFields,stampCmrPdf} from '../../lib/cmr-belleville-stamp.js';
 
 const WINDOW_MS=60*60*1000;
@@ -86,8 +87,17 @@ export async function onRequestGet({request,env}){
     const row=await getRow(env.DB,id);
     if(view==='status'){
       const now=Date.now();
+      let template=null,templateError='';
+      if(!row||now<Number(row.locked_at_ms)){
+        try{template=await cmrTemplateStatus(env);}
+        catch(error){templateError='Nie udało się odczytać aktywnego szablonu CMR.';}
+      }
       return workerJson({ok:true,serverNow:now,storageReady:r2Ready(env),
-        document:publicRecord(row,now)});
+        document:publicRecord(row,now),template,templateError});
+    }
+    if(view==='template'){
+      try{return await cmrTemplatePdf(env,new URL(request.url).searchParams.get('version'));}
+      catch(error){return fail(error.status?error.message:'Szablon CMR niedostępny.',error.status||503);}
     }
     if(view==='pdf'){
       if(!row)return fail('Nie zapisano jeszcze CMR dla tej WZ.',404);
