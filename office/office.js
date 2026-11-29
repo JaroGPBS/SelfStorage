@@ -2517,7 +2517,7 @@ function drawBellevilleModules(){
    if(!cols.length)return !q&&!g.types.length?'<section class="belleville-serial-group"><h3 class="belleville-serial-group-heading">'+esc(g.name)+'</h3><div class="empty">Brak typów w katalogu.</div></section>':'';if(state.sortReverse)cols.reverse();shown+=cols.reduce((n,t)=>n+t.serials.length,0);
    const max=Math.max(1,...cols.map(t=>t.serials.length));
    const rows=Array.from({length:max},(_,i)=>'<tr>'+cols.map(t=>belleSerialCell(t.serials[i])).join('')+'</tr>').join('');
-   return '<section class="belleville-serial-group"><h3 class="belleville-serial-group-heading">'+esc(g.name)+'</h3><div class="belleville-serial-group-scroll"><table class="belleville-serial-grid"><thead><tr>'+cols.map(t=>'<th scope="col">'+esc(t.type)+' – '+t.stockCount+' szt.</th>').join('')+'</tr></thead><tbody>'+rows+'</tbody></table></div></section>';
+   return '<section class="belleville-serial-group"><h3 class="belleville-serial-group-heading">'+esc(g.name)+'</h3><div class="belleville-serial-group-scroll"><table class="belleville-serial-grid"><thead><tr>'+cols.map(t=>'<th scope="col"><span class="belleville-serial-type">'+esc(t.type)+'</span> – '+t.stockCount+' szt.</th>').join('')+'</tr></thead><tbody>'+rows+'</tbody></table></div></section>';
   }).join('');
   area.innerHTML='<div class="belleville-module-serial-layout">'+(sections||'<div class="empty">Brak pasujących modułów.</div>')+'</div>';$('tableFooter').textContent='Belleville · '+status+' · '+shown+' szt.';noteSearch(shown,total,'numerach seryjnych');
  }
