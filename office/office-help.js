@@ -99,7 +99,7 @@ window.GPBSOfficeHelp={
       ]},
       {title:'Szczegóły wizyty',items:[
         'Kliknij „Szczegóły”, aby rozwinąć listę części. „Zwiń” zamyka szczegóły; jednocześnie rozwinięta jest jedna wizyta.',
-        'W tabeli szczegółów widać SAP, nazwę części, liczbę sztuk przyjętych i wydanych. Kreska oznacza brak ilości w danym kierunku. Wiersz RAZEM sumuje sztuki osobno dla przyjęć i wydań.',
+        'W tabeli szczegółów widać SAP, nazwę części, liczbę sztuk przyjętych i wydanych. Kreska (—) oznacza, że danej części nie przyjęto lub nie wydano podczas wizyty. Wiersz RAZEM sumuje sztuki osobno dla przyjęć i wydań.',
         'Komentarz z wizyty, jeżeli istnieje, znajduje się obok tabeli części. Nieprawidłowości są wyświetlane osobno, wraz z wyjaśnieniem i informacją o osobie, która je zapisała.'
       ]},
       {title:'Rozbieżności magazynowe',items:[
