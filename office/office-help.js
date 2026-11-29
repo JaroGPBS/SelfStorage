@@ -87,7 +87,7 @@ window.GPBSOfficeHelp={
   bellevilleSupply:{
     title:'Zaopatrzenie ekipy — Belleville',
     sections:[
-      {title:'Do czego służy ta zakładka?',text:'Historia wizyt ekip w magazynie Belleville. Jedna wizyta ZE (np. ZE-0001) obejmuje zarówno zwroty części przez ekipę do magazynu, jak i wydanie części magazynowych ekipie. Nie trzeba szukać tych operacji w dwóch osobnych dokumentach. W Office ta zakładka służy do przeglądania, wyszukiwania, wydruku i eksportu wizyt.'},
+      {title:'Do czego służy ta zakładka?',text:'Historia wizyt ekip w magazynie Belleville. Jedna wizyta ZE (np. ZE-0001) obejmuje zarówno zwroty części przez ekipę do magazynu, jak i wydanie części magazynowych ekipie. Nie trzeba szukać tych operacji w dwóch osobnych dokumentach. W Office ta zakładka służy do przeglądania, wyszukiwania i wydruku wizyt.'},
       {title:'Lista wizyt',items:[
         'Nr — numer dokumentu ZE. Ikona ołówka oznacza, że wizyta zawiera komentarz.',
         'Tydzień, Data i godzina — informacje o terminie wizyty.',
@@ -113,15 +113,10 @@ window.GPBSOfficeHelp={
         'Na dole pozostaje miejsce na odręczne uwagi i podpisy magazyniera oraz przedstawiciela ekipy. W oknie drukowania można wydrukować dokument lub zapisać go jako PDF.',
         'Aktualne wydruki są oznaczone jako wzór i dane fikcyjne; nie są rzeczywistymi dokumentami magazynowymi.'
       ]},
-      {title:'Eksport wizyt do Excela',items:[
-        'Kliknij „Eksport” w prawym górnym rogu, aby pobrać CSV zgodny z Excelem. Bez filtra eksport obejmuje wszystkie wczytane wizyty; z filtrem tylko pasujące wizyty.',
-        'Każda pozycja części zajmuje osobny wiersz z numerem ZE, tygodniem, datą, godziną, ekipą, magazynem, pracownikiem, SAP, nazwą, przyjętą i wydaną ilością. Komentarz, nieprawidłowości oraz wyjaśnienie mają osobne kolumny. Dane wizyty powtarzają się przy jej kolejnych częściach.',
-        'Dane testowe lub pokazowe są oznaczone w pliku. Eksport korzysta z już wczytanych danych, nie zapisuje dokumentów ani nie zmienia stanów.'
-      ]},
       {title:'Dane testowe i synchronizacja',items:[
         'Aktualnie historia korzysta z wydzielonej ewidencji D1 TEST Belleville; przy braku dostępu do niej może pojawić się wizyta pokazowa. Nie jest to produkcyjna historia zaopatrzenia.',
         'Panel danych testowych umożliwia odświeżenie. Administrator JJ może również wyczyścić wszystkie dane testowe Belleville; to nie jest usunięcie tylko jednej wizyty. Dane rzeczywiste pozostają bez zmian.',
-        'Wyszukiwanie, licznik, rozwijanie szczegółów, druk i eksport pracują na wczytanych danych lokalnie. Odczyt danych odbywa się przy wejściu do zakładki lub jej odświeżeniu; zapis wyjaśnienia jest odrębną operacją w D1 TEST.'
+        'Wyszukiwanie, licznik, rozwijanie szczegółów i druk pracują na wczytanych danych lokalnie. Odczyt danych odbywa się przy wejściu do zakładki lub jej odświeżeniu; zapis wyjaśnienia jest odrębną operacją w D1 TEST.'
       ]}
     ]
   }
