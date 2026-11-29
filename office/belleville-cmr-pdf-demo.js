@@ -1,13 +1,13 @@
 /* Belleville CMR PDF preview and time-limited printed document archive.
-   Blank template stays in browser IndexedDB. On first 'Zapisz i drukuj',
+   Blank template is managed centrally in R2 and cached by version in IndexedDB. On first 'Zapisz i drukuj',
    the filled PDF is saved privately to R2 with a 60-minute D1 lock. */
 (()=>{
   'use strict';
   const DB_NAME='gpbs-cmr-template-preview';
   const DB_STORE='assets';
   // New final blank template, separate from the old stored CMR form.
-  const DB_KEY='cmr-belleville-final-v2';
-  let templateBytes=null;
+  const DB_KEY='cmr-belleville-central-v1';
+  let templateBytes=null,templateVersion='';
   let currentUrl='';
   let currentId='';
   let values=null;
@@ -388,7 +388,6 @@
     if(!recordLoaded){
       status.textContent='Sprawdzanie zapisanego CMR i terminu blokady…';
       $('cmrPdfDemoEditor').classList.add('hidden');
-      $('cmrPdfDemoChoose').classList.add('hidden');
       button.disabled=true;
       return;
     }
@@ -397,7 +396,6 @@
     editorLocked=locked;
     $('cmrPdfDemoEditor').classList.toggle('hidden',locked);
     $('cmrPdfDemoModal').querySelector('.cmr-pdf-demo-workspace').classList.toggle('is-locked',locked);
-    $('cmrPdfDemoChoose').classList.toggle('hidden',locked);
     button.textContent=locked?'Drukuj':printRecord?'Zapisz poprawkę i drukuj':'Zapisz i drukuj';
     if(!printRecord){
       status.textContent='Nie drukowano jeszcze CMR. Pierwszy zapis i wydruk uruchomi 60 minut na poprawki.';
@@ -424,7 +422,6 @@
     if(!editor)return;
     for(const control of editor.querySelectorAll('input,textarea,select,button'))
       control.disabled=busy;
-    $('cmrPdfDemoChoose').disabled=busy;
   }
   function printPdf(){
     if(!currentUrl)return;
@@ -452,7 +449,7 @@
       return;
     }
     if(pdfMode==='stored'&&currentPdfBytes&&!templateBytes){
-      showError('Aby zapisać poprawki, najpierw wczytaj pusty szablon PDF.');
+      showError('Aby zapisać poprawki, aktywuj szablon CMR w panelu Admin i otwórz dokument ponownie.');
       return;
     }
     if(!currentPdfBytes||!cleanPdfBytes||pdfMode!=='draft'||!values||renderTimer||renderInProgress){
@@ -519,7 +516,6 @@
           '<div><div class="cmr-pdf-demo-kicker">BELLEVILLE · DANE POKAZOWE</div>',
             '<h2 id="cmrPdfDemoTitle">Podgląd CMR</h2></div>',
           '<div class="cmr-pdf-demo-actions">',
-            '<button type="button" id="cmrPdfDemoChoose" class="btn">Wgraj / zmień wzór PDF</button>',
             '<button type="button" id="cmrPdfDemoEmail" class="btn subtle" disabled>Wyślij e-mail</button>',
             '<button type="button" id="cmrPdfDemoPrint" class="btn dark" disabled>Zapisz i drukuj</button>',
             '<button type="button" id="cmrPdfDemoClose" class="cmr-pdf-demo-close" title="Zamknij podgląd" aria-label="Zamknij podgląd">×</button>',
@@ -530,10 +526,8 @@
         '<div class="cmr-pdf-demo-workspace">',
           '<div class="cmr-pdf-demo-viewer">',
             '<div id="cmrPdfDemoUpload" class="cmr-pdf-demo-upload">',
-              '<strong>Wczytaj pusty formularz CMR</strong>',
-              '<p>Wybierz ostateczny wzór „CMR Belleville.pdf”. ',
-              'Zapiszemy go tylko w tej przeglądarce do kolejnych podglądów.</p>',
-              '<button type="button" id="cmrPdfDemoUploadButton" class="btn dark">Wybierz pusty PDF</button>',
+              '<strong>Brak aktywnego szablonu CMR</strong>',
+              '<p>Wgraj pusty PDF w panelu Admin → Szablony dokumentów, a następnie otwórz CMR ponownie.</p>',
             '</div>',
             '<iframe id="cmrPdfDemoFrame" class="cmr-pdf-demo-frame hidden" title="Podgląd wypełnionego CMR PDF"></iframe>',
           '</div>',
@@ -558,8 +552,7 @@
             '<p id="cmrPdfDemoHint" class="cmr-pdf-demo-hint"></p>',
           '</div>',
         '</div>',
-      '</div>',
-      '<input type="file" id="cmrPdfDemoFile" accept="application/pdf,.pdf" hidden>'
+      '</div>'
     ].join('');
     document.body.appendChild(modal);
     const box=$('cmrPdfDemoFields');
@@ -605,8 +598,6 @@
         composeCarrier();
       });
     }
-    $('cmrPdfDemoChoose').addEventListener('click',()=>{$('cmrPdfDemoFile').click();});
-    $('cmrPdfDemoUploadButton').addEventListener('click',()=>{$('cmrPdfDemoFile').click();});
     $('cmrPdfDemoClose').addEventListener('click',close);
     modal.querySelector('[data-cmr-close]').addEventListener('click',close);
     document.addEventListener('keydown',ev=>{
@@ -614,31 +605,6 @@
         ev.stopImmediatePropagation();close();
       }
     },true);
-    $('cmrPdfDemoFile').addEventListener('change',async ev=>{
-      const file=ev.target.files?.[0];
-      ev.target.value='';
-      if(!file)return;
-      if(!recordLoaded||editorLocked||isSavingPrint){showError('CMR jest zablokowana lub trwa zapis.');return;}
-      if(!file.name.toLowerCase().endsWith('.pdf')||file.size>6*1024*1024){
-        showError('Wybierz pusty PDF CMR, maksymalnie 6 MB.');return;
-      }
-      showError('');
-      setHint('Sprawdzanie szablonu PDF…');
-      try{
-        const bytes=new Uint8Array(await file.arrayBuffer());
-        const lib=await loadLib();
-        const pdf=await lib.PDFDocument.load(bytes);
-        const pages=pdf.getPages();
-        if(pages.length!==1)throw Error('Szablon CMR musi mieć dokładnie jedną stronę.');
-        const {width,height}=pages[0].getSize();
-        if(Math.abs(width-595)>6||Math.abs(height-842)>6)
-          throw Error('Wybierz CMR w formacie A4 (pionowo).');
-        if(!recordLoaded||editorLocked)return;
-        templateBytes=bytes;
-        scheduleRender(0);
-        try{await idb('put',bytes);}catch(_){setHint('Nie udało się zapisać wzoru lokalnie. Wczytaj go ponownie po odświeżeniu strony.');}
-      }catch(err){showError(err.message||'Nie udało się wczytać CMR PDF.');setHint('');}
-    });
     $('cmrPdfDemoEmail').addEventListener('click',()=>{
       if(currentId.startsWith('WZ-TEST-')||!printRecord||isSavingPrint||!window.GPBSBellevilleMail?.allowed())return;
       window.GPBSBellevilleMail.open('CMR',currentId,null,Number(printRecord.revision));
@@ -854,6 +820,28 @@
       }
     }
   }
+  async function getCentralTemplate(id,info,token){
+    if(!info?.version){
+      templateVersion='';templateBytes=null;return false;
+    }
+    if(templateBytes&&templateVersion===info.version)return true;
+    templateBytes=null;templateVersion='';
+    let bytes=null;
+    try{
+      const cached=await idb('get');
+      if(cached?.version===info.version&&cached.bytes)bytes=new Uint8Array(cached.bytes);
+    }catch(_){}
+    if(token!==viewToken||currentId!==id)return false;
+    if(!bytes){
+      const response=await fetch(documentApi(id)+'&view=template&version='+encodeURIComponent(info.version),{credentials:'same-origin',cache:'no-store'});
+      if(!response.ok){const data=await response.json().catch(()=>({}));throw Error(data.error||'Nie udało się pobrać szablonu CMR.');}
+      bytes=new Uint8Array(await response.arrayBuffer());
+    }
+    if(token!==viewToken||currentId!==id)return false;
+    templateBytes=bytes;templateVersion=info.version;
+    try{await idb('put',{version:info.version,bytes});}catch(_){}
+    return token===viewToken&&currentId===id;
+  }
   async function open(id){
     init();
     const next=preparedDoc(id);
@@ -924,22 +912,23 @@
         showError('Archiwum R2 nie jest dostępne. Podgląd roboczy jest możliwy, ale zatwierdzanie wydruku zostało wstrzymane.');
       }
       if(isLocked())return true; // lockStatus loads only the saved immutable PDF.
-      if(!templateBytes){
-        try{
-          const bytes=await idb('get');
-          if(bytes)templateBytes=new Uint8Array(bytes);
-        }catch(_){}
-      }
+      let hasTemplate=false,templateError=data.templateError||'';
+      try{
+        hasTemplate=await getCentralTemplate(id,data.template,token);
+      }catch(error){templateError=error.message||'Szablon CMR niedostępny.';}
       if(token!==viewToken||currentId!==id||$('cmrPdfDemoModal').classList.contains('hidden'))return true;
-      if(templateBytes){
+      if(hasTemplate){
         scheduleRender(0);
       }else if(printRecord){
+        templateBytes=null;templateVersion='';
         await readStoredPdf(id,token);
-        setHint('Aby zmienić zapisaną CMR w ciągu 60 minut, wczytaj pusty szablon PDF w tej przeglądarce.');
+        if(token!==viewToken||currentId!==id)return true;
+        setHint(templateError||'Aby zmienić zapisaną CMR, aktywuj szablon PDF w panelu Admin.');
       }else{
+        templateBytes=null;templateVersion='';
         $('cmrPdfDemoUpload').classList.remove('hidden');
         $('cmrPdfDemoFrame').classList.add('hidden');
-        setHint('Wczytaj pusty wzór PDF. Wystarczy raz na tę przeglądarkę.');
+        setHint(templateError||'Wgraj szablon CMR w panelu Admin.');
       }
     }catch(err){
       if(token===viewToken&&currentId===id){
