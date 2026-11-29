@@ -9,7 +9,7 @@
   <title>GPBS Storage - Office</title>
   <link rel="icon" href="/icons/app-icon-192.png">
   <link rel="manifest" href="./manifest.webmanifest">
-  <link rel="stylesheet" href="./office.css?v=218">
+  <link rel="stylesheet" href="./office.css?v=219">
   <link rel="stylesheet" href="./pl-routes.css?v=61">
   <link rel="stylesheet" href="./office-labels.css?v=5">
   <link rel="stylesheet" href="./belleville-loading-plans.css?v=1">
@@ -134,7 +134,7 @@
   <script defer src="./belleville-order-demo.js?v=3"></script>
   <script defer src="./belleville-labels-demo.js?v=12"></script>
   <script defer src="./belleville-mail.js?v=5"></script>
-  <script defer src="./office.js?v=235"></script>
+  <script defer src="./office.js?v=236"></script>
   <script defer src="./belleville-loading-plans.js?v=5"></script>
   <script defer src="./pl-routes-export.js?v=5"></script>
   <script defer src="./pl-routes.js?v=66"></script>
@@ -203,7 +203,7 @@
           <p class="welcome-wish">Miłego dnia!</p>
           <div class="office-footer-bottom">
             <button type="button" id="logout" class="office-logout-button" title="Wyloguj" aria-label="Wyloguj">WYLOGUJ</button>
-            <div id="officeVersion" class="office-release-version">v.1.03</div>
+            <div id="officeVersion" class="office-release-version">v.1.04</div>
           </div>
         </div>
       </div>
@@ -444,6 +444,7 @@
             <div id="receiptToolbarActions" class="receipt-toolbar-actions hidden"></div>
             <div class="tools-right" id="tableToolbarTools">
               <button class="btn subtle" id="sort" type="button">Nazwa A–Z</button>
+              <button class="btn subtle hidden" id="belModuleAdd" type="button" aria-label="Dodaj moduł ręcznie" title="Dodaj moduł ręcznie">＋</button>
               <button class="btn subtle" id="export" type="button" disabled title="Eksport Excel przygotujemy w kolejnym etapie">⇩ Eksport</button>
             </div>
             <div id="bellevilleDocCommentLegend" class="belleville-doc-comment-legend hidden">
@@ -630,6 +631,25 @@
       <div class="office-new-part-actions">
         <button id="officeNewPartCancel" class="btn outline" type="button">Anuluj</button>
         <button id="officeNewPartSave" class="btn dark" type="submit">Zapisz część</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="belModuleCorrectionDialog" aria-labelledby="belModuleCorrectionTitle">
+    <form id="belModuleCorrectionForm">
+      <div class="bel-correction-head">
+        <h2 id="belModuleCorrectionTitle">Dodaj moduł</h2>
+        <button id="belModuleCorrectionClose" type="button" aria-label="Zamknij">×</button>
+      </div>
+      <label for="belCorrectionSerial">Numer seryjny</label>
+      <input id="belCorrectionSerial" type="text" required maxlength="100" autocomplete="off" spellcheck="false" placeholder="25/CQM123456">
+      <label for="belCorrectionType">Typ modułu</label>
+      <select id="belCorrectionType" required></select>
+      <label for="belCorrectionStatus">Stan</label>
+      <select id="belCorrectionStatus" required><option value="OK">OK</option><option value="NOK">NOK</option></select>
+      <p id="belCorrectionError" role="alert"></p>
+      <div class="bel-correction-actions">
+        <button id="belModuleCorrectionDelete" type="button" class="btn bel-correction-delete hidden">Usuń moduł</button>
+        <button id="belModuleCorrectionSave" type="submit" class="btn dark">Zapisz</button>
       </div>
     </form>
   </dialog>
