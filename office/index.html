@@ -9,7 +9,7 @@
   <title>GPBS Storage - Office</title>
   <link rel="icon" href="/icons/app-icon-192.png">
   <link rel="manifest" href="./manifest.webmanifest">
-  <link rel="stylesheet" href="./office.css?v=225">
+  <link rel="stylesheet" href="./office.css?v=226">
   <link rel="stylesheet" href="./pl-routes.css?v=61">
   <link rel="stylesheet" href="./office-labels.css?v=5">
   <link rel="stylesheet" href="./belleville-loading-plans.css?v=1">
@@ -136,7 +136,7 @@
   <script defer src="./belleville-labels-demo.js?v=15"></script>
   <script defer src="./belleville-mail.js?v=5"></script>
   <script defer src="./office-help.js?v=5"></script>
-  <script defer src="./office.js?v=244"></script>
+  <script defer src="./office.js?v=245"></script>
   <script defer src="./belleville-loading-plans.js?v=5"></script>
   <script defer src="./pl-routes-export.js?v=5"></script>
   <script defer src="./pl-routes.js?v=67"></script>
@@ -158,7 +158,10 @@
         <p>Wpisz swój 4-cyfrowy PIN.</p>
         <form id="loginForm">
           <label for="pin">PIN użytkownika</label>
-          <input id="pin" type="password" inputmode="numeric" maxlength="4" minlength="4" pattern="[0-9]{4}" autocomplete="off" required placeholder="••••">
+          <div class="office-pin-field">
+            <input id="pin" type="password" inputmode="numeric" maxlength="4" minlength="4" pattern="[0-9]{4}" autocomplete="off" required placeholder="––––">
+            <div class="office-pin-slots" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
+          </div>
           <button class="primary" id="loginButton" type="submit">Zaloguj <span aria-hidden="true">→</span></button>
           <label class="remember-option" for="rememberMe">
             <input id="rememberMe" type="checkbox" name="remember" value="yes">
@@ -205,7 +208,7 @@
           <p class="welcome-wish">Miłego dnia!</p>
           <div class="office-footer-bottom">
             <button type="button" id="logout" class="office-logout-button" title="Wyloguj" aria-label="Wyloguj">WYLOGUJ</button>
-            <div id="officeVersion" class="office-release-version">v.1.17</div>
+            <div id="officeVersion" class="office-release-version">v.1.18</div>
           </div>
         </div>
       </div>
