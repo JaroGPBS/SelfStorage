@@ -610,7 +610,7 @@ body:has(#screenBelleville.active) .app-signature {
 #screenBelleville .bel-plate-field input{padding-right:52px}
 #screenBelleville .bel-ocr{position:absolute;right:2px;top:0;height:100%;width:46px;color:#dce2e8;background:transparent;display:grid;place-items:center;border-left:1px solid var(--line)}
 #screenBelleville .bel-main-head #belMainTitle{min-width:0;overflow-wrap:anywhere}
-#screenBelleville .bel-visit-menu{margin-top:16px}
+#screenBelleville .bel-visit-menu{margin-top:8px}
 #screenBelleville:has(#bellevilleOperationView:not(.hidden))>.bel-main-head{display:none}
 body:has(#screenBelleville.active #bellevilleOperationView:not(.hidden))::before{background:linear-gradient(180deg,rgba(7,9,11,.76),rgba(7,9,11,.86)),url("../images/warehouse-background.jpg?v=2") center/cover no-repeat}
 body:has(#screenBelleville.active #bellevilleOperationView:not(.hidden)) .app-shell{display:flex;flex-direction:column}
@@ -903,6 +903,8 @@ body:has(#screenBelleville.active #belPartInventoryWork:not(.hidden)) .app-main{
 #screenBelleville #belModuleScanDialog .bel-module-review-fields{display:grid;grid-template-columns:minmax(76px,.35fr) minmax(0,1fr);gap:8px;align-items:stretch}
 #screenBelleville #belModuleScanDialog .bel-module-review-fields select,#screenBelleville #belModuleScanDialog .bel-module-review-fields input{min-width:0;width:100%;margin:0;min-height:48px;font-size:16px}
 #screenBelleville #belModuleScanDialog .bel-module-review-fields select{padding:7px 4px}
+#screenBelleville #belModuleScanDialog #belModuleRetry{width:100%;margin-top:8px;min-height:44px}
+#screenBelleville #belModuleScanDialog #belModuleRetry.hidden{display:none!important}
 #screenBelleville #belModuleScanDialog .bel-module-status-buttons{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 #screenBelleville #belModuleScanDialog .bel-module-status-buttons .btn{min-height:54px;margin:0;font-size:18px}
 #screenBelleville #belModuleScanDialog #belModuleChooseOK{background:#215c38;color:#fff;border:1px solid #449d66}
