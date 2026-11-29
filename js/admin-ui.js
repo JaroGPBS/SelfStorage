@@ -1167,6 +1167,18 @@ document.addEventListener('DOMContentLoaded', () => {
   document.querySelectorAll('#screenBelleville .belleville-option').forEach(button => {
     button.addEventListener('click', () => chooseBellevilleOperation(button.dataset.bellevilleOperation));
   });
+  const driverInput=bel('bellevilleDriverInput');
+  const capitalizeDriverName=value=>value.replace(/(^|\s)(\p{L})/gu,(_,space,letter)=>space+letter.toUpperCase());
+  const normalizeDriverInput=event=>{
+    if(event.isComposing)return;
+    const value=driverInput.value,formatted=capitalizeDriverName(value);
+    if(value===formatted)return;
+    const start=driverInput.selectionStart,end=driverInput.selectionEnd,direction=driverInput.selectionDirection;
+    driverInput.value=formatted;
+    if(start!==null&&end!==null)driverInput.setSelectionRange(capitalizeDriverName(value.slice(0,start)).length,capitalizeDriverName(value.slice(0,end)).length,direction||'none');
+  };
+  driverInput.addEventListener('input',normalizeDriverInput);
+  driverInput.addEventListener('compositionend',normalizeDriverInput);
   document.querySelectorAll('#bellevilleTransportForm .text-input').forEach(input => {
     input.addEventListener('input', () => {
       if(input.id==='bellevilleDriverInput')return;
@@ -1183,7 +1195,6 @@ document.addEventListener('DOMContentLoaded', () => {
   document.getElementById('bellevilleOperationBackBtn')?.addEventListener('click', backBellevilleView);
   bel('belVisitFinish').addEventListener('click',finishBellevilleSession);
   bel('belVisitCancel').addEventListener('click',cancelBellevilleVisit);
-  bel('belOperationCancel')?.addEventListener('click',cancelBellevilleVisit);
   document.querySelectorAll('[data-bel-enter]').forEach(b=>b.addEventListener('click',()=>enterBellevilleOperation(b.dataset.belEnter)));
   document.querySelectorAll('[data-bel-tab]').forEach(b=>b.addEventListener('click',()=>{belTab=b.dataset.belTab;renderBellevilleRows();}));
   document.querySelectorAll('[data-bel-close]').forEach(b=>b.addEventListener('click',()=>bel(b.dataset.belClose).close()));
