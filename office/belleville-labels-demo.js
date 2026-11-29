@@ -182,16 +182,17 @@ function render(root,search=''){
    const button=e.target.closest('[data-bel-lab-add]');if(!button||button.disabled||labelBusy)return;
    const p=deliveries.find(p=>p.id===button.dataset.belLabAdd);if(!p)return;
    labelBusy=true;button.disabled=true;
-   try{await setLabelPending([p.id],true);}catch(err){alert(err.message);return;}finally{labelBusy=false;button.disabled=false;}
+   try{await setLabelPending([p.id],true);}catch(err){await window.GPBSDialogs.alert(err.message,'Błąd etykiet');return;}finally{labelBusy=false;button.disabled=false;}
    moduleQueue.add(p.id);selected.add(p.id);saveDemoQueue();
    moduleMessage='Dodano do wydruku: '+p.serial;render(root,search);
   };
   root.querySelector('[data-bel-lab-confirm]').onclick=async()=>{
    const ids=current().map(p=>p.id);if(!ids.length||labelBusy)return;
    const ok=printItems('ok').length,nok=printItems('main').length;
-   if(!window.confirm('Potwierdzić wydruk i usunąć '+ids.length+' pozycji z kolejki?'+(ok&&nok?' (NOK: '+nok+', OK: '+ok+'. Upewnij się, że oba wydruki są gotowe.)':'')))return;
    labelBusy=true;
-   try{await setLabelPending(ids,false);}catch(err){alert(err.message);return;}finally{labelBusy=false;}
+   const approved=await window.GPBSDialogs.confirm('Potwierdzić wydruk i usunąć '+ids.length+' pozycji z kolejki?'+(ok&&nok?' (NOK: '+nok+', OK: '+ok+'. Upewnij się, że oba wydruki są gotowe.)':''),'Potwierdzenie wydruku etykiet');
+   if(!approved||!root.isConnected||JSON.stringify(current().map(p=>p.id))!==JSON.stringify(ids)){labelBusy=false;return;}
+   try{await setLabelPending(ids,false);}catch(err){await window.GPBSDialogs.alert(err.message,'Błąd etykiet');return;}finally{labelBusy=false;}
    ids.forEach(id=>{moduleQueue.delete(id);selected.delete(id);});
    saveDemoQueue();moduleMessage='Zatwierdzono wydruk: '+ids.length+' poz.';render(root,search);
   };
@@ -202,12 +203,12 @@ function render(root,search=''){
 async function print(mode='main'){
  const items=printItems(mode);
  if(printing||!items.length)return;
- if(typeof QRCode!=='function'){alert('Nie wczytano generatora QR.');return;}
+ if(typeof QRCode!=='function'){await window.GPBSDialogs.alert('Nie wczytano generatora QR.','Błąd wydruku');return;}
  printing=true;
  const root=document.createElement('div');root.id='belLabPrintRoot';root.innerHTML=mode==='ok'?okPrintSheets(items):sheets(items,tab);document.body.append(root);qr(root);bindPhotos(root);
  const style=document.createElement('style');style.id='belLabPageStyle';style.textContent=mode==='ok'?'@page{size:A4 portrait;margin:0}':'@page{size:A4 landscape;margin:0}';document.head.append(style);
  try{await Promise.all([...root.querySelectorAll('img')].map(img=>img.decode?.().catch(()=>photoFallback(img))));document.body.classList.add('printing-bel-labels');if(mode==='ok')document.body.classList.add('printing-bel-labels-ok');window.print();}
- catch(e){cleanup();alert('Nie udało się przygotować wydruku.');}
+ catch(e){cleanup();await window.GPBSDialogs.alert('Nie udało się przygotować wydruku.','Błąd wydruku');}
 }
 function cleanup(){if(!printing)return;document.body.classList.remove('printing-bel-labels','printing-bel-labels-ok');document.getElementById('belLabPrintRoot')?.remove();document.getElementById('belLabPageStyle')?.remove();printing=false;}
 window.addEventListener('afterprint',cleanup);
