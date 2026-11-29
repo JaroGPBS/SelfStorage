@@ -934,6 +934,7 @@ function officeMenuIcon(view){
     'stroke-linejoin="round" aria-hidden="true">'+paths[view]+'</svg>';
 }
 function renderMenu(){
+  updateOfficeNoteIndicator();
   // Keep planned-loading pane in sync with navigation, including home screens.
   window.GPBSBellevilleLoadingPlans?.onViewChange(
     state.view==='wz'&&state.preview?.type==='operation'&&
@@ -1429,6 +1430,7 @@ function showFrBoxMovements(key,realId,warehouseName){
   render();
 }
 function syncAggregateTabControls(){
+  updateOfficeNoteIndicator();
   const active=state.view==='aggregate';
   const modules=active&&state.aggregateTab==='modules';
   $('aggregateTabs').classList.toggle('hidden',!active);
@@ -1571,6 +1573,7 @@ function setHead(title,kicker,desc){
   // French catalogue views can add shared parts, without creating stock.
 }
 function syncStockTabUI(){
+  updateOfficeNoteIndicator();
   const process=isBovisStock()?state.bovisParisProcess:null;
   const modules=state.view==='stocks'&&state.stockTab==='modules'&&!process;
   const nok=state.view==='stocks'&&state.stockTab==='nok'&&!process;
@@ -4097,10 +4100,48 @@ function drawVehicles(){
 // Belleville PZ/WZ layout review: client-only examples (never D1).
 // Fikcyjna wizyta zaopatrzenia jest wyłącznie przykładem wizualnym.
 // Help content follows the active Office view, without any server request.
+// One private note index per administrator session; no queries on navigation.
+let officeNoteViews=new Set(),officeNoteChanges=new Map(),officeNoteChangeSeq=0,officeNoteIndexRequest=0;
+function updateOfficeNoteIndicator(){
+  const hasNote=belTestOwner()&&officeNoteViews.has(officeHelpViewKey());
+  document.querySelectorAll('[data-office-help]').forEach(button=>{
+    button.classList.toggle('has-note',hasNote);
+    button.title=hasNote?'Jak działa ta zakładka? — Dodana notatka':'Jak działa ta zakładka?';
+    button.setAttribute('aria-label',hasNote?'Informacje o aktualnym widoku — Dodana notatka':'Informacje o aktualnym widoku');
+  });
+  const ctx=officeNoteContext;
+  $('officeHelpNoteFlag').classList.toggle('hidden',!(belTestOwner()&&ctx&&officeNoteViews.has(ctx.key)));
+}
+function rememberOfficeNote(key,note){
+  const present=Boolean(String(note||'').trim());
+  if(present)officeNoteViews.add(key);else officeNoteViews.delete(key);
+  officeNoteChanges.set(key,{present,seq:++officeNoteChangeSeq});
+  updateOfficeNoteIndicator();
+}
+async function refreshOfficeNoteIndex(){
+  if(!belTestOwner())return;
+  const user=state.user,request=++officeNoteIndexRequest,started=officeNoteChangeSeq;
+  try{
+    const response=await fetch('/api/office-help-notes?mode=index',{credentials:'same-origin',cache:'no-store'});
+    const data=await response.json().catch(()=>({}));
+    if(state.user!==user||!belTestOwner()||request!==officeNoteIndexRequest)return;
+    if(!response.ok||!data.ok||!Array.isArray(data.views))return;
+    const next=new Set(data.views);
+    // A note read or save may finish while the index is in flight.
+    for(const [key,change] of officeNoteChanges){
+      if(change.seq>started){if(change.present)next.add(key);else next.delete(key);}
+    }
+    officeNoteViews=next;
+    updateOfficeNoteIndicator();
+  }catch{/* Keep the last known indicators; note editing remains available. */}
+}
 function syncOfficeHelpAccess(){
   const allowed=belTestOwner();
+  ++officeNoteIndexRequest;officeNoteViews=new Set();officeNoteChanges.clear();officeNoteChangeSeq=0;
   document.querySelectorAll('[data-office-help]').forEach(button=>button.classList.toggle('hidden',!allowed));
   if(!allowed&&$('officeHelpDialog').open)$('officeHelpDialog').close();
+  updateOfficeNoteIndicator();
+  if(allowed)void refreshOfficeNoteIndex();
 }
 let officeNoteContext=null,officeNoteBusy=false;
 function officeHelpViewKey(){
@@ -4130,6 +4171,7 @@ async function loadOfficeNote(ctx){
     if(!response.ok||!data.ok)throw Error(data.error||'Nie udało się odczytać notatki.');
     ctx.saved=data.note;ctx.revision=data.revision;ctx.ready=true;
     $('officeHelpNote').value=data.note;$('officeHelpNoteStatus').textContent='';
+    rememberOfficeNote(ctx.key,data.note);
   }catch(error){if(officeNoteActive(ctx))$('officeHelpNoteStatus').textContent=error.message;}
   finally{if(officeNoteActive(ctx))updateOfficeNoteControls();}
 }
@@ -4144,6 +4186,7 @@ async function saveOfficeNote(){
     if(!officeNoteActive(ctx))return;
     if(!response.ok||!data.ok)throw Error(data.error||'Nie udało się zapisać notatki.');
     ctx.saved=note;ctx.revision=data.revision;$('officeHelpNoteStatus').textContent='Zapisano notatkę.';
+    rememberOfficeNote(ctx.key,note);
   }catch(error){if(officeNoteActive(ctx))$('officeHelpNoteStatus').textContent=error.message;}
   finally{officeNoteBusy=false;updateOfficeNoteControls();}
 }
@@ -4183,13 +4226,13 @@ function openOfficeHelp(){
   }
   if(!dialog.open)dialog.showModal();
   const ctx={key:officeHelpViewKey(),user:state.user,ready:false,saved:'',revision:0};
-  officeNoteContext=ctx;$('officeHelpNote').value='';$('officeHelpNoteStatus').textContent='Wczytywanie notatki…';updateOfficeNoteControls();void loadOfficeNote(ctx);
+  officeNoteContext=ctx;$('officeHelpNote').value='';$('officeHelpNoteStatus').textContent='Wczytywanie notatki…';updateOfficeNoteControls();updateOfficeNoteIndicator();void loadOfficeNote(ctx);
 }
 document.querySelectorAll('[data-office-help]').forEach(button=>button.addEventListener('click',openOfficeHelp));
 $('officeHelpClose').addEventListener('click',()=>void closeOfficeHelp());
 $('officeHelpOk').addEventListener('click',()=>void closeOfficeHelp());
 $('officeHelpDialog').addEventListener('cancel',e=>{e.preventDefault();void closeOfficeHelp();});
-$('officeHelpDialog').addEventListener('close',()=>{if(!$('officeHelpDialog').open){officeNoteContext=null;$('officeHelpNote').value='';$('officeHelpNoteStatus').textContent='';}});
+$('officeHelpDialog').addEventListener('close',()=>{if(!$('officeHelpDialog').open){officeNoteContext=null;$('officeHelpNote').value='';$('officeHelpNoteStatus').textContent='';updateOfficeNoteIndicator();}});
 $('officeHelpNote').addEventListener('input',updateOfficeNoteControls);
 $('officeHelpNoteSave').addEventListener('click',()=>void saveOfficeNote());
 function isBellevilleCarriers(){
@@ -4534,6 +4577,7 @@ function drawFrenchEmptyView(){
   $('vehicleTopScroll').classList.add('hidden');
 }
 async function render({silent=false}={}){
+  updateOfficeNoteIndicator();
   hideBelleReceiptTip();
   if(!(belTestAccess()&&belTestScreen()))clearBellevilleTestNotices();
   if(state.view==='home'||state.view==='plMarketHome'||state.view==='plRoutes')return;
@@ -5055,6 +5099,7 @@ document.addEventListener('click',async e=>{
     const next=vehicleTab.dataset.vehicleTab;
     if(next==='detail'||next==='summary'||next==='transfers'){
       state.vehicleTab=next;
+      updateOfficeNoteIndicator();
       if((state.preview?.type==='operation'&&state.preview.key==='vehicles')||
          (!state.preview&&realWarehouse(state.warehouse)?.country_code==='PL'&&
           next!=='transfers'))render();
@@ -5679,6 +5724,7 @@ async function synchronizeOffice(){
   }
   try{
     invalidateOfficeReadCache(); // Current view reloads now; others on demand.
+    if(belTestOwner())void refreshOfficeNoteIndex();
     if(isBellevilleCarriers()){
       await loadBellevilleCarriers();
     }else if(['home','plMarketHome','frMarketHome','bovisOverview'].includes(state.view)||
