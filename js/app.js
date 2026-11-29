@@ -4,7 +4,7 @@ import { startScanner, stopScanner } from './scanner.js?v=2';
 import { getDeviceId } from './device.js';
 import { tryPolishLogin, resumePolishSession, handlePolishSystemBack } from './pl-integration.js?v=26';
 
-const APP_VERSION = '1.20';
+const APP_VERSION = '1.21';
 // TEMPORARY: preview FR crew screens without completing first vehicle inventory.
 // D1 still verifies first inventory before stock-changing writes.
 // Set to false when restoring the mandatory first-inventory flow.
@@ -389,6 +389,9 @@ function isWarehouseStaff(team = state.team) {
 function isAdminTeam(team = state.team) {
   return String(team?.rola || '').trim().toUpperCase() === 'ADMIN';
 }
+function isOwnerAdmin(team = state.team){
+  return isAdminTeam(team)&&String(team?.nazwa||'').trim().toUpperCase()==='JJ';
+}
 
 async function refreshAdminStartData() {
   if (!state.team?.id || !isWarehouseStaff()) return null;
@@ -467,12 +470,21 @@ function cleanEmptyDraft() {
 }
 
 function updateCrewPlateBadges(){
-  const plate=String(state.team?.samochod||'').trim().toUpperCase();
-  for(const id of ['crewVehiclePlateBadge','visitVehiclePlateBadge']){
-    const badge=$(id);
-    if(!badge)continue;
+  const plate=isOwnerAdmin()?'':String(state.team?.samochod||'').trim().toUpperCase();
+  const slots=[
+    ['crewVehiclePlateBadge',document.querySelector('#screenWarehouse .warehouse-login-line'),null,'crew-vehicle-plate'],
+    ['visitVehiclePlateBadge',$('visitWarehouseShort')?.parentElement,$('visitWarehouseShort'),'crew-vehicle-plate visit-vehicle-plate']
+  ];
+  for(const [id,parent,before,className] of slots){
+    let badge=$(id);
+    if(!plate){badge?.remove();continue;}
+    if(!parent)continue;
+    if(!badge){
+      badge=document.createElement('div');badge.id=id;badge.className=className;
+      badge.setAttribute('aria-label','Numer rejestracyjny samochodu');
+      parent.insertBefore(badge,before);
+    }
     badge.textContent=plate;
-    badge.classList.toggle('hidden',!plate);
   }
 }
 function closeMissingVehiclePlate(){
@@ -755,7 +767,10 @@ async function selectBoxStock(warehouseId){
 }
 
 function renderWarehouse() {
-  $('teamName').textContent = state.team?.nazwa || 'Ekipa';
+  const owner=isOwnerAdmin();
+  $('teamName').textContent = owner?'ADMINISTRATOR':state.team?.nazwa || 'Ekipa';
+  $('teamName').classList.toggle('owner-admin-name',owner);
+  $('teamName').parentElement.classList.toggle('owner-admin-login',owner);
   $('teamRole').textContent = state.team?.rola || '';
   updateCrewPlateBadges();
   updateInitialInventoryAccess();
@@ -828,7 +843,8 @@ function renderVisit() {
 
   $('visitWarehouse').textContent = warehouseName;
   $('visitWarehouseShort').textContent = warehouseName;
-  $('visitTeam').textContent = state.team?.nazwa || '—';
+  $('visitTeam').textContent = isOwnerAdmin()?'ADMINISTRATOR':state.team?.nazwa || '—';
+  $('visitTeam').classList.toggle('owner-admin-name',isOwnerAdmin());
   $('visitId').textContent = state.visit?.idWizyty || '—';
   updateCrewPlateBadges();
 
@@ -2480,7 +2496,7 @@ function renderOperation() {
   const locked = isDraftLocked();
 
   $('operationWarehouse').textContent = state.visit.magazyn?.nazwa || 'Magazyn';
-  $('operationTeam').textContent = `Ekipa ${state.team?.nazwa || '—'}`;
+  $('operationTeam').textContent = isOwnerAdmin()?'ADMINISTRATOR':`Ekipa ${state.team?.nazwa || '—'}`;
 
   $('tabPobranie').classList.toggle('active', !isReturn);
   $('tabZwrot').classList.toggle('active', isReturn);
