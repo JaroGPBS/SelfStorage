@@ -545,6 +545,34 @@ function finishBellevilleOperation(){
  else bel('belFinishExplain').textContent='Dane trafią do Office i zaktualizują stany magazynowe.';
  bel('belFinishDialog').dataset.from='operation';bel('belFinishDialog').showModal();
 }
+let belCancelCountdownPending=false;
+function belCancelCountdown(){
+ const dialog=bel('belCancelCountdownDialog'),number=bel('belCancelCountdownNumber'),stop=bel('belCancelCountdownStop');
+ if(belCancelCountdownPending||dialog.open||document.hidden)return Promise.resolve(false);
+ belCancelCountdownPending=true;number.textContent='3';dialog.returnValue='no';
+ return new Promise(resolve=>{
+  let timer=null;
+  const abort=()=>{if(dialog.open)dialog.close('no');};
+  const onVisibility=()=>{if(document.hidden)abort();};
+  const onCancel=event=>{event.preventDefault();abort();};
+  const cleanup=()=>{
+   clearInterval(timer);stop.removeEventListener('click',abort);dialog.removeEventListener('cancel',onCancel);dialog.removeEventListener('close',onClose);
+   document.removeEventListener('visibilitychange',onVisibility);window.removeEventListener('pagehide',abort);belCancelCountdownPending=false;
+  };
+  const onClose=()=>{const confirmed=dialog.returnValue==='yes'&&!document.hidden;cleanup();resolve(confirmed);};
+  stop.addEventListener('click',abort);dialog.addEventListener('cancel',onCancel);dialog.addEventListener('close',onClose);
+  document.addEventListener('visibilitychange',onVisibility);window.addEventListener('pagehide',abort);
+  try{dialog.showModal();stop.focus();}catch{cleanup();resolve(false);return;}
+  const deadline=performance.now()+3000;
+  timer=setInterval(()=>{
+   if(!dialog.open)return;
+   if(document.hidden||!bel('screenBelleville').classList.contains('active')){abort();return;}
+   const remaining=Math.ceil((deadline-performance.now())/1000);
+   if(remaining<=0){dialog.close('yes');return;}
+   if(number.textContent!==String(remaining))number.textContent=String(remaining);
+  },50);
+ });
+}
 const CANCEL_VISIT_MESSAGE='Czy na pewno chcesz anulować wizytę? Wszystkie niezapisane dane tej wizyty zostaną usunięte z urządzenia.';
 async function cancelBellevilleForm(formId){
  const form=bel(formId),view=bellevilleView,owner=String(loadState()?.team?.id||'');
@@ -555,7 +583,8 @@ async function cancelBellevilleForm(formId){
 async function cancelBellevilleVisit(){
  const draft=getBellevilleSession();if(!draft||belTestSaving)return;
  if(!await belMessage(CANCEL_VISIT_MESSAGE+' Dotyczy to zarówno przyjęcia, jak i wydania w ramach tej wizyty.',true,{title:'Anulowanie wizyty'}))return;
- const current=getBellevilleSession();if(belTestSaving||current?.teamId!==draft.teamId||current?.startedAt!==draft.startedAt||JSON.stringify(current)!==JSON.stringify(draft))return;
+ if(belTestSaving||bellevilleView!=='visit'||JSON.stringify(getBellevilleSession())!==JSON.stringify(draft)||!await belCancelCountdown())return;
+ const current=getBellevilleSession();if(belTestSaving||bellevilleView!=='visit'||!bel('screenBelleville').classList.contains('active')||document.hidden||current?.teamId!==draft.teamId||current?.startedAt!==draft.startedAt||JSON.stringify(current)!==JSON.stringify(draft))return;
  if(!clearBellevilleSession())return;
  bel('bellevilleTransportForm').reset();bel('belRows').replaceChildren();bel('bellevilleOperationRoute').textContent='';
  transportModuleEdit=null;transportPartContext=null;transportPartSelection=null;
@@ -796,7 +825,8 @@ function scanSupply(){
 async function cancelSupply(){
  const draft=getSupplyDraft(),key=supplyKey();if(!draft||!key||belTestSaving)return;
  if(!await belMessage('Czy na pewno chcesz anulować zaopatrzenie ekipy? Wszystkie niezapisane dane tej wizyty zostaną usunięte z urządzenia.',true,{title:'Anulowanie wizyty'}))return;
- const current=getSupplyDraft();if(belTestSaving||supplyKey()!==key||current?.startedAt!==draft.startedAt||JSON.stringify(current)!==JSON.stringify(draft))return;
+ if(belTestSaving||bellevilleView!=='supply'||supplyKey()!==key||JSON.stringify(getSupplyDraft())!==JSON.stringify(draft)||!await belCancelCountdown())return;
+ const current=getSupplyDraft();if(belTestSaving||bellevilleView!=='supply'||!bel('screenBelleville').classList.contains('active')||document.hidden||supplyKey()!==key||current?.startedAt!==draft.startedAt||JSON.stringify(current)!==JSON.stringify(draft))return;
  try{localStorage.removeItem(key);}catch{belAlert('Nie udało się anulować zaopatrzenia. Spróbuj ponownie.');return;}
  supplySelection=null;bel('belSupplyForm').reset();bel('belSupplyQtyForm').reset();bel('belSupplyQuery').value='';bel('belSupplyCode').textContent='';bel('belSupplyRows').replaceChildren();bel('belSupplyMatches').replaceChildren();bel('bellevilleInfo').classList.add('hidden');showBellevilleView('menu');
 }
