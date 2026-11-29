@@ -1613,8 +1613,9 @@ function syncStockTabUI(){
     !['stocks','aggregate'].includes(state.view));
   $('export').classList.toggle('hidden',Boolean(process)||state.view==='frMovements');
   const sampleExport=isBovisParisModuleExample()&&!process;
-  $('export').disabled=!sampleExport;
-  $('export').title=sampleExport?'Przykładowy eksport modułów Bovis Paryż (dane fikcyjne)':'Eksport będzie dostępny później';
+  const belleExport=belleville&&modules;
+  $('export').disabled=!(sampleExport||belleExport);
+  $('export').title=belleExport?'Eksport aktualnych stanów modułów Belleville':sampleExport?'Przykładowy eksport modułów Bovis Paryż (dane fikcyjne)':'Eksport będzie dostępny później';
   $('newPart').textContent=modules?'+ Dodaj moduł':'+ Dodaj część';
   const canAdd=!secondary&&!process&&Boolean(partCreationTarget());
   $('newPart').disabled=!canAdd;
@@ -2380,7 +2381,88 @@ function syncModuleCategoryButtons(belleville){
   b.classList.toggle('active',selected);b.setAttribute('aria-pressed',String(selected));
  }
 }
+let belleExportSelection=null;
+function openBellevilleModuleExport(){
+ if(!isBellevilleStock()||state.stockTab!=='modules')return;
+ if(!belTestData?.moduleCatalogue){errorBanner('Najpierw pobierz aktualne stany magazynowe.');return;}
+ const status=state.bellevilleModuleStatus;
+ const groups=belleModuleGroups(belTestData.modules,belTestData.moduleCatalogue).map(g=>({...g,types:g.types.map((t,i)=>({...t,key:g.id+':'+i,items:t.items.filter(m=>status==='sum'||m.status===status.toUpperCase())}))}));
+ belleExportSelection={groups,status,selectedGroups:new Set(),selectedTypes:new Set(),step:1};
+ $('modal').classList.remove('hidden');
+ $('modal').querySelector('.modal-card').classList.add('bovis-export-dialog');
+ drawBellevilleExportStep();
+}
+function belleExportTypes(model){return model.groups.filter(g=>model.selectedGroups.has(g.id)).flatMap(g=>g.types);}
+function belleExportRows(model){
+ return model.groups.filter(g=>model.selectedGroups.has(g.id)).flatMap(g=>g.types.filter(t=>model.selectedTypes.has(t.key)).flatMap(t=>t.items.map(m=>[g.name,t.type,m.status,m.serial])));
+}
+function drawBellevilleExportStep(){
+ const m=belleExportSelection;if(!m)return;
+ const esc=escapeHtml,body=$('modalBody'),step=m.step;
+ const label=(attr,key,title,checked)=>'<label><input type="checkbox" '+attr+'="'+esc(key)+'" '+(checked?'checked':'')+'><span>'+esc(title)+'</span></label>';
+ const groupList=m.groups;
+ const types=belleExportTypes(m);
+ const content=step===1
+ ?'<div class="fr-paris-export-section"><h3>1. Wybierz grupy modułów</h3><label class="fr-paris-export-all"><input type="checkbox" data-belle-export-all-groups '+(groupList.length&&groupList.every(g=>m.selectedGroups.has(g.id))?'checked':'')+'> Zaznacz wszystkie grupy</label><div class="fr-paris-export-type-grid">'+groupList.map(g=>label('data-belle-export-group',g.id,g.name,m.selectedGroups.has(g.id))).join('')+'</div></div>'
+ :'<div class="fr-paris-export-section"><h3>2. Wybierz typy modułów</h3><label class="fr-paris-export-all"><input type="checkbox" data-belle-export-all-types '+(types.length&&types.every(t=>m.selectedTypes.has(t.key))?'checked':'')+'> Zaznacz wszystkie typy</label>'+groupList.filter(g=>m.selectedGroups.has(g.id)).map(g=>'<div class="belle-export-group"><h3>'+esc(g.name)+'</h3>'+(!g.types.length?'<p>Brak typów w katalogu.</p>':'<label class="fr-paris-export-all"><input type="checkbox" data-belle-export-group-types="'+esc(g.id)+'" '+(g.types.every(t=>m.selectedTypes.has(t.key))?'checked':'')+'> Wszystkie w grupie</label><div class="fr-paris-export-type-grid">'+g.types.map(t=>label('data-belle-export-type',t.key,t.type+' – '+t.items.length+' szt.',m.selectedTypes.has(t.key))).join('')+'</div>')+'</div>').join('')+'</div>';
+ body.innerHTML='<div class="fr-paris-export-ui"><h2 id="modalTitle">Eksport modułów — Belleville '+esc(m.status==='sum'?'OK / NOK':m.status.toUpperCase())+'</h2>'+content+
+ '<div class="fr-paris-export-actions">'+(step===1?'<button type="button" class="btn dark" data-belle-export-next '+(!m.selectedGroups.size?'disabled':'')+'>Dalej</button>':'<button type="button" class="btn outline" data-belle-export-back>Wróć</button><button type="button" class="btn dark" data-belle-export-download '+(!m.selectedTypes.size?'disabled':'')+'>Pobierz CSV (Excel)</button>')+'</div>'+(step===2?'<p class="fr-paris-export-result">Wybrano '+belleExportRows(m).length+' modułów.</p>':'')+'</div>';
+}
+function downloadBellevilleModuleCsv(){
+ const m=belleExportSelection;if(!m||m.step!==2||!m.selectedTypes.size||!isBellevilleStock())return;
+ const rows=belleExportRows(m);
+ // Protect CSV spreadsheets from formula interpretation of imported strings.
+ const cell=value=>{let s=String(value??'');if(/^[=+@\-\t\r]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"';};
+ const csv=[['Grupa','Typ','Stan','Numer seryjny'],...rows].map(r=>r.map(cell).join(';')).join('\r\n');
+ const url=URL.createObjectURL(new Blob(['\uFEFF'+csv],{type:'text/csv;charset=utf-8;'}));
+ const a=document.createElement('a');a.href=url;a.download='Belleville_moduly_'+m.status.toUpperCase()+'_'+new Date().toISOString().slice(0,10)+'.csv';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+document.addEventListener('change',e=>{
+ const m=belleExportSelection;if(!m||$('modal').classList.contains('hidden'))return;
+ const b=e.target,set=(s,k)=>b.checked?s.add(k):s.delete(k);
+ if(b.matches('[data-belle-export-all-groups]')){m.selectedGroups=new Set(b.checked?m.groups.map(g=>g.id):[]);}
+ else if(b.matches('[data-belle-export-group]'))set(m.selectedGroups,b.dataset.belleExportGroup);
+ else if(b.matches('[data-belle-export-all-types]'))m.selectedTypes=new Set(b.checked?belleExportTypes(m).map(t=>t.key):[]);
+ else if(b.matches('[data-belle-export-group-types]')){for(const t of m.groups.find(g=>g.id===b.dataset.belleExportGroupTypes)?.types||[])set(m.selectedTypes,t.key);}
+ else if(b.matches('[data-belle-export-type]'))set(m.selectedTypes,b.dataset.belleExportType);
+ else return;
+ drawBellevilleExportStep();
+});
+document.addEventListener('click',e=>{
+ const m=belleExportSelection;if(!m)return;
+ if(e.target.closest('[data-belle-export-next]')&&m.selectedGroups.size){m.step=2;const available=belleExportTypes(m);m.selectedTypes=new Set(available.map(t=>t.key));drawBellevilleExportStep();}
+ else if(e.target.closest('[data-belle-export-back]')){m.step=1;drawBellevilleExportStep();}
+ else if(e.target.closest('[data-belle-export-download]'))downloadBellevilleModuleCsv();
+});
+let belleReceiptTimer=null,belleReceiptTarget=null,belleReceiptTip=null;
+function hideBelleReceiptTip(){
+ clearTimeout(belleReceiptTimer);belleReceiptTimer=null;belleReceiptTarget=null;
+ if(belleReceiptTip)belleReceiptTip.hidden=true;
+}
+function belleSerialCell(m){
+ if(!m)return '<td></td>';
+ return '<td><span class="belle-serial-receipt" data-receipt-date="'+escapeHtml(m.receiptDate||'')+'" data-receipt-route="'+escapeHtml(m.receiptRoute||'')+'">'+escapeHtml(m.serial)+'</span></td>';
+}
+function showBelleReceiptTip(target){
+ hideBelleReceiptTip();belleReceiptTarget=target;
+ belleReceiptTimer=setTimeout(()=>{
+  if(belleReceiptTarget!==target||!target.isConnected||!isBellevilleStock()||state.stockTab!=='modules')return;
+  if(!belleReceiptTip){belleReceiptTip=document.createElement('div');belleReceiptTip.className='belle-receipt-tip';belleReceiptTip.setAttribute('role','tooltip');document.body.append(belleReceiptTip);}
+  const raw=target.dataset.receiptDate;
+  const date=/^\d{4}-\d{2}-\d{2}$/.test(raw)?raw.split('-').reverse().join('.'):raw;
+  belleReceiptTip.textContent=date?'Przyjęcie: '+date+'\nTrasa: '+(target.dataset.receiptRoute||'Brak danych'):'Brak zapisanego przyjęcia PZ dla tego modułu.';
+  belleReceiptTip.hidden=false;
+  const rect=target.getBoundingClientRect(),tip=belleReceiptTip.getBoundingClientRect();
+  belleReceiptTip.style.left=Math.max(8,Math.min(rect.left,window.innerWidth-tip.width-8))+'px';
+  belleReceiptTip.style.top=(rect.bottom+8+tip.height<=window.innerHeight?rect.bottom+8:Math.max(8,rect.top-tip.height-8))+'px';
+ },1000);
+}
+$('tableArea').addEventListener('pointerover',e=>{const target=e.target.closest('.belle-serial-receipt');if(target&&target!==belleReceiptTarget&&e.pointerType!=='touch')showBelleReceiptTip(target);});
+$('tableArea').addEventListener('pointerout',e=>{if(belleReceiptTarget&&e.target===belleReceiptTarget&&!belleReceiptTarget.contains(e.relatedTarget))hideBelleReceiptTip();});
+window.addEventListener('scroll',hideBelleReceiptTip,true);
+window.addEventListener('resize',hideBelleReceiptTip);
 function drawBellevilleModules(){
+ hideBelleReceiptTip();
  const area=$('tableArea'),summary=state.bellevilleModuleStatus==='sum',status=state.bellevilleModuleStatus.toUpperCase();
  syncModuleCategoryButtons(true);
  if(!belTestData?.moduleCatalogue){area.innerHTML='<div class="empty">'+escapeHtml(belTestError||'Wczytywanie stanów magazynowych…')+'</div>';$('tableFooter').textContent='';return;}
@@ -2401,7 +2483,7 @@ function drawBellevilleModules(){
    cols=cols.map(t=>({...t,stockCount:t.serials.length,serials:t.serials.filter(m=>!q||m.serial.includes(q)||String(m.type).toUpperCase().includes(q)||String(t.type).toUpperCase().includes(q)).sort((a,b)=>(state.sortReverse?-1:1)*a.serial.localeCompare(b.serial))})).filter(t=>!q||t.serials.length);
    if(!cols.length)return !q&&!g.types.length?'<section class="belleville-serial-group"><h3 class="belleville-serial-group-heading">'+esc(g.name)+'</h3><div class="empty">Brak typów w katalogu.</div></section>':'';if(state.sortReverse)cols.reverse();shown+=cols.reduce((n,t)=>n+t.serials.length,0);
    const max=Math.max(1,...cols.map(t=>t.serials.length));
-   const rows=Array.from({length:max},(_,i)=>'<tr>'+cols.map(t=>'<td>'+esc(t.serials[i]?.serial||'')+'</td>').join('')+'</tr>').join('');
+   const rows=Array.from({length:max},(_,i)=>'<tr>'+cols.map(t=>belleSerialCell(t.serials[i])).join('')+'</tr>').join('');
    return '<section class="belleville-serial-group"><h3 class="belleville-serial-group-heading">'+esc(g.name)+'</h3><div class="belleville-serial-group-scroll"><table class="belleville-serial-grid"><thead><tr>'+cols.map(t=>'<th scope="col">'+esc(t.type)+' – '+t.stockCount+' szt.</th>').join('')+'</tr></thead><tbody>'+rows+'</tbody></table></div></section>';
   }).join('');
   area.innerHTML='<div class="belleville-module-serial-layout">'+(sections||'<div class="empty">Brak pasujących modułów.</div>')+'</div>';$('tableFooter').textContent='Belleville · '+status+' · '+shown+' szt.';noteSearch(shown,total,'numerach seryjnych');
@@ -4614,7 +4696,7 @@ function closeModal(){
   if(!$('photoViewer').classList.contains('hidden'))closePhotoViewer();
   $('modal').classList.add('hidden');
   $('modal').querySelector('.modal-card').classList.remove('part-detail-card','vehicle-history-card','bovis-export-dialog');
-  bovisParisExportSelection=null;
+  bovisParisExportSelection=null;belleExportSelection=null;
   $('modalBody').innerHTML='';
 }
 document.addEventListener('change',async e=>{
@@ -5238,7 +5320,7 @@ $('tableArea').addEventListener('change',e=>{
   }
   if(e.target.dataset.diff){if(e.target.dataset.diff==='positive')state.positive=e.target.checked;else state.negative=e.target.checked;drawInventories();}
 });
-$('export').addEventListener('click',openBovisParisExport);
+$('export').addEventListener('click',()=>{if(isBellevilleStock())openBellevilleModuleExport();else openBovisParisExport();});
 document.addEventListener('change',e=>{
   const model=bovisParisExportSelection;
   if(!model||$('modal').classList.contains('hidden'))return;
