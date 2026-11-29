@@ -2,6 +2,7 @@
 import {verifyWorkerSession,workerAuthReady,workerJson} from '../../lib/pl-worker-auth.js';
 import {verifyRememberSession} from '../../lib/pl-office-remember.js';
 import {projectTest,testKey,eventWarnings} from '../../lib/belleville-test-ledger.js';
+import {releasePhotoBytes,r2Ready} from '../../lib/pl-r2-photos.js';
 const fail=(message,status=400)=>workerJson({ok:false,error:message},status);
 const owner=u=>u?.role==='ADMIN'&&String(u.nickname||'').trim().toUpperCase()==='JJ'&&u.markets?.FR===true;
 async function allowed(db,u){
@@ -97,12 +98,34 @@ export async function onRequestPost({request,env}){
   if(!workerAuthReady(env)||!env.DB)return fail('D1 niedostępne.',503);
   const raw=await request.text();if(raw.length>220000)return fail('Za duża operacja TEST.',413);
   const b=JSON.parse(raw);
-  const u=await verifyWorkerSession(request,env)||(['RESET','COMMENT'].includes(b.kind)?await verifyRememberSession(request,env):null);
-  if(!await allowed(env.DB,u)||!(['RESET','COMMENT'].includes(b.kind)?owner(u)&&u.apps?.office:u.apps?.mobile))return fail('Brak uprawnień do operacji Belleville TEST.',403);
+  const u=await verifyWorkerSession(request,env)||(['RESET','COMMENT','LABELS'].includes(b.kind)?await verifyRememberSession(request,env):null);
+  if(!await allowed(env.DB,u)||!(['RESET','COMMENT'].includes(b.kind)?owner(u)&&u.apps?.office:b.kind==='LABELS'?u.apps?.office:u.apps?.mobile))return fail('Brak uprawnień do operacji Belleville TEST.',403);
   await ensure(env.DB);
   if(b.kind==='RESET'){
    if(b.confirm!=='BELLEVILLE-TEST')return fail('Brak potwierdzenia.');
+   // Only the explicitly isolated TEST document namespace may be purged.
+   const cmrTable=await env.DB.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='cmr_belleville_documents'").first();
+   if(cmrTable){
+    const archived=(await env.DB.prepare("SELECT document_id,object_key,size_bytes FROM cmr_belleville_documents WHERE document_id LIKE 'WZ-TEST-%'").all()).results||[];
+    if(archived.length&&!r2Ready(env))return fail('Archiwum CMR niedostępne. Czyszczenie wstrzymane.',503);
+    for(const doc of archived){
+     if(!String(doc.object_key).startsWith('cmr/belleville/'+doc.document_id+'/'))return fail('Nieprawidłowy klucz CMR TEST. Czyszczenie wstrzymane.',409);
+     await env.PART_PHOTOS.delete(doc.object_key);
+     const removed=await env.DB.prepare('DELETE FROM cmr_belleville_documents WHERE document_id=? AND object_key=?').bind(doc.document_id,doc.object_key).run();
+     if(removed.meta?.changes)await releasePhotoBytes(env.DB,Number(doc.size_bytes));
+    }
+   }
    await env.DB.prepare('DELETE FROM belleville_acceptance_test').run();
+   return workerJson({ok:true});
+  }
+  if(b.kind==='LABELS'){
+   const ids=[...new Set(array(b.ids,1000).map(id=>str(id,240,true)))];
+   if(!ids.length||typeof b.pending!=='boolean')return fail('Nieprawidłowa lista etykiet.');
+   const rows=await read(env.DB),last=rows.at(-1)?.seq||0;
+   const e={...meta(u),kind:'LABELS',ids,pending:b.pending};
+   projectTest([...rows,{seq:last+1,payload:e}]);
+   const result=await env.DB.prepare('INSERT INTO belleville_acceptance_test(owner,request_id,payload) SELECT ?,?,? WHERE (SELECT COALESCE(MAX(seq),0) FROM belleville_acceptance_test)=?').bind(u.id,'LABELS:'+crypto.randomUUID(),JSON.stringify(e),last).run();
+   if(!result.meta?.changes)return fail('Stan magazynu zmienił się. Odśwież etykiety.',409);
    return workerJson({ok:true});
   }
   if(b.kind==='COMMENT'){

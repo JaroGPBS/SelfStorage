@@ -48,6 +48,16 @@ function publicRecord(row,now){
     fields:cmrPublicFields(JSON.parse(row.fields_json))
   };
 }
+async function testDocumentExists(db,id){
+  if(!id.startsWith('WZ-TEST-'))return true;
+  const match=/^WZ-TEST-(\d+)$/.exec(id);if(!match)return false;
+  const table=await db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='belleville_acceptance_test'").first();
+  if(!table)return false;
+  const row=await db.prepare('SELECT payload FROM belleville_acceptance_test WHERE seq=?').bind(Number(match[1])).first();
+  if(!row)return false;
+  const e=JSON.parse(row.payload),op=e.operations?.WZ;
+  return e.kind==='VISIT'&&Boolean(op?.modules?.length||op?.parts?.length);
+}
 function documentId(request){
   return new URL(request.url).searchParams.get('documentId')||'';
 }
@@ -71,6 +81,7 @@ export async function onRequestGet({request,env}){
   if(!WZ_ID.test(id))return fail('Nieprawidłowy numer WZ.');
   const view=new URL(request.url).searchParams.get('view')||'status';
   try{
+    if(!await testDocumentExists(env.DB,id))return fail('Nie znaleziono WZ.',404);
     await ensureTable(env.DB);
     const row=await getRow(env.DB,id);
     if(view==='status'){
@@ -114,6 +125,7 @@ export async function onRequestPost({request,env}){
   const raw=String(form.get('fields')||'');
   const file=form.get('pdf');
   if(!WZ_ID.test(id))return fail('Nieprawidłowy numer WZ.');
+  if(!await testDocumentExists(env.DB,id))return fail('Nie znaleziono WZ.',404);
   if(!Number.isSafeInteger(revision)||revision<0)return fail('Nieprawidłowa wersja CMR.');
   if(raw.length<2||raw.length>MAX_FIELDS)return fail('Nieprawidłowe dane CMR.',413);
   if(!file||typeof file.arrayBuffer!=='function'||
