@@ -481,7 +481,7 @@ async function saveBellevilleTest(kind,draft){
   const response=await fetch('/api/fr-belleville-test',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify({kind,draft}),signal:controller.signal});
   const data=await response.json().catch(()=>({}));
   if(!response.ok||!data.ok)throw Error(data.error||'Nie udało się zapisać do D1 TEST.');
-  return true;
+  return data;
  }catch(error){belAlert((error.name==='AbortError'?'Brak odpowiedzi serwera. Ponów zapis.':error.message||'Nie zapisano danych.')+' Dane robocze pozostają w telefonie.');return false;}
  finally{clearTimeout(timer);belTestSaving=false;buttons.forEach(b=>b.disabled=false);}
 }
@@ -495,6 +495,12 @@ function finishBellevilleOperation(){
  bel('belOther').classList.toggle('hidden',!offer);bel('belOther').textContent=receipt?'Przejdź do wydania':'Przejdź do przyjęcia';
  bel('belFinishExplain').textContent=(offer?'Jeżeli nie, zakończ wizytę. ':'')+'Dane trafią do Office i wydzielonego stanu D1 TEST.';
  bel('belFinishDialog').dataset.from='operation';bel('belFinishDialog').showModal();
+}
+async function cancelBellevilleVisit(){
+ const draft=getBellevilleSession();if(!draft||belTestSaving)return;
+ if(!await belConfirm('Anulować wizytę? Niezapisane dane tej wizyty zostaną usunięte z telefonu.'))return;
+ const current=getBellevilleSession();if(belTestSaving||current?.teamId!==draft.teamId||current?.startedAt!==draft.startedAt)return;
+ if(clearBellevilleSession())showBellevilleView('menu');
 }
 function finishBellevilleSession(){
  const s=getBellevilleSession();if(!s)return;
@@ -510,12 +516,14 @@ function continueBellevilleOther(){
  bel('belFinishDialog').close();enterBellevilleOperation(other);
 }
 async function confirmBellevilleFinish(){
- const draft=getBellevilleSession();if(!draft||!await saveBellevilleTest('VISIT',draft))return;
+ const draft=getBellevilleSession();if(!draft)return;
+ const result=await saveBellevilleTest('VISIT',draft);if(!result)return;
  const current=getBellevilleSession();if(current?.startedAt!==draft.startedAt||current?.teamId!==draft.teamId)return;
  if(!clearBellevilleSession())return;
  bel('belFinishDialog').close();showBellevilleView('menu');
  bel('bellevilleInfo').textContent='Wizyta TEST zapisana w D1 / Office.';
  bel('bellevilleInfo').classList.remove('hidden');
+ if(result.warnings?.length)belAlert('Wydano moduły spoza stanu: '+result.warnings.map(x=>x.serial).join(', ')+'. Wizyta zapisana. W Office wymagany jest komentarz.');
 }
 function weekOf(date){
  const parts=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Paris',year:'numeric',month:'numeric',day:'numeric'}).formatToParts(new Date(date));
@@ -1024,6 +1032,7 @@ document.addEventListener('DOMContentLoaded', () => {
   document.getElementById('bellevilleCancelFormBtn')?.addEventListener('click', backBellevilleView);
   document.getElementById('bellevilleOperationBackBtn')?.addEventListener('click', backBellevilleView);
   bel('belVisitFinish').addEventListener('click',finishBellevilleSession);
+  bel('belVisitCancel').addEventListener('click',cancelBellevilleVisit);
   document.querySelectorAll('[data-bel-enter]').forEach(b=>b.addEventListener('click',()=>enterBellevilleOperation(b.dataset.belEnter)));
   document.querySelectorAll('[data-bel-tab]').forEach(b=>b.addEventListener('click',()=>{belTab=b.dataset.belTab;renderBellevilleRows();}));
   document.querySelectorAll('[data-bel-close]').forEach(b=>b.addEventListener('click',()=>bel(b.dataset.belClose).close()));

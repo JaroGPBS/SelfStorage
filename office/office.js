@@ -4023,9 +4023,22 @@ function drawBellevilleTestPanel(){
   }
  }
  const last=d.inventories[0];
- panel.innerHTML='<strong>TEST · wydzielona baza D1</strong> — nie zmienia rzeczywistych stanów. '+actions+'<p>Moduły OK: '+count+' · NOK: '+(d.modules.length-count)+' · pozycje części: '+d.parts.length+' · dokumenty: '+d.documents.length+' · ZE: '+d.visits.length+(last?' · Ostatnia inwentaryzacja: '+esc(last.id):'')+'</p>'+detail+(stock?'<p><strong>Poniżej dotychczasowe dane magazynu, niezależne od TEST.</strong></p>':'');
+ const unresolved=d.documents.filter(doc=>doc.discrepancies?.length&&!doc.discrepancyComment);
+ const alerts=unresolved.map(doc=>'<section style="border:1px solid #d34b4b;padding:8px;margin:6px 0;border-radius:4px"><strong>Wydanie poza stanem · '+esc(doc.id)+' · '+esc(doc.route)+'</strong><p>'+doc.discrepancies.map(x=>esc(x.serial)+' ('+esc(x.type)+')').join(', ')+'</p><form data-bel-test-comment="'+esc(doc.id)+'"><label>Wymagany komentarz: <input type="text" name="comment" maxlength="2000" required placeholder="Wyjaśnienie rozbieżności"></label> <button type="submit" class="belleville-doc-action">Zapisz komentarz</button></form></section>').join('');
+ panel.innerHTML='<strong>TEST · wydzielona baza D1</strong> — nie zmienia rzeczywistych stanów. '+actions+'<p>Moduły OK: '+count+' · NOK: '+(d.modules.length-count)+' · pozycje części: '+d.parts.length+' · dokumenty: '+d.documents.length+' · ZE: '+d.visits.length+(last?' · Ostatnia inwentaryzacja: '+esc(last.id):'')+'</p>'+alerts+detail+(stock?'<p><strong>Poniżej dotychczasowe dane magazynu, niezależne od TEST.</strong></p>':'');
  root.prepend(panel);
 }
+document.addEventListener('submit',async e=>{
+ const form=e.target.closest('form[data-bel-test-comment]');if(!form)return;
+ e.preventDefault();if(!belTestOwner())return;
+ const text=String(form.elements.comment.value||'').trim();if(!text)return;
+ const user=state.user,button=form.querySelector('button');button.disabled=true;
+ try{
+  const response=await fetch('/api/fr-belleville-test',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({kind:'COMMENT',documentId:form.dataset.belTestComment,text})});
+  const data=await response.json().catch(()=>({}));if(!response.ok||!data.ok)throw Error(data.error||'Nie zapisano komentarza.');
+  if(user===state.user)await render();
+ }catch(error){if(user===state.user)errorBanner(error.message);}finally{button.disabled=false;}
+});
 async function refreshBellevilleTestView(reset=false){
  if(!belTestOwner())return;
  if(reset&&!window.confirm('Usunąć wszystkie zapisane PZ, WZ, ZE i inwentaryzacje TEST? Rzeczywiste stany nie zmienią się.'))return;
