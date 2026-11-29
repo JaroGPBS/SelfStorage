@@ -1,4 +1,5 @@
 // GPBS Storage: guarded web-panel API, independent from production /api.
+import {cmrTemplateStatus,cmrTemplatePdf,changeCmrTemplate} from '../../lib/cmr-template.js';
 import {readInventoryPinStatus,saveInventoryPin} from '../../lib/belleville-inventory-pin.js';
 import {readBoxSupplyPinStatus,saveBoxSupplyPin} from '../../lib/box-supply-pin.js';
 import {ensurePartIndexes} from '../../lib/pl-part-indexes.js';
@@ -1601,6 +1602,12 @@ async function route(request,env) {
     if(view==='boxQr'&&!session.superAdmin)return fail('Tylko Super Admin może zarządzać kodami BOX.',403);
     if((view==='users'||view==='newParts'||view==='usage') && session.role!=='ADMIN')
       return fail('Brak uprawnień.',403);
+    if(view==='cmrTemplate'||view==='cmrTemplatePdf'){
+      try{
+        if(view==='cmrTemplatePdf')return await cmrTemplatePdf(env,null,url.searchParams.get('download')==='1');
+        return respond({ok:true,data:await cmrTemplateStatus(env),user:{role:'ADMIN',superAdmin:Boolean(session.superAdmin)}});
+      }catch(error){return fail(error.status?error.message:'Nie udało się odczytać szablonu CMR.',error.status||503);}
+    }
     if(view==='partPhoto') {
       const partId=url.searchParams.get('part')||'';
       if(!/^[A-Za-z0-9_-]{1,100}$/.test(partId))return fail('Nieprawidłowa część.',400);
@@ -1655,6 +1662,19 @@ async function route(request,env) {
   if(request.method!=='POST') return fail('Niedozwolona metoda.',405);
   const origin=request.headers.get('Origin');
   if(!origin||origin!==url.origin) return fail('Niedozwolona domena.',403);
+  if(url.searchParams.get('action')==='cmrTemplate'){
+    const session=await readSession(request,env);
+    if(!session)return fail('Sesja wygasła. Zaloguj się ponownie.',401);
+    if(!(request.headers.get('Content-Type')||'').toLowerCase().startsWith('multipart/form-data;'))return fail('Wymagany formularz.',415);
+    if(Number(request.headers.get('Content-Length')||0)>6*1024*1024+16384)return fail('Plik jest zbyt duży.',413);
+    try{
+      const form=await request.formData();
+      const action=form.get('operation');
+      if(!['replace','delete'].includes(action))return fail('Nieznana operacja.');
+      const data=await changeCmrTemplate(env,{file:form.get('file'),expectedVersion:String(form.get('version')||''),remove:action==='delete'});
+      return respond({ok:true,data});
+    }catch(error){return fail(error.status?error.message:'Nie udało się zapisać szablonu CMR.',error.status||503);}
+  }
   if((request.headers.get('Content-Type')||'').toLowerCase().startsWith('multipart/form-data;'))
     return url.searchParams.get('action')==='createPart'
       ?createAdminCataloguePart(request,env):replacePartPhoto(request,env);
