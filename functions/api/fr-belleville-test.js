@@ -159,7 +159,8 @@ export async function onRequestPost({request,env}){
    if(!['ADD','EDIT','DELETE'].includes(action)||!/^[-a-zA-Z0-9]{16,80}$/.test(requestId))return fail('Nieprawidłowa korekta.');
    const rows=await read(env.DB),last=rows.at(-1)?.seq||0,stock=projectTest(rows),catalogue=await listModuleCatalog(env.DB);
    const id='MODULE_CORRECTION:'+requestId;
-   const fingerprint=JSON.stringify([action,b.before??null,b.after??null]);
+   const comment=action==='ADD'?'':str(b.comment,2000);
+   const fingerprint=JSON.stringify([action,b.before??null,b.after??null,...(comment?[comment]:[])]);
    const output=projection=>workerJson({ok:true,...projection,moduleCatalogue:{groups:catalogue.groups,types:catalogue.types},modules:projection.modules.map(m=>({...m,catalogueTypeId:resolveCatalogueModule(catalogue,m)?.id||null}))});
    const replay=rows.find(r=>r.owner===u.id&&r.request_id===id);
    if(replay)return JSON.parse(replay.payload).fingerprint===fingerprint?output(stock):fail('Ten identyfikator korekty został już użyty.',409);
@@ -176,7 +177,7 @@ export async function onRequestPost({request,env}){
     after={...mod({serial:b.after?.serial,type:type.scannerLabel,status:b.after?.status}),typeId};
     if(stock.modules.some(m=>m.serial===after.serial&&m.serial!==before?.serial))return fail('Ten numer seryjny już istnieje na stanie.',409);
    }
-   const e={...await meta(env.DB,u),kind:'MODULE_CORRECTION',action,before,after,fingerprint};
+   const e={...await meta(env.DB,u),kind:'MODULE_CORRECTION',action,before,after,comment,fingerprint};
    const projection=projectTest([...rows,{seq:last+1,payload:e}]);
    const result=await env.DB.prepare('INSERT OR IGNORE INTO belleville_acceptance_test(owner,request_id,payload) SELECT ?,?,? WHERE (SELECT COALESCE(MAX(seq),0) FROM belleville_acceptance_test)=?').bind(u.id,id,JSON.stringify(e),last).run();
    if(!result.meta?.changes)return fail('Stan magazynu zmienił się. Odśwież stany i ponów korektę.',409);
