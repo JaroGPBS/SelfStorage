@@ -38,10 +38,26 @@
     '<td class="bel-service-qty bel-service-in">'+number(line.received)+'</td>'+
     '<td class="bel-service-qty bel-service-out">'+number(line.issued)+'</td></tr>'
   ).join('');
+  function irregularities(visit,print=false){
+    if(!visit.discrepancies?.length)return '';
+    const items=visit.discrepancies.map(x=>{
+      const description=x.kind==='PART'
+        ?[x.name,x.sap?'('+x.sap+')':''].filter(Boolean).join(' ')+': stan przed wydaniem '+x.stockBefore+' szt., wydano '+x.issued+' szt., brak '+x.shortage+' szt.'
+        :[x.type,x.serial].filter(Boolean).join(' · ')+': '+(x.reason||'Rozbieżność modułu');
+      return '<div class="bel-doc-irregularity-item">'+esc(description)+'</div>';
+    }).join('');
+    const explanation=visit.discrepancyComment;
+    return '<section class="bel-doc-irregularities'+(print?' bel-doc-irregularities-print':'')+'">'+
+      '<h3>Nieprawidłowości</h3>'+items+
+      '<div class="bel-doc-irregularity-explanation"><strong>Wyjaśnienie</strong>'+
+      '<p>'+esc(explanation?.text||'Oczekuje na wyjaśnienie.')+'</p>'+
+      (explanation?'<small>'+esc([explanation.worker,explanation.date,explanation.time].filter(Boolean).join(' · '))+'</small>':'')+
+      '</div></section>';
+  }
   function renderVisit(VISIT,search,expanded){
     const query=String(search||'').trim().toLocaleLowerCase('pl');
     const haystack=[VISIT.id,VISIT.date,formatDate(VISIT.date),VISIT.crew,VISIT.worker,
-      VISIT.warehouse,...VISIT.lines.flatMap(line=>[line.sap,line.name])].join(' ')
+      VISIT.warehouse,VISIT.note,VISIT.discrepancyComment?.text,...(VISIT.discrepancies||[]).flatMap(x=>[x.name,x.sap,x.serial,x.type,x.reason]),...VISIT.lines.flatMap(line=>[line.sap,line.name])].join(' ')
       .toLocaleLowerCase('pl');
     const visible=!query||haystack.includes(query);
     const open=expanded===VISIT.id;
@@ -65,6 +81,7 @@
       '<td class="bel-service-qty bel-service-in">'+sum(VISIT,'received')+'</td>'+
       '<td class="bel-service-qty bel-service-out">'+sum(VISIT,'issued')+'</td>'+
       '</tr></tfoot></table></div>'+commentPanel+'</div>'+
+      irregularities(VISIT)+
       '</div></td></tr>';
     const table='<tr>'+
       '<td><strong>'+esc(VISIT.id)+'</strong>'+commentMark+'</td>'+
@@ -129,6 +146,7 @@
       '</tr></thead><tbody>'+printRows+'</tbody></table>'+
       '<div class="doc-print-totals"><span>Pozycji: <strong>'+VISIT.lines.length+'</strong></span>'+
         summaryLabel(VISIT,'received','Przyjęto')+summaryLabel(VISIT,'issued','Wydano')+'</div>'+
+      irregularities(VISIT,true)+
       printComment+
       '<div class="doc-print-bottom">'+
         '<div class="doc-print-notes"><strong>Uwagi:</strong><div></div><div></div><div></div><div></div></div>'+

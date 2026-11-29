@@ -1443,6 +1443,8 @@ function syncAggregateTabControls(){
     :'Porównanie stanów części pomiędzy magazynami.';
 }
 function setHead(title,kicker,desc){
+  // Clear the old table before applying the next view's CSS classes.
+  if(belTestScreen())setLoading();
   clearBellevilleTestNotices();
   $('app').classList.remove('view-home','view-pl-home');
   $('officeHome').classList.add('hidden');
@@ -4390,16 +4392,26 @@ async function render({silent=false}={}){
   if(state.preview?.type==='operation'||state.preview?.type==='module'){
     if(isBellevilleCarriers())await loadBellevilleCarriers();
     else if(isBellevilleOrderDemo())await loadBellevilleOrderDemo(silent);
-    else if(isBellevilleDemoDocuments()){if(await loadBellevilleTest()&&isBellevilleDemoDocuments())drawBellevilleDemoDocuments();}
-    else if(isBellevilleTeamSupplyDemo()){if(await loadBellevilleTest()&&isBellevilleTeamSupplyDemo())drawBellevilleTeamSupplyDemo();}
+    else if(isBellevilleDemoDocuments()||isBellevilleTeamSupplyDemo()||isBellevilleInventory()){
+      const ticket=++state.requestId;
+      if(!silent)setLoading();
+      if(!await loadBellevilleTest()||ticket!==state.requestId)return;
+      if(belTestError){errorBanner(belTestError);$('tableArea').innerHTML='<div class="empty">Nie udało się pobrać danych.</div>';$('tableFooter').textContent='';drawBellevilleTestPanel();return;}
+      if(isBellevilleDemoDocuments())drawBellevilleDemoDocuments();
+      else if(isBellevilleTeamSupplyDemo())drawBellevilleTeamSupplyDemo();
+      else if(isBellevilleInventory())drawBellevilleInventory();
+    }
     else if(isBellevilleLabelsDemo())await loadBellevilleLabelsDemo();
-    else if(isBellevilleInventory()){if(await loadBellevilleTest()&&isBellevilleInventory())drawBellevilleInventory();}
     else drawFrenchEmptyView();
     return;
   }
   if(state.view==='preview')return;
   if(state.preview?.type==='warehouse'&&state.view==='stocks'){
-    if(isBellevilleStock()&&belTestAccess()&&(!await loadBellevilleTest()||!isBellevilleStock()))return;
+    if(isBellevilleStock()&&belTestAccess()){
+      const ticket=++state.requestId;
+      if(!silent)setLoading();
+      if(!await loadBellevilleTest()||ticket!==state.requestId||!isBellevilleStock())return;
+    }
     errorBanner('');
     if(state.stockTab==='modules'){
       drawModules();
