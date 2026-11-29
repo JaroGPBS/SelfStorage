@@ -10372,3 +10372,10 @@
 #officeHelpContent ul{padding-left:19px;margin:0}
 #officeHelpContent li+li{margin-top:4px}
 .office-help-footer{display:flex;justify-content:flex-end;margin-top:18px;padding-top:12px;border-top:1px solid #e1e6eb}
+
+.office-help-notes{margin-top:20px;padding-top:16px;border-top:1px solid #e1e6eb}
+.office-help-notes h3{margin:0 0 8px;font-size:14px}
+#officeHelpNote{box-sizing:border-box;display:block;width:100%;min-height:110px;resize:vertical;border:1px solid #d5dce3;border-radius:6px;padding:10px;font:inherit;font-size:13px;color:#293644;background:#fff;line-height:1.5}
+.office-help-note-actions{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px}
+#officeHelpNoteStatus{font-size:12px;color:#647484;overflow-wrap:anywhere;flex:1}
+#officeHelpNoteSave{flex-shrink:0}
