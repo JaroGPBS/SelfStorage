@@ -659,6 +659,8 @@ body:has(#screenBelleville.active #bellevilleOperationView:not(.hidden)) .app-si
 #screenBelleville .bel-plan-header > :not(:first-child){white-space:nowrap;overflow-wrap:normal;width:max-content;max-width:none;justify-self:end;transform:rotate(45deg);transform-origin:right bottom;margin-right:5px}
 #screenBelleville .bel-plan-header > :first-child{align-self:end}
 #screenBelleville #belPlanDialog{padding-left:12px;padding-right:12px}
+#screenBelleville #belPlanDialog h3{margin-bottom:3px}
+#screenBelleville #belPlanDialog #belPlanStatus{margin:2px 0;padding-top:0;padding-bottom:0;line-height:1.25}
 #screenBelleville .bel-plan-qty{font-size:15px;font-weight:750}
 #screenBelleville .bel-plan-complete{text-align:center}
 @media(max-width:350px){#screenBelleville .bel-work-head #belPlanOpen{font-size:11px}#screenBelleville .bel-work-head #belOperationFinish{font-size:12px}}
