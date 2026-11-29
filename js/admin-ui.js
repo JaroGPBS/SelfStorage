@@ -191,12 +191,13 @@ async function submitInventoryPin(event){
 function belDraftKey(teamId){return BELLEVILLE_DRAFT_PREFIX+encodeURIComponent(String(teamId));}
 
 let belMessageResolve=null;
-function belMessage(text,confirmation=false){
+function belMessage(text,confirmation=false,labels=null){
  const dialog=bel('belMessageDialog');
  if(dialog.open)return Promise.resolve(false);
  bel('belMessageText').textContent=text;
  bel('belMessageNo').classList.toggle('hidden',!confirmation);
- bel('belMessageYes').textContent=confirmation?'Tak':'OK';
+ bel('belMessageYes').textContent=labels?.yes||(confirmation?'Tak':'OK');
+ bel('belMessageNo').textContent=labels?.no||'Nie';
  dialog.returnValue='no';
  return new Promise(resolve=>{
   belMessageResolve=resolve;
@@ -250,11 +251,11 @@ function clearBellevilleSession(){
  belPlanToken++;belPlan=null;belPlanOptions=[];belPlanState='';belPlanLoading=false;return true;
 }
 function showBellevilleView(view){
- if(['inventory','moduleInventory'].includes(view)&&!inventoryUnlocked())view='menu';
- if(!['inventory','moduleInventory'].includes(view)){inventoryPinGrant=null;inventoryPinRequest++;}
+ if(['inventory','moduleInventory','partInventory'].includes(view)&&!inventoryUnlocked())view='menu';
+ if(!['inventory','moduleInventory','partInventory'].includes(view)){inventoryPinGrant=null;inventoryPinRequest++;}
  bellevilleView=view;
  bel('belMainTitle').textContent=view==='inventory'?'Inwentaryzacja':'Belleville';
- const sections={menu:'bellevilleMenuView',form:'bellevilleTransportForm',visit:'bellevilleVisitView',operation:'bellevilleOperationView',supplyForm:'belSupplyForm',supply:'belSupplyWork',inventory:'belInventoryMenu',moduleInventory:'belModuleInventoryWork'};
+ const sections={menu:'bellevilleMenuView',form:'bellevilleTransportForm',visit:'bellevilleVisitView',operation:'bellevilleOperationView',supplyForm:'belSupplyForm',supply:'belSupplyWork',inventory:'belInventoryMenu',moduleInventory:'belModuleInventoryWork',partInventory:'belPartInventoryWork'};
  for(const [name,id] of Object.entries(sections))bel(id).classList.toggle('hidden',name!==view);
  if(view==='menu'){
   bel('belStartVisit').textContent=getBellevilleSession()?'Wznów wizytę':'Rozpocznij wizytę';
@@ -267,14 +268,15 @@ function showBellevilleView(view){
    button.textContent=(dir==='PZ'?'Przyjęcie':'Wydanie')+(s.operations[dir].done?' ✓':'');
   }
  }else if(view==='supply'){renderSupply();}
- else if(view==='inventory'){bel('belInventoryModules').textContent=getModuleInventory()?.rows.length?'Moduły – wznów':'Moduły';}
+ else if(view==='inventory'){bel('belInventoryModules').textContent=getModuleInventory()?.rows.length?'Moduły – wznów':'Moduły';bel('belInventoryParts').textContent=getPartInventory()?.rows.length?'Części – wznów':'Części';}
  else if(view==='moduleInventory'){renderModuleInventory();}
+ else if(view==='partInventory'){renderPartInventory();}
 }
 function backBellevilleView(){
  const message=bel('belMessageDialog');if(message?.open){message.close('no');return true;}
  const open=document.querySelector('#screenBelleville dialog[open]');if(open){open.close();return true;}
  if(bellevilleView==='menu')return false;
- showBellevilleView(bellevilleView==='operation'?'visit':bellevilleView==='moduleInventory'?'inventory':'menu');return true;
+ showBellevilleView(bellevilleView==='operation'?'visit':['moduleInventory','partInventory'].includes(bellevilleView)?'inventory':'menu');return true;
 }
 function chooseBellevilleOperation(operation){
  if(!canBellevilleOperation(operation))return;
@@ -514,7 +516,7 @@ let belTestSaving=false;
 async function saveBellevilleTest(kind,draft){
  if(belTestSaving)return false;
  belTestSaving=true;
- const buttons=['belFinalConfirm','belSupplyConfirm','belInvFinish'].map(bel).filter(Boolean);
+ const buttons=['belFinalConfirm','belSupplyConfirm','belInvFinish','belPartInvFinish'].map(bel).filter(Boolean);
  buttons.forEach(b=>b.disabled=true);
  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),20000);
  try{
@@ -560,7 +562,7 @@ async function confirmBellevilleFinish(){
  const draft=getBellevilleSession();if(!draft||belTestSaving)return;
  if(draft.loadingPlanId&&draft.loadingPlanId===belPlan?.id){
   const remaining=planProgress().filter(x=>x.remaining>0);
-  if(remaining.length&&!await belConfirm('Pozostało do wydania:\n'+remaining.map(x=>x.displayName+' – '+x.remaining+' szt.').join('\n')+'\n\nPotwierdź zakończenie wydania lub wróć do wydawania.')){bel('belFinishDialog').close();enterBellevilleOperation('WZ');return;}
+  if(remaining.length&&!await belMessage('Pozostało do wydania:\n'+remaining.map(x=>x.displayName+' – '+x.remaining+' szt.').join('\n'),true,{yes:'Potwierdzam – zakończ wydanie',no:'Wróć do wydawania'})){bel('belFinishDialog').close();enterBellevilleOperation('WZ');return;}
  }
  const live=getBellevilleSession();if(live?.startedAt!==draft.startedAt||live?.teamId!==draft.teamId||JSON.stringify(live)!==JSON.stringify(draft))return;
  const result=await saveBellevilleTest('VISIT',draft);if(!result)return;
@@ -900,7 +902,7 @@ function scanModuleInventory(){
 async function finishModuleInventory(){
  const d=getModuleInventory();if(!d)return;
  const ok=d.rows.filter(r=>r.status==='OK').length,nok=d.rows.length-ok;
- if(!await belConfirm('Zakończyć inwentaryzację testową? OK: '+ok+', NOK: '+nok+'. Zastąpi stan modułów TEST. Rzeczywisty magazyn nie zmieni się.'))return;
+ if(!await belConfirm('Zakończyć inwentaryzację? OK: '+ok+', NOK: '+nok+'. Stan modułów zostanie zastąpiony wynikiem inwentaryzacji.'))return;
  const current=getModuleInventory();if(!current||current.startedAt!==d.startedAt||current.owner!==d.owner)return;
  if(!await saveBellevilleTest('INVENTORY',current))return;
  if(getModuleInventory()?.startedAt!==d.startedAt)return;
@@ -908,6 +910,61 @@ async function finishModuleInventory(){
  showBellevilleView('menu');
 }
 
+let partInvSelection=null;
+const PART_INV_PREFIX='gpbs-belleville-parts-inventory-v1:';
+function partInvKey(){return PART_INV_PREFIX+encodeURIComponent(moduleInvOwner());}
+function getPartInventory(){
+ if(!inventoryUnlocked()||!moduleInvOwner())return null;
+ try{const d=JSON.parse(localStorage.getItem(partInvKey())||'null');return d?.owner===moduleInvOwner()&&Array.isArray(d.rows)?d:null;}catch{return null;}
+}
+function savePartInventory(d){
+ if(!inventoryUnlocked()||d.owner!==moduleInvOwner())return false;
+ try{localStorage.setItem(partInvKey(),JSON.stringify(d));return true;}catch{belAlert('Nie udało się zapisać inwentaryzacji w telefonie.');return false;}
+}
+function openPartInventory(){
+ if(!inventoryUnlocked())return;
+ if(!getPartInventory()&&!savePartInventory({owner:moduleInvOwner(),startedAt:new Date().toISOString(),rows:[]}))return;
+ bel('belPartInvQuery').value='';showBellevilleView('partInventory');
+}
+function renderPartInvMatches(){
+ const q=bel('belPartInvQuery').value.trim(),root=bel('belPartInvMatches');root.replaceChildren();root.classList.toggle('hidden',!q);
+ if(!q)return;
+ const matches=supplyMatches(q);if(!matches.length){root.append(node('p','Brak pasujących części.','bel-empty'));return;}
+ for(const p of matches){const button=node('button',null,'bel-supply-match');button.type='button';button.append(node('span',p.nazwa),node('small',p.indeks||p.sap||''));button.onclick=()=>selectPartInventory(p);root.append(button);}
+}
+function renderPartInventory(){
+ const d=getPartInventory();if(!d){showBellevilleView('inventory');return;}
+ const root=bel('belPartInvRows');root.replaceChildren();bel('belPartInvFinish').disabled=!d.rows.length;
+ if(!d.rows.length)root.append(node('p','Brak policzonych części.','bel-empty'));
+ for(const p of d.rows){const row=node('div',null,'bel-supply-row'),edit=node('button',p.name),remove=node('button','×');edit.type='button';edit.onclick=()=>selectPartInventory({id:p.partId,nazwa:p.name,indeks:p.index});remove.type='button';remove.onclick=async()=>{if(!await belConfirm('Usunąć pozycję z inwentaryzacji?'))return;const current=getPartInventory();if(current?.startedAt!==d.startedAt)return;current.rows=current.rows.filter(x=>x.partId!==p.partId);if(savePartInventory(current))renderPartInventory();};row.append(edit,node('span',String(p.qty)),remove);root.append(row);}
+ renderPartInvMatches();
+}
+function selectPartInventory(p){
+ const d=getPartInventory();if(!d||!p?.id||bellevilleView!=='partInventory')return;
+ partInvSelection={p,owner:d.owner,startedAt:d.startedAt};
+ bel('belPartInvName').textContent=p.nazwa;
+ bel('belPartInvQty').value=d.rows.find(x=>x.partId===p.id)?.qty??'';
+ bel('belPartInvDialog').showModal();bel('belPartInvQty').focus();
+}
+function savePartInvQuantity(event){
+ event.preventDefault();const d=getPartInventory(),s=partInvSelection,field=bel('belPartInvQty'),qty=Number(field.value);
+ if(!d||!s||d.owner!==s.owner||d.startedAt!==s.startedAt||field.value===''||!Number.isSafeInteger(qty)||qty<0||qty>100000)return;
+ const row={partId:s.p.id,name:s.p.nazwa,index:s.p.indeks||'',qty};
+ const index=d.rows.findIndex(p=>p.partId===row.partId);
+ if(index<0)d.rows.push(row);else d.rows[index]=row;
+ if(savePartInventory(d)){bel('belPartInvDialog').close();bel('belPartInvQuery').value='';renderPartInventory();}
+}
+function scanPartInventory(){
+ const d=getPartInventory();if(!d)return;
+ window.gpbsOpenSupplyScanner?.(code=>{const q=String(code||'').trim().toUpperCase(),matches=supplyCatalog().filter(p=>(p.kody||[]).some(k=>String(k).toUpperCase()===q));if(matches.length!==1)return null;return ()=>selectPartInventory(matches[0]);});
+}
+async function finishPartInventory(){
+ const d=getPartInventory();if(!d?.rows.length||belTestSaving)return;
+ if(!await belConfirm('Zakończyć inwentaryzację '+d.rows.length+' pozycji? Stany policzonych części zostaną zaktualizowane. Pozostałe części pozostaną bez zmian.'))return;
+ const current=getPartInventory();if(current?.startedAt!==d.startedAt||current?.owner!==d.owner)return;
+ if(!await saveBellevilleTest('PART_INVENTORY',current))return;
+ try{localStorage.removeItem(partInvKey());}catch{belAlert('Nie udało się zamknąć inwentaryzacji.');return;}showBellevilleView('menu');
+}
 function renderAdminWarehousePicker(saved) {
   const picker = ensureAdminWarehousePicker();
   const list = document.getElementById('adminWarehouseList');
@@ -1133,7 +1190,13 @@ document.addEventListener('DOMContentLoaded', () => {
   bel('belInvScan').addEventListener('click',scanModuleInventory);
   bel('belInvEntryForm').addEventListener('submit',submitModuleInvEntry);
   bel('belInvFinish').addEventListener('click',finishModuleInventory);
-  bel('belInventoryParts').addEventListener('click',()=>{if(inventoryUnlocked())belAlert('Inwentaryzacja części zostanie przygotowana w kolejnym etapie.');});
+  bel('belInventoryParts').addEventListener('click',openPartInventory);
+  bel('belPartInvBack').addEventListener('click',backBellevilleView);
+  bel('belPartInvQuery').addEventListener('input',renderPartInvMatches);
+  bel('belPartInvScan').addEventListener('click',scanPartInventory);
+  bel('belPartInvForm').addEventListener('submit',savePartInvQuantity);
+  bel('belPartInvFinish').addEventListener('click',finishPartInventory);
+  bel('belPartInvDialog').addEventListener('close',()=>{partInvSelection=null;});
   window.gpbsBellevilleBack = backBellevilleView;
   updateRoleControls();
   observeVisitScreen();

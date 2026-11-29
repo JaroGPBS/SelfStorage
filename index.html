@@ -311,6 +311,17 @@
             <button id="belInventoryParts" class="btn gpbs-menu-btn" type="button">Części</button>
           </div>
         </div>
+        <div id="belPartInventoryWork" class="belleville-operation-view hidden">
+          <div class="bel-work-head"><button id="belPartInvBack" class="instruction-link-btn" type="button" aria-label="Wróć">←</button><button id="belPartInvFinish" class="btn gpbs-menu-btn" type="button">Zakończ inwentaryzację</button></div>
+          <div class="bel-supply-search"><input id="belPartInvQuery" class="text-input" type="search" autocomplete="off" placeholder="Szukaj części…" aria-label="Szukaj części"></div>
+          <div id="belPartInvMatches" class="bel-supply-matches hidden"></div>
+          <div class="bel-supply-head"><span>Część</span><span>Ilość</span><span></span></div>
+          <div id="belPartInvRows" class="bel-rows"></div>
+          <button id="belPartInvScan" class="btn gpbs-menu-btn" type="button">Skanuj część</button>
+        </div>
+        <dialog id="belPartInvDialog" class="bel-dialog" aria-labelledby="belPartInvName">
+          <form id="belPartInvForm"><h3 id="belPartInvName"></h3><label class="field-label" for="belPartInvQty">Policzona ilość (szt.)</label><input id="belPartInvQty" class="quantity-input" type="number" min="0" max="100000" step="1" inputmode="numeric" required><button class="btn gpbs-menu-btn" type="submit">Zapisz</button><button class="btn btn-ghost" type="button" data-bel-close="belPartInvDialog">Anuluj</button></form>
+        </dialog>
         <div id="belModuleInventoryWork" class="belleville-operation-view hidden">
           <div class="bel-work-head"><button id="belInvBack" class="instruction-link-btn" type="button" aria-label="Wróć do inwentaryzacji"><svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 5-7 7 7 7M5 12h14"/></svg></button><button id="belInvFinish" class="btn gpbs-menu-btn" type="button">Zakończ inwentaryzację</button></div>
           <div class="bel-inv-tabs" role="group" aria-label="Stan modułów"><button type="button" class="btn" data-bel-inv-status="OK" aria-pressed="false">OK (0)</button><button type="button" class="btn" data-bel-inv-status="NOK" aria-pressed="false">NOK (0)</button></div>

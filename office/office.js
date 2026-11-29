@@ -1039,10 +1039,7 @@ function renderMenu(){
     const isBox=key==='toulouse'||key==='paris'||String(realId).startsWith('FR-BOX-');
     const warehouseOperations=permittedOperations('FR').filter(op=>
       !(isBox&&['pz','wz','labels'].includes(op.view))&&
-      !(['belleville','toulouse','paris'].includes(key)&&op.view==='nok')&&
-      // Belleville's warehouse menu is a short loading workflow.
-      // Do not remove or alter inventory features for other locations.
-      !(key==='belleville'&&op.view==='inventories')
+      !(['belleville','toulouse','paris'].includes(key)&&op.view==='nok')
     );
     // Only the two self-storage BOX menus replace separate PZ/WZ with one view.
     // Polish menus and other French warehouses are deliberately unchanged.
@@ -2351,8 +2348,8 @@ function belleModuleGroups(modules){
  const groups=MODULE_GROUPS.map(g=>({...g,name:g.id==='bq'?'Bloq.it':g.name,types:g.types.map(type=>({type,items:[]}))}));
  const other={id:'other',name:'INNE',types:[]};
  for(const m of modules){
-  const key=belleModuleKey(m.type),group=/^(BQ|BLOQIT)/.test(key)?'bq':/^NEWGEN/.test(key)?'newgen':null;
-  const bare=key.replace(/^(BLOQIT|BQ|NEWGENERATION|NEWGEN)/,'');
+  const key=belleModuleKey(m.type),group=/^(BQ|BLOQIT)/.test(key)?'bq':/^NEWGEN/.test(key)?'newgen':/^INDOOR/.test(key)?'indoor':/^OUTDOOR/.test(key)?'outdoor':null;
+  const bare=key.replace(/^(BLOQIT|BQ|NEWGENERATION|NEWGEN|INDOOR|OUTDOOR)/,'');
   let target=groups.filter(g=>!group||g.id===group).flatMap(g=>g.types).find(t=>belleModuleKey(t.type)===bare);
   if(!target){target=other.types.find(t=>t.type===m.type);if(!target){target={type:m.type,items:[]};other.types.push(target);}}
   target.items.push(m);
@@ -3957,7 +3954,20 @@ function drawBellevilleOrderDemo(){
 let belTestData=null,belTestError='',belTestSeq=0;
 function belTestOwner(){return state.user?.role==='ADMIN'&&String(state.user?.nickname||'').trim().toUpperCase()==='JJ';}
 function belTestAccess(){return belTestOwner()||(['ADMIN','MAGAZYNIER','KOORDYNATOR','KIEROWNIK'].includes(state.user?.role)&&state.warehouses.some(w=>w.id==='FR-BELLEVILLE'||isBellevilleWarehouse(w.id)));}
-function belTestScreen(){return isBellevilleStock()||isBellevilleDemoDocuments()||isBellevilleTeamSupplyDemo()||isBellevilleLabelsDemo()||isBellevilleOrderDemo();}
+function isBellevilleInventory(){return state.view==='inventories'&&state.preview?.warehouseKey==='belleville';}
+function belTestScreen(){return isBellevilleStock()||isBellevilleDemoDocuments()||isBellevilleTeamSupplyDemo()||isBellevilleLabelsDemo()||isBellevilleOrderDemo()||isBellevilleInventory();}
+function drawBellevilleInventory(){
+ const esc=escapeHtml,items=belTestData?.inventories||[];
+ const q=state.search.trim().toUpperCase(),shown=items.filter(x=>!q||[x.id,x.date,x.worker,JSON.stringify(x.parts||x.modules)].join(' ').toUpperCase().includes(q));
+ const rows=shown.map(x=>{
+  const parts=x.kind==='PARTS',open=state.expanded===x.id;
+  const details=parts?wrapTable([{label:'Indeks SAP'},{label:'Część'},{label:'Przed',numeric:true},{label:'Policzono',numeric:true},{label:'Różnica',numeric:true}],x.parts.map(p=>'<tr><td>'+esc(p.sap)+'</td><td>'+esc(p.name)+'</td><td class="num">'+p.before+'</td><td class="num">'+p.after+'</td><td class="num">'+p.difference+'</td></tr>').join('')):wrapTable([{label:'Typ'},{label:'Numer seryjny'},{label:'Stan'}],x.modules.map(m=>'<tr><td>'+esc(m.type)+'</td><td>'+esc(m.serial)+'</td><td>'+esc(m.status)+'</td></tr>').join(''));
+  return '<tr><td>'+esc(x.id)+'</td><td>'+esc(x.date)+' '+esc(x.time)+'</td><td>'+(parts?'Części':'Moduły')+'</td><td>'+esc(x.worker)+'</td><td class="num">'+(parts?x.parts.length:x.modules.length)+'</td><td><button class="belleville-doc-action" data-bel-inv-expand="'+esc(x.id)+'">'+(open?'Zwiń':'Szczegóły')+'</button></td></tr>'+(open?'<tr><td colspan="6">'+details+'</td></tr>':'');
+ }).join('');
+ $('tableArea').innerHTML=wrapTable([{label:'Numer'},{label:'Data i godzina'},{label:'Typ'},{label:'Wykonał'},{label:'Pozycje',numeric:true},{label:''}],rows||'<tr><td colspan="6">Brak inwentaryzacji.</td></tr>');
+ $('tableFooter').textContent=shown.length+' inwentaryzacji';drawBellevilleTestPanel();
+}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-bel-inv-expand]');if(!b||!isBellevilleInventory())return;state.expanded=state.expanded===b.dataset.belInvExpand?null:b.dataset.belInvExpand;drawBellevilleInventory();});
 async function loadBellevilleTest(){
  const user=state.user,ticket=++belTestSeq;
  if(!belTestAccess())return true;
@@ -4273,6 +4283,7 @@ async function render({silent=false}={}){
     else if(isBellevilleDemoDocuments()){if(await loadBellevilleTest()&&isBellevilleDemoDocuments())drawBellevilleDemoDocuments();}
     else if(isBellevilleTeamSupplyDemo()){if(await loadBellevilleTest()&&isBellevilleTeamSupplyDemo())drawBellevilleTeamSupplyDemo();}
     else if(isBellevilleLabelsDemo())await loadBellevilleLabelsDemo();
+    else if(isBellevilleInventory()){if(await loadBellevilleTest()&&isBellevilleInventory())drawBellevilleInventory();}
     else drawFrenchEmptyView();
     return;
   }
@@ -4423,6 +4434,7 @@ function filterCurrent(){
     else if(isBellevilleDemoDocuments())drawBellevilleDemoDocuments();
     else if(isBellevilleTeamSupplyDemo())drawBellevilleTeamSupplyDemo();
     else if(isBellevilleLabelsDemo())drawBellevilleLabelsDemo();
+    else if(isBellevilleInventory())drawBellevilleInventory();
     else drawFrenchEmptyView();
     return;
   }

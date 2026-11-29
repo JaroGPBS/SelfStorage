@@ -40,7 +40,7 @@ function meta(user){
  const week=Math.ceil(((d-Date.UTC(d.getUTCFullYear(),0,1))/86400000+1)/7);
  return {date,time,week,worker:user.nickname||'JJ'};
 }
-async function partResolver(db){
+async function partResolver(db,allowZero=false){
  const rows=(await db.prepare('SELECT id,name,part_number,sap_number FROM parts').all()).results||[];
  const byId=new Map(rows.map(p=>[String(p.id),p])),byAlias=new Map();
  for(const p of rows)for(const v of [p.id,p.name,p.part_number,p.sap_number]){
@@ -48,7 +48,7 @@ async function partResolver(db){
   const found=byAlias.get(k)||new Map();found.set(p.id,p);byAlias.set(k,found);
  }
  return p=>{
-  const id=str(p?.partId,120),name=str(p?.name,250,true),amount=qty(p?.qty);
+  const id=str(p?.partId,120),name=str(p?.name,250,true),amount=allowZero&&p?.qty===0?0:qty(p?.qty);
   let row=id?byId.get(id):null;
   if(id&&!row)throw Error('Brak części w katalogu: '+name);
   if(!id){const found=byAlias.get(testKey(name));if(found?.size>1)throw Error('Niejednoznaczna część: '+name+'. Podaj indeks SAP.');if(found?.size===1)row=[...found.values()][0];}
@@ -75,6 +75,12 @@ async function normalize(db,user,kind,d){
   });
   if(!lines.length)throw Error('Brak pozycji do zapisania.');
   return {...m,kind,team:str(d.team,100,true),lines};
+ }
+ if(kind==='PART_INVENTORY'){
+  if(features.inventory===false)throw Error('Brak uprawnień do inwentaryzacji.');
+  const resolve=await partResolver(db,true),rows=array(d.rows).map(p=>{if(!p?.partId)throw Error('Wybierz część z katalogu.');return resolve(p);});
+  if(!rows.length||new Set(rows.map(p=>p.key)).size!==rows.length)throw Error('Brak pozycji lub powtórzona część.');
+  return {...m,kind,rows};
  }
  if(kind==='INVENTORY'){
   if(features.inventory===false)throw Error('Brak uprawnień do inwentaryzacji.');
