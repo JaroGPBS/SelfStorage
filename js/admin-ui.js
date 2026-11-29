@@ -523,7 +523,10 @@ async function saveBellevilleTest(kind,draft){
   if(!navigator.onLine)throw Error('Brak internetu.');
   const response=await fetch('/api/fr-belleville-test',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify({kind,draft}),signal:controller.signal});
   const data=await response.json().catch(()=>({}));
-  if(!response.ok||!data.ok)throw Error(data.error||'Nie udało się zapisać do D1 TEST.');
+  if(!response.ok||!data.ok){
+   if(data.resetAtMs&&clearResetBellevilleDrafts(Number(data.resetAtMs))){for(const dialog of document.querySelectorAll('#screenBelleville dialog[open]'))dialog.close();showBellevilleView('menu');belAlert('Dane testowe zostały wyczyszczone. Rozpocznij nową operację.');return false;}
+   throw Error(data.error||'Nie udało się zapisać danych.');
+  }
   return data;
  }catch(error){belAlert((error.name==='AbortError'?'Brak odpowiedzi serwera. Ponów zapis.':error.message||'Nie zapisano danych.')+' Dane robocze pozostają w telefonie.');return false;}
  finally{clearTimeout(timer);belTestSaving=false;buttons.forEach(b=>b.disabled=false);}
@@ -652,8 +655,29 @@ function renderBellevillePlan(){
  }
  if(!remaining)root.append(node('p','Wszystkie pozycje zostały wydane.','bel-plan-complete'));
 }
-function openBellevilleScreen(){
+function clearResetBellevilleDrafts(cutoff){
+ if(!Number.isFinite(cutoff)||cutoff<=0)return false;
+ const teamId=String(loadState()?.team?.id||'');if(!teamId)return false;
+ let removed=false;
+ for(const [storage,key] of [[localStorage,belDraftKey(teamId)],[localStorage,supplyKey()],[localStorage,moduleInvKey()],[localStorage,partInvKey()],[sessionStorage,BELLEVILLE_LEGACY_SESSION_KEY]]){
+  if(!key)continue;
+  try{const d=JSON.parse(storage.getItem(key)||'null');
+   if(d&&(d.teamId===teamId||d.owner===teamId)&&Date.parse(d.startedAt)<cutoff){storage.removeItem(key);removed=true;}
+  }catch{}
+ }
+ if(removed){belPlanToken++;belPlan=null;belPlanOptions=[];belPlanState='';belPlanLoading=false;}
+ return removed;
+}
+async function openBellevilleScreen(){
  const saved=loadState();if(!canBelleville(saved))return;
+ const userId=saved.team.id;
+ if(navigator.onLine){
+  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),3500);
+  try{const res=await fetch('/api/fr-belleville-test?mobile=1',{credentials:'same-origin',cache:'no-store',signal:controller.signal});
+   const data=await res.json();if(res.ok&&data.ok&&loadState()?.team?.id===userId)clearResetBellevilleDrafts(Number(data.resetAtMs));
+  }catch{}finally{clearTimeout(timer);}
+ }
+ if(loadState()?.team?.id!==userId||!canBelleville())return;
  document.querySelectorAll('#screenBelleville .belleville-option').forEach(button=>button.classList.toggle('hidden',!canBellevilleOperation(button.dataset.bellevilleOperation,saved)));
  document.querySelectorAll('.screen').forEach(screen=>screen.classList.toggle('active',screen.id==='screenBelleville'));
  bel('bellevilleInfo').classList.add('hidden');showBellevilleView('menu');

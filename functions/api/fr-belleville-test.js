@@ -30,6 +30,10 @@ function modules(v){
 async function ensure(db){
  await db.prepare('CREATE TABLE IF NOT EXISTS belleville_acceptance_test (seq INTEGER PRIMARY KEY AUTOINCREMENT, owner TEXT NOT NULL, request_id TEXT NOT NULL, payload TEXT NOT NULL, UNIQUE(owner,request_id))').run();
 }
+async function resetStamp(db){
+ const table=await db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='belleville_acceptance_reset'").first();
+ return table?Number((await db.prepare('SELECT reset_at_ms FROM belleville_acceptance_reset WHERE id=1').first())?.reset_at_ms||0):0;
+}
 async function read(db){
  return (await db.prepare('SELECT seq,owner,request_id,payload FROM belleville_acceptance_test ORDER BY seq LIMIT 2001').all()).results||[];
 }
@@ -92,8 +96,11 @@ export async function onRequestGet({request,env}){
  try{
   if(!workerAuthReady(env)||!env.DB)return fail('D1 niedostępne.',503);
   const u=await verifyWorkerSession(request,env)||await verifyRememberSession(request,env);
-  if(!await allowed(env.DB,u)||!u.apps?.office)return fail('Brak dostępu do danych TEST.',403);
-  await ensure(env.DB);const rows=await read(env.DB,u);
+  const mobile=new URL(request.url).searchParams.get('mobile')==='1';
+  if(!await allowed(env.DB,u)||!(mobile?u.apps?.mobile:u.apps?.office))return fail('Brak dostępu do danych TEST.',403);
+  await ensure(env.DB);
+  if(mobile)return workerJson({ok:true,resetAtMs:await resetStamp(env.DB)});
+  const rows=await read(env.DB,u);
   return workerJson({ok:true,...projectTest(rows)});
  }catch(e){return fail('Nie udało się odczytać danych TEST.',503);}
 }
@@ -122,9 +129,12 @@ export async function onRequestPost({request,env}){
     }
    }
    const planTable=await env.DB.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='fr_belleville_test_loading_plans'").first();
-   if(planTable)await env.DB.batch([env.DB.prepare('DELETE FROM fr_belleville_test_loading_plan_lines'),env.DB.prepare('DELETE FROM fr_belleville_test_loading_plans'),env.DB.prepare('DELETE FROM belleville_acceptance_test')]);
-   else await env.DB.prepare('DELETE FROM belleville_acceptance_test').run();
-   return workerJson({ok:true});
+   await env.DB.prepare('CREATE TABLE IF NOT EXISTS belleville_acceptance_reset (id INTEGER PRIMARY KEY CHECK(id=1),reset_at_ms INTEGER NOT NULL)').run();
+   const resetAtMs=Date.now();
+   const statements=[env.DB.prepare('DELETE FROM belleville_acceptance_test'),env.DB.prepare('INSERT INTO belleville_acceptance_reset(id,reset_at_ms) VALUES(1,?) ON CONFLICT(id) DO UPDATE SET reset_at_ms=excluded.reset_at_ms').bind(resetAtMs)];
+   if(planTable)statements.unshift(env.DB.prepare('DELETE FROM fr_belleville_test_loading_plan_lines'),env.DB.prepare('DELETE FROM fr_belleville_test_loading_plans'));
+   await env.DB.batch(statements);
+   return workerJson({ok:true,resetAtMs});
   }
   if(b.kind==='LABELS'){
    const ids=[...new Set(array(b.ids,1000).map(id=>str(id,240,true)))];
@@ -147,6 +157,8 @@ export async function onRequestPost({request,env}){
   }
   const stamp=str(b.draft?.startedAt,40,true);
   if(!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(stamp))return fail('Brak identyfikatora wersji roboczej.');
+  const resetAtMs=await resetStamp(env.DB);
+  if(resetAtMs&&Date.parse(stamp)<resetAtMs)return workerJson({ok:false,error:'Administrator wyczyścił dane testowe. Rozpocznij nową operację.',resetAtMs},409);
   const id=b.kind+':'+stamp;
   const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(b.draft)));
   const fingerprint=Array.from(new Uint8Array(bytes),n=>n.toString(16).padStart(2,'0')).join('');
