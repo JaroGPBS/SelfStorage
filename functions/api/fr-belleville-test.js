@@ -18,13 +18,13 @@ const str=(v,max=150,required=false)=>{
 };
 const array=(v,max=1000)=>{if(!Array.isArray(v)||v.length>max)throw Error('Nieprawidłowa lista TEST.');return v;};
 const qty=v=>{if(!Number.isSafeInteger(v)||v<1||v>100000)throw Error('Nieprawidłowa ilość TEST.');return v;};
-function mod(m){
+function mod(m,autoStatus=false){
  const serial=str(m?.serial,100,true).replace(/\s+/g,'').toUpperCase(),type=testKey(str(m?.type,60,true)),status=m?.status;
- if(!/^[A-Z0-9][A-Z0-9._/-]*$/.test(serial)||!/\d/.test(serial)||!['OK','NOK'].includes(status))throw Error('Nieprawidłowy moduł TEST.');
- return {serial,type,status};
+ if(!/^[A-Z0-9][A-Z0-9._/-]*$/.test(serial)||!/\d/.test(serial)||(!autoStatus&&!['OK','NOK'].includes(status)))throw Error('Nieprawidłowy moduł TEST.');
+ return {serial,type,status:autoStatus?null:status};
 }
-function modules(v,catalogue){
- const list=array(v).map(raw=>{const m=mod(raw),t=resolveCatalogueModule(catalogue,m);return t?{...m,typeId:t.id}:m;});
+function modules(v,catalogue,autoStatus=false){
+ const list=array(v).map(raw=>{const m=mod(raw,autoStatus),t=resolveCatalogueModule(catalogue,m);return t?{...m,typeId:t.id}:m;});
  if(new Set(list.map(m=>m.serial)).size!==list.length)throw Error('Powtórzony numer seryjny TEST.');
  return list;
 }
@@ -71,7 +71,7 @@ async function normalize(db,user,kind,d,catalogue){
  if(kind==='VISIT'){
   const resolve=await partResolver(db),operations={};
   for(const dir of ['PZ','WZ']){
-   const op=d.operations?.[dir],ms=modules(op?.modules,catalogue),ps=array(op?.parts).map(resolve);
+   const op=d.operations?.[dir],ms=modules(op?.modules,catalogue,dir==='WZ'),ps=array(op?.parts).map(resolve);
    if((ms.length||ps.length)&&features[dir.toLowerCase()]===false)throw Error('Brak uprawnień '+dir);
    operations[dir]={modules:ms,parts:ps};
   }
@@ -191,7 +191,18 @@ export async function onRequestPost({request,env}){
   // must not change previously recorded discrepancies or invalidate comments.
   if(e.kind==='VISIT'||e.kind==='INVENTORY'){
    const relevant=e.kind==='VISIT'?new Set(e.operations.WZ.modules.map(m=>m.serial)):null;
-   e.priorTypeIds=Object.fromEntries(projectTest(rows).modules.filter(m=>!m.typeId&&(!relevant||relevant.has(m.serial))).flatMap(m=>{const t=resolveModule(m);return t?[[m.serial,t.id]]:[];}));
+   const stock=projectTest(rows).modules;
+   if(e.kind==='VISIT'){
+    // Same order as ledger projection: existing stock, then accepted PZ, then WZ.
+    // A duplicate PZ never replaces an existing module or its condition.
+    const available=new Map(stock.map(m=>[m.serial,m]));
+    for(const m of e.operations.PZ.modules)if(!available.has(m.serial))available.set(m.serial,m);
+    for(const m of e.operations.WZ.modules){
+     const existing=available.get(m.serial);
+     m.status=['OK','NOK'].includes(existing?.status)?existing.status:'NIEUSTALONY';
+    }
+   }
+   e.priorTypeIds=Object.fromEntries(stock.filter(m=>!m.typeId&&(!relevant||relevant.has(m.serial))).flatMap(m=>{const t=resolveModule(m);return t?[[m.serial,t.id]]:[];}));
   }
   // Validate the entire event against the current isolated snapshot before a single atomic append.
   const last=rows.at(-1)?.seq||0;
