@@ -10240,9 +10240,9 @@
 #belTestNotices .bel-test-summary{padding:5px 8px;border:1px solid #e3e7ec;border-radius:5px;font-size:11px;color:#586473;background:#fff;min-width:0}
 #belTestNotices .bel-test-summary p{margin:4px 0}
 #belTestNotices .bel-discrepancy-list{display:flex;flex-direction:column;align-items:flex-start;gap:5px;min-width:0}
-#belTestNotices .bel-discrepancy-row{display:flex;align-items:center;justify-content:space-between;gap:24px;width:fit-content;max-width:100%;min-height:38px;padding:4px 6px 4px 10px;border:1px solid #a91623;border-left:4px solid #8e101a;border-radius:5px;background:#c51f30;color:#fff;font-size:12px;font-weight:750;line-height:1.35;box-shadow:0 2px 6px #b51c2926}
-#belTestNotices .bel-discrepancy-row span{min-width:0;overflow-wrap:anywhere}
-#belTestNotices .bel-discrepancy-explain{box-sizing:border-box;flex:0 0 116px;width:116px;min-width:116px;height:29px;min-height:29px;padding:4px 12px;border:1px solid #fff;border-radius:4px;background:#fff;color:#a41625;font-size:12px;font-weight:750;cursor:pointer}
+#belTestNotices .bel-discrepancy-row{display:flex;align-items:center;justify-content:space-between;gap:32px;box-sizing:border-box;width:620px;max-width:100%;min-height:38px;padding:4px 6px 4px 10px;border:1px solid #a91623;border-left:4px solid #8e101a;border-radius:5px;background:#c51f30;color:#fff;font-size:12px;font-weight:750;line-height:1.35;box-shadow:0 2px 6px #b51c2926}
+#belTestNotices .bel-discrepancy-row span{flex:1 1 0;min-width:0;overflow-wrap:anywhere}
+#belTestNotices .bel-discrepancy-explain{box-sizing:border-box;flex:0 0 140px;width:140px;min-width:140px;max-width:140px;height:29px;min-height:29px;padding:4px 12px;border:1px solid #fff;border-radius:4px;background:#fff;color:#a41625;font-size:12px;font-weight:750;cursor:pointer}
 #belTestNotices .bel-discrepancy-explain:hover{background:#ffe0e4}
 #belTestNotices .bel-discrepancy-explain:focus-visible{outline:2px solid #fff;outline-offset:3px}
 #belDiscrepancyDialog{width:min(800px,calc(100vw - 28px));max-height:85dvh;overflow:auto;margin:auto;padding:22px;border:1px solid #dfe3e8;border-radius:12px;background:#fff;color:#293644;box-shadow:0 20px 70px #15203450}
