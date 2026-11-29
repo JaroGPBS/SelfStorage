@@ -523,7 +523,7 @@ async function confirmBellevilleFinish(){
  bel('belFinishDialog').close();showBellevilleView('menu');
  bel('bellevilleInfo').textContent='Wizyta TEST zapisana w D1 / Office.';
  bel('bellevilleInfo').classList.remove('hidden');
- if(result.warnings?.length)belAlert('Wizyta została zapisana. Rozbieżności magazynowe przekazano do Office: '+result.warnings.map(x=>x.message||x.serial||x.name).join('; ')+'. Wyjaśnienie w Office.');
+ if(result.warnings?.length)belAlert('Wizyta została zakończona i zapisana. Informację o rozbieżnościach w stanach magazynowych przekazano do Office.');
 }
 function weekOf(date){
  const parts=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Paris',year:'numeric',month:'numeric',day:'numeric'}).formatToParts(new Date(date));
@@ -718,7 +718,7 @@ async function confirmSupply(){
  if(supplyKey()!==key||getSupplyDraft()?.startedAt!==d.startedAt)return;
  try{localStorage.removeItem(key);}catch{belAlert('Nie udało się zakończyć zaopatrzenia.');return;}
  bel('belSupplyFinishDialog').close();supplySelection=null;showBellevilleView('menu');bel('bellevilleInfo').textContent='Zaopatrzenie TEST zapisane w D1 / Office.';bel('bellevilleInfo').classList.remove('hidden');
- if(result.warnings?.length)belAlert('Zaopatrzenie zapisane. Rozbieżności przekazano do Office: '+result.warnings.map(x=>x.message||x.serial||x.name).join('; ')+'. Wyjaśnienie w Office.');
+ if(result.warnings?.length)belAlert('Zaopatrzenie zostało zapisane. Informację o rozbieżnościach w stanach magazynowych przekazano do Office.');
 }
 
 

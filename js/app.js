@@ -4,7 +4,7 @@ import { startScanner, stopScanner } from './scanner.js?v=2';
 import { getDeviceId } from './device.js';
 import { tryPolishLogin, resumePolishSession, handlePolishSystemBack } from './pl-integration.js?v=26';
 
-const APP_VERSION = '0.97';
+const APP_VERSION = '0.98';
 // TEMPORARY: preview FR crew screens without completing first vehicle inventory.
 // D1 still verifies first inventory before stock-changing writes.
 // Set to false when restoring the mandatory first-inventory flow.
@@ -722,6 +722,7 @@ async function selectBoxStock(warehouseId){
   boxStockParts=[];
   const title=boxStockName(warehouseId);
   $('boxStockTitle').textContent=title;
+  $('boxStockTitle').classList.toggle('hidden',isWarehouseStaff());
   $('boxStockContent').classList.remove('hidden');
   resetBoxStockSearch();
   $('boxStockRows').replaceChildren();
