@@ -13,7 +13,7 @@
   <link rel="stylesheet" href="./pl-routes.css?v=61">
   <link rel="stylesheet" href="./office-labels.css?v=5">
   <link rel="stylesheet" href="./belleville-loading-plans.css?v=1">
-  <link rel="stylesheet" href="./belleville-team-supply-demo.css?v=9">
+  <link rel="stylesheet" href="./belleville-team-supply-demo.css?v=10">
   <link rel="stylesheet" href="./belleville-order-demo.css?v=5">
   <link rel="stylesheet" href="./belleville-labels-demo.css?v=10">
   <!-- Critical login layout: bundled here to avoid stale stylesheet deployments. -->
@@ -129,14 +129,14 @@
   <script defer src="./office-labels.js?v=6"></script>
   <script defer src="./vehicle-report-export.js?v=11"></script>
   <script defer src="./belleville-docs-demo.js?v=29"></script>
-  <script defer src="./belleville-team-supply-demo.js?v=12"></script>
+  <script defer src="./belleville-team-supply-demo.js?v=13"></script>
   <script defer src="./belleville-cmr-carriers.js?v=5"></script>
   <script defer src="./belleville-cmr-pdf-demo.js?v=24"></script>
   <script defer src="./belleville-order-demo.js?v=3"></script>
   <script defer src="./belleville-labels-demo.js?v=15"></script>
   <script defer src="./belleville-mail.js?v=5"></script>
-  <script defer src="./office-help.js?v=4"></script>
-  <script defer src="./office.js?v=243"></script>
+  <script defer src="./office-help.js?v=5"></script>
+  <script defer src="./office.js?v=244"></script>
   <script defer src="./belleville-loading-plans.js?v=5"></script>
   <script defer src="./pl-routes-export.js?v=5"></script>
   <script defer src="./pl-routes.js?v=67"></script>
@@ -205,7 +205,7 @@
           <p class="welcome-wish">Miłego dnia!</p>
           <div class="office-footer-bottom">
             <button type="button" id="logout" class="office-logout-button" title="Wyloguj" aria-label="Wyloguj">WYLOGUJ</button>
-            <div id="officeVersion" class="office-release-version">v.1.16</div>
+            <div id="officeVersion" class="office-release-version">v.1.17</div>
           </div>
         </div>
       </div>
@@ -447,6 +447,7 @@
             <div class="tools-right" id="tableToolbarTools">
               <button class="btn subtle" id="sort" type="button">Nazwa A–Z</button>
               <button class="btn subtle hidden" id="belModuleAdd" type="button" aria-label="Dodaj moduł ręcznie" title="Dodaj moduł ręcznie">＋</button>
+              <span id="belServiceVisitCount" class="hidden">Wizyty: —</span>
               <button class="btn subtle" id="export" type="button" disabled title="Eksport Excel przygotujemy w kolejnym etapie">⇩ Eksport</button>
             </div>
             <div id="bellevilleDocCommentLegend" class="belleville-doc-comment-legend hidden">
