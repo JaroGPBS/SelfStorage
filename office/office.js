@@ -2522,17 +2522,7 @@ function openBelCorrection(serial=null){
  $('belCorrectionError').textContent='';
  dialog.showModal();$('belCorrectionSerial').focus();
 }
-function gpbsOfficeConfirm(message,title='GPBS Storage'){
- const dialog=$('gpbsOfficeConfirm');
- if(dialog.open)return Promise.resolve(false);
- $('gpbsOfficeConfirmTitle').textContent=title;
- $('gpbsOfficeConfirmMessage').textContent=message;
- dialog.returnValue='no';
- return new Promise(resolve=>{
-  dialog.addEventListener('close',()=>resolve(dialog.returnValue==='yes'),{once:true});
-  dialog.showModal();
- });
-}
+function gpbsOfficeConfirm(message,title='Potwierdzenie'){return window.GPBSDialogs.confirm(message,title);}
 async function submitBelCorrection(action){
  const ctx=belCorrectionContext,dialog=$('belModuleCorrectionDialog');
  if(!ctx||ctx.user!==state.user||!belCanCorrect()||belCorrectionBusy||!dialog.open)return;
@@ -4279,8 +4269,9 @@ $('belDiscrepancyForm').addEventListener('submit',async e=>{
 });
 async function refreshBellevilleTestView(reset=false){
  if(!belTestAccess()||reset&&!belTestOwner())return;
- if(reset&&!window.confirm('Wyczyścić wszystkie dane testowe Belleville: PZ, WZ, ZE, stany, inwentaryzacje, etykiety, komentarze i zapisane CMR? Rzeczywiste dane pozostaną bez zmian.'))return;
  const user=state.user;
+ if(reset&&!await window.GPBSDialogs.confirm('Wyczyścić wszystkie dane testowe Belleville: PZ, WZ, ZE, stany, inwentaryzacje, etykiety, komentarze i zapisane CMR? Rzeczywiste dane pozostaną bez zmian.','Czyszczenie danych testowych'))return;
+ if(user!==state.user||!belTestAccess()||reset&&!belTestOwner())return;
  try{
   if(reset){
    const response=await fetch('/api/fr-belleville-test',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({kind:'RESET',confirm:'BELLEVILLE-TEST'})});
@@ -4846,7 +4837,7 @@ document.addEventListener('change',async e=>{
   }catch(ex){errorBanner(ex.message||'Nie udało się wczytać PZ.');}
   finally{e.target.value='';}
 });
-document.addEventListener('click',e=>{
+document.addEventListener('click',async e=>{
   if(e.target.closest('[data-bel-test-refresh]')){void refreshBellevilleTestView();return;}
   if(e.target.closest('[data-bel-test-reset]')){void refreshBellevilleTestView(true);return;}
   const supplyToggle=e.target.closest('[data-bel-service-toggle]');
@@ -4941,8 +4932,10 @@ document.addEventListener('click',e=>{
       t.id===demoApproval.dataset.vehicleDemoApprove&&t.kind==='transfer'&&
       t.status==='pending');
     if(!movement||vehicleDemoTransferStatus(movement)!=='pending')return;
-    if(!window.confirm('To jest wyłącznie symulacja. Zatwierdzić fikcyjny transfer '+
-        movement.id+'? Rzeczywiste stany D1 nie ulegną zmianie.'))return;
+    const approvingUser=state.user;
+    if(!await window.GPBSDialogs.confirm('To jest wyłącznie symulacja. Zatwierdzić fikcyjny transfer '+
+        movement.id+'? Rzeczywiste stany D1 nie ulegną zmianie.','Zatwierdzenie transferu'))return;
+    if(state.user!==approvingUser||state.view!=='vehicles'||!rights.includes(state.user?.role)||vehicleDemoTransferStatus(movement)!=='pending')return;
     const roleNames={ADMIN:'Administrator',KIEROWNIK:'Kierownik',KOORDYNATOR:'Koordynator'};
     vehicleDemoApprovals.set(movement.id,{status:'approved',
       role:roleNames[state.user.role],by:state.user.nickname||state.user.firstName||'Office'});
