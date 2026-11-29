@@ -695,6 +695,8 @@ function showLogin(message=''){
   window.GPBSBellevilleCmrPdfDemo?.reset();
   window.GPBSBellevilleDocsDemo?.clearLocal();
   window.GPBSBellevilleTeamSupplyDemo?.setTestVisits(null);belTestData=null;belTestError='';belTestSeq++;
+  clearBellevilleTestNotices();
+  if($('belDiscrepancyDialog')?.open)$('belDiscrepancyDialog').close();
   if($('docPrintSheet')?.dataset.localPz==='1'){
     $('docPrintSheet').replaceChildren();delete $('docPrintSheet').dataset.localPz;
     $('docPrintModal').classList.add('hidden');
@@ -1442,6 +1444,7 @@ function syncAggregateTabControls(){
     :'Porównanie stanów części pomiędzy magazynami.';
 }
 function setHead(title,kicker,desc){
+  clearBellevilleTestNotices();
   $('app').classList.remove('view-home','view-pl-home');
   $('officeHome').classList.add('hidden');
   $('officeFranceHome').classList.add('hidden');
@@ -3996,11 +3999,39 @@ async function loadBellevilleTest(){
  }
  return true;
 }
+function clearBellevilleTestNotices(){
+ const root=$('belTestNotices');if(root){root.replaceChildren();root.classList.add('hidden');}
+}
+function belPendingDiscrepancies(data=belTestData){
+ if(!data)return [];
+ return [...new Map([...data.documents,...data.visits].filter(doc=>doc.discrepancies?.length&&!doc.discrepancyComment).map(doc=>[doc.id,doc])).values()];
+}
+function belDiscrepancyLabel(doc){
+ return 'Rozbieżność magazynowa · '+doc.id+(doc.route?' · Trasa '+doc.route:doc.crew?' · Ekipa '+doc.crew:'');
+}
+function belDiscrepancyDetails(doc){
+ const esc=escapeHtml;
+ return doc.discrepancies.map(x=>x.kind==='PART'
+  ?'<div class="bel-discrepancy-item"><strong>'+esc(x.name)+' · '+esc(x.sap)+'</strong><span>Stan przed wydaniem: '+esc(x.stockBefore)+' szt.</span><span>Wydano: '+esc(x.issued)+' szt.</span><span class="bel-discrepancy-shortage">Rozbieżność: '+esc(x.shortage)+' szt.</span></div>'
+  :'<div class="bel-discrepancy-item"><strong>'+esc(x.serial)+' · '+esc(x.type)+'</strong><span>'+esc(x.reason||'Rozbieżność modułu')+'</span></div>').join('');
+}
+let belDiscrepancyBusy=false;
+function openBellevilleDiscrepancy(id){
+ if(!belTestOwner()||belDiscrepancyBusy)return;
+ const doc=belPendingDiscrepancies().find(d=>d.id===id);if(!doc)return;
+ const dialog=$('belDiscrepancyDialog'),form=$('belDiscrepancyForm');
+ if(dialog.open)return;
+ form.dataset.belTestComment=doc.id;
+ $('belDiscrepancyMeta').textContent=doc.id+(doc.route?' · Trasa '+doc.route:doc.crew?' · Ekipa '+doc.crew:'');
+ $('belDiscrepancyDetails').innerHTML=belDiscrepancyDetails(doc);
+ $('belDiscrepancyComment').value='';
+ $('belDiscrepancyError').textContent='';
+ dialog.showModal();$('belDiscrepancyComment').focus();
+}
 function drawBellevilleTestPanel(){
- if(!belTestOwner()||!(isBellevilleStock()||isBellevilleDemoDocuments()||isBellevilleTeamSupplyDemo()))return;
- const root=$('tableArea');root.querySelector('[data-bel-test-panel]')?.remove();
- const panel=document.createElement('section');panel.dataset.belTestPanel='1';
- panel.style.cssText='padding:8px 10px;margin-bottom:8px;border:1px solid #b68b38;border-radius:6px;';
+ if(!belTestOwner()||!(isBellevilleStock()||isBellevilleDemoDocuments()||isBellevilleTeamSupplyDemo())){clearBellevilleTestNotices();return;}
+ const root=$('belTestNotices');root.replaceChildren();root.classList.remove('hidden');
+ const panel=document.createElement('div');panel.className='bel-test-summary';
  const esc=escapeHtml,d=belTestData,stock=isBellevilleStock();
  const actions='<button type="button" class="belleville-doc-action" data-bel-test-refresh>Odśwież TEST</button> <button type="button" class="belleville-doc-action" data-bel-test-reset>Wyczyść TEST</button>';
  if(!d){panel.innerHTML='<strong>TEST · wydzielona baza D1</strong> '+actions+'<p>'+esc(belTestError||'Wczytywanie danych TEST…')+'</p>';root.prepend(panel);return;}
@@ -4023,21 +4054,35 @@ function drawBellevilleTestPanel(){
   }
  }
  const last=d.inventories[0];
- const unresolved=[...d.documents,...d.visits].filter(doc=>doc.discrepancies?.length&&!doc.discrepancyComment);
- const alerts=unresolved.map(doc=>'<section style="border:1px solid #d34b4b;padding:8px;margin:6px 0;border-radius:4px"><strong>Rozbieżność magazynowa · '+esc(doc.id)+' · '+esc(doc.route||doc.crew||'')+'</strong><p>'+doc.discrepancies.map(x=>x.kind==='PART'?esc(x.name)+' ('+esc(x.sap)+'): stan '+esc(x.stockBefore)+' szt. · wydano '+esc(x.issued)+' szt. · brak '+esc(x.shortage)+' szt.':esc(x.serial)+' ('+esc(x.type)+') · '+esc(x.reason||'Rozbieżność modułu')).join('<br>')+'</p><form data-bel-test-comment="'+esc(doc.id)+'"><label>Wymagany komentarz: <input type="text" name="comment" maxlength="2000" required placeholder="Wyjaśnienie rozbieżności"></label> <button type="submit" class="belleville-doc-action">Zapisz komentarz</button></form></section>').join('');
- panel.innerHTML='<strong>TEST · wydzielona baza D1</strong> — nie zmienia rzeczywistych stanów. '+actions+'<p>Moduły OK: '+count+' · NOK: '+(d.modules.length-count)+' · pozycje części: '+d.parts.length+' · dokumenty: '+d.documents.length+' · ZE: '+d.visits.length+(last?' · Ostatnia inwentaryzacja: '+esc(last.id):'')+'</p>'+alerts+detail+(stock?'<p><strong>Poniżej dotychczasowe dane magazynu, niezależne od TEST.</strong></p>':'');
- root.prepend(panel);
+ const unresolved=belPendingDiscrepancies(d);
+ const alerts=unresolved.map(doc=>'<div class="bel-discrepancy-row"><span>'+esc(belDiscrepancyLabel(doc))+'</span><button type="button" class="bel-discrepancy-explain" data-bel-test-explain="'+esc(doc.id)+'">Wyjaśnij</button></div>').join('');
+ panel.innerHTML='<strong>TEST · wydzielona baza D1</strong> — nie zmienia rzeczywistych stanów. '+actions+'<p>Moduły OK: '+count+' · NOK: '+(d.modules.length-count)+' · pozycje części: '+d.parts.length+' · dokumenty: '+d.documents.length+' · ZE: '+d.visits.length+(last?' · Ostatnia inwentaryzacja: '+esc(last.id):'')+'</p>'+detail+(stock?'<p><strong>Poniżej dotychczasowe dane magazynu, niezależne od TEST.</strong></p>':'');
+ root.append(panel);
+ if(alerts){const list=document.createElement('div');list.className='bel-discrepancy-list';list.innerHTML=alerts;root.prepend(list);}
 }
-document.addEventListener('submit',async e=>{
- const form=e.target.closest('form[data-bel-test-comment]');if(!form)return;
- e.preventDefault();if(!belTestOwner())return;
- const text=String(form.elements.comment.value||'').trim();if(!text)return;
- const user=state.user,button=form.querySelector('button');button.disabled=true;
+document.addEventListener('click',e=>{
+ const trigger=e.target.closest('[data-bel-test-explain]');
+ if(trigger){openBellevilleDiscrepancy(trigger.dataset.belTestExplain);return;}
+ if(e.target.closest('#belDiscrepancyCancel,#belDiscrepancyClose')&&!belDiscrepancyBusy)$('belDiscrepancyDialog').close();
+});
+$('belDiscrepancyDialog').addEventListener('cancel',e=>{if(belDiscrepancyBusy)e.preventDefault();});
+$('belDiscrepancyForm').addEventListener('submit',async e=>{
+ e.preventDefault();if(!belTestOwner()||belDiscrepancyBusy)return;
+ const form=e.currentTarget,dialog=$('belDiscrepancyDialog'),input=$('belDiscrepancyComment'),text=input.value.trim(),id=form.dataset.belTestComment;
+ if(!text){$('belDiscrepancyError').textContent='Wpisz wyjaśnienie rozbieżności.';input.focus();return;}
+ const user=state.user;
+ belDiscrepancyBusy=true;
+ const controls=['belDiscrepancySave','belDiscrepancyClose','belDiscrepancyCancel'].map($);
+ controls.forEach(b=>b.disabled=true);input.readOnly=true;$('belDiscrepancyError').textContent='';
  try{
-  const response=await fetch('/api/fr-belleville-test',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({kind:'COMMENT',documentId:form.dataset.belTestComment,text})});
+  const response=await fetch('/api/fr-belleville-test',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({kind:'COMMENT',documentId:id,text})});
   const data=await response.json().catch(()=>({}));if(!response.ok||!data.ok)throw Error(data.error||'Nie zapisano komentarza.');
-  if(user===state.user)await render();
- }catch(error){if(user===state.user)errorBanner(error.message);}finally{button.disabled=false;}
+  if(user!==state.user)return;
+  // Remove only the confirmed alert immediately; reload the authoritative document and comment.
+  if(belTestData){const doc=[...belTestData.documents,...belTestData.visits].find(d=>d.id===id);if(doc)doc.discrepancyComment={text};}
+  dialog.close();drawBellevilleTestPanel();await render();
+ }catch(error){if(user===state.user&&dialog.open)$('belDiscrepancyError').textContent=error.message||'Nie udało się zapisać wyjaśnienia.';}
+ finally{belDiscrepancyBusy=false;controls.forEach(b=>b.disabled=false);input.readOnly=false;}
 });
 async function refreshBellevilleTestView(reset=false){
  if(!belTestOwner())return;
@@ -4205,6 +4250,7 @@ function drawFrenchEmptyView(){
   $('vehicleTopScroll').classList.add('hidden');
 }
 async function render({silent=false}={}){
+  if(!(belTestOwner()&&(isBellevilleStock()||isBellevilleDemoDocuments()||isBellevilleTeamSupplyDemo())))clearBellevilleTestNotices();
   if(state.view==='home'||state.view==='plMarketHome'||state.view==='plRoutes')return;
   if(isBovisStock()&&state.bovisParisProcess){drawBovisParisProcess();return;}
   if(state.view==='bovisOverview'){

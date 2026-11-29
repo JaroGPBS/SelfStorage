@@ -10233,3 +10233,31 @@
 .document-mail-dialog{width:min(580px,calc(100% - 24px));max-height:90dvh;overflow:auto;border:1px solid #d6dde4;border-radius:10px;padding:20px;background:#fff;color:#253242;box-shadow:0 12px 50px #0005}
 .document-mail-dialog::backdrop{background:#15202c88}
 .document-mail-dialog form{display:grid;gap:8px}.document-mail-dialog h2{font-size:20px;margin-bottom:4px}.document-mail-dialog label{font-size:12px;font-weight:650}.document-mail-dialog input,.document-mail-dialog textarea{width:100%;border:1px solid #cbd4de;border-radius:5px;padding:8px;font:inherit;color:inherit;background:#fff;resize:vertical}.document-mail-dialog p{font-size:12px}.document-mail-buttons{display:flex;gap:8px;flex-wrap:wrap}.document-mail-buttons.end{justify-content:flex-end}.document-mail-dialog #documentMailStatus{min-height:20px;color:#425466}.document-mail-dialog #documentMailStatus.error{color:#b72b39}
+
+/* Belleville discrepancies — outside the scrollable document table. */
+#belTestNotices{display:flex;flex-direction:column;align-items:stretch;gap:6px;padding:0 12px 8px;min-width:0;position:relative;flex:0 0 auto;background:transparent}
+#belTestNotices.hidden{display:none!important}
+#belTestNotices .bel-test-summary{padding:5px 8px;border:1px solid #e3e7ec;border-radius:5px;font-size:11px;color:#586473;background:#fff;min-width:0}
+#belTestNotices .bel-test-summary p{margin:4px 0}
+#belTestNotices .bel-discrepancy-list{display:flex;flex-direction:column;align-items:flex-start;gap:5px;min-width:0}
+#belTestNotices .bel-discrepancy-row{display:flex;align-items:center;justify-content:space-between;gap:12px;width:fit-content;max-width:100%;min-height:34px;padding:4px 6px 4px 10px;border:1px solid #c83943;border-radius:5px;background:#fff7f7;color:#9e252e;font-size:12px;font-weight:650;line-height:1.35}
+#belTestNotices .bel-discrepancy-row span{min-width:0;overflow-wrap:anywhere}
+#belTestNotices .bel-discrepancy-explain{flex:0 0 auto;min-width:92px;min-height:25px;padding:4px 12px;border:1px solid #bb303b;border-radius:4px;background:#fff;color:#a52a34;font-size:12px;font-weight:700;cursor:pointer}
+#belTestNotices .bel-discrepancy-explain:hover{background:#ffedef}
+#belDiscrepancyDialog{width:min(800px,calc(100vw - 28px));max-height:85dvh;overflow:auto;margin:auto;padding:22px;border:1px solid #dfe3e8;border-radius:12px;background:#fff;color:#293644;box-shadow:0 20px 70px #15203450}
+#belDiscrepancyDialog::backdrop{background:#15203480}
+#belDiscrepancyDialog .bel-discrepancy-heading{display:flex;align-items:center;justify-content:space-between;gap:10px}
+#belDiscrepancyDialog h2{margin:0;font-size:19px}
+#belDiscrepancyDialog .bel-discrepancy-close{border:0;border-radius:5px;background:#f1f3f5;width:32px;height:32px;color:#576371;font-size:23px}
+#belDiscrepancyMeta{margin:7px 0 16px;font-size:12px;color:#6b7784}
+#belDiscrepancyDialog .bel-discrepancy-columns{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px}
+#belDiscrepancyDialog .bel-discrepancy-detail,#belDiscrepancyDialog .bel-discrepancy-comment{min-width:0}
+#belDiscrepancyDialog h3,#belDiscrepancyDialog label{display:block;font-size:13px;font-weight:700;margin:0 0 9px;color:#344150}
+#belDiscrepancyDetails{display:grid;gap:7px;max-height:45dvh;overflow:auto}
+#belDiscrepancyDialog .bel-discrepancy-item{display:flex;flex-direction:column;gap:4px;padding:10px;border:1px solid #edc7ca;border-radius:5px;background:#fff8f8;font-size:12px;overflow-wrap:anywhere}
+#belDiscrepancyDialog .bel-discrepancy-shortage{color:#ae2934;font-weight:700}
+#belDiscrepancyComment{display:block;width:100%;min-height:150px;padding:10px;resize:vertical;border:1px solid #cbd3dd;border-radius:6px;background:#fff;color:#263342;font:inherit;font-size:13px}
+#belDiscrepancyDialog .bel-discrepancy-comment p{font-size:11px;color:#6e7c89;margin:7px 0}
+#belDiscrepancyDialog .bel-discrepancy-error{margin:10px 0 0;color:#a72b35;font-size:12px}
+#belDiscrepancyDialog .bel-discrepancy-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:12px}
+@media(max-width:620px){#belDiscrepancyDialog{padding:15px}#belDiscrepancyDialog .bel-discrepancy-columns{grid-template-columns:1fr}}
