@@ -633,6 +633,7 @@ body:has(#screenBelleville.active #bellevilleOperationView:not(.hidden)) .app-si
 #screenBelleville .bel-rows{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}
 #screenBelleville .bel-row{padding:3px 4px;border-bottom:1px solid var(--line);font-size:13px;min-height:34px}
 #screenBelleville .bel-list-head.bel-modules-grid,#screenBelleville .bel-rows.bel-modules-grid .bel-row{grid-template-columns:64px minmax(0,1fr) 42px 32px;text-align:left}
+#screenBelleville .bel-list-head.bel-wz-modules,#screenBelleville .bel-rows.bel-wz-modules .bel-row{grid-template-columns:64px minmax(0,1fr) 32px;text-align:left}
 #screenBelleville .bel-row span:first-child,#screenBelleville .bel-rows.bel-modules-grid .bel-row span:nth-child(2){min-width:0;overflow-wrap:anywhere;text-align:left}
 #screenBelleville .bel-rows.bel-modules-grid .bel-row span:nth-child(2){font-variant-numeric:tabular-nums}
 #screenBelleville .bel-list-head.bel-modules-grid{overflow-y:hidden;scrollbar-gutter:stable}
