@@ -1503,6 +1503,7 @@ function setHead(title,kicker,desc){
   $('search').placeholder=state.view==='frMovements'?'Szukaj: ekipa, data, rejestracja, część...':state.view==='stocks'||state.view==='aggregate'||state.view==='vehicles'||state.view==='nok'?'Szukaj po SAP lub nazwie części':state.view==='inventories'?'Szukaj inwentaryzacji...':'Szukaj: SAP, nazwa, dostawca, pracownik...';
   if(isBellevilleDemoDocuments())$('search').placeholder='Szukaj: dokument, trasa, S/N, przewoźnik, część...';
   if(isBellevilleTeamSupplyDemo())$('search').placeholder='Szukaj: numer, ekipa, SAP lub nazwa części...';
+  $('search').closest('.search-wrap').classList.toggle('bel-order-search',isBellevilleOrderDemo());
   if(isBellevilleOrderDemo())$('search').placeholder='Szukaj po SAP, nazwie lub statusie';
   $('search').value=state.search;$('sort').textContent=state.sortReverse?'Nazwa Z–A':'Nazwa A–Z';
   const name=realWarehouse(state.warehouse)?.name||'Magazyn';
@@ -4202,6 +4203,7 @@ async function closeOfficeHelp(){
 function currentOfficeHelp(){
   if(isBellevilleCarriers())return window.GPBSOfficeHelp?.carriers;
   if(isBellevilleLabelsDemo())return window.GPBSOfficeHelp?.bellevilleLabels;
+  if(isBellevilleOrderDemo())return window.GPBSOfficeHelp?.bellevilleOrders;
   return null;
 }
 function openOfficeHelp(){
