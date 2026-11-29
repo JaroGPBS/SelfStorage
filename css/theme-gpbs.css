@@ -905,22 +905,3 @@ body:has(#screenBelleville.active #belPartInventoryWork:not(.hidden)) .app-main{
  #screenBelleville #belModuleScanDialog.ocr-active .bel-module-ocr-frame{height:clamp(94px,30dvh,150px)}
  #screenBelleville #belModuleScanDialog.ocr-active .bel-module-ocr-frame.ocr-turned{height:clamp(100px,40dvh,180px)}
 }
-
-
-/* Shared PZ/WZ scanner: mode, camera, serial review, then condition. */
-#screenBelleville #belModuleScanDialog .bel-module-dialog-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}
-#screenBelleville #belModuleScanDialog .bel-module-dialog-head h3{margin:0;min-width:0;font-size:18px}
-#screenBelleville #belModuleScanDialog .bel-module-close{flex:0 0 40px;width:40px;height:40px;display:grid;place-items:center;background:transparent;color:var(--text);font-size:30px;line-height:1;border:1px solid var(--line);border-radius:8px;padding:0}
-#screenBelleville #belModuleScanDialog .bel-module-ocr-frame{margin-top:8px;height:clamp(125px,22dvh,180px)}
-#screenBelleville #belModuleScanDialog .bel-module-ocr-frame span{inset:30% 6%}
-#screenBelleville #belModuleScanDialog .bel-module-ocr-frame.ocr-turned{height:clamp(180px,38dvh,300px)}
-#screenBelleville #belModuleScanDialog .bel-module-ocr-frame.ocr-turned span{inset:6% 44%}
-#screenBelleville #belModuleScanDialog #belModuleCapture{width:100%;margin-top:10px;min-height:48px}
-#screenBelleville #belModuleScanDialog #belModuleScanStatus:empty{display:none}
-#screenBelleville #belModuleScanDialog .bel-module-review-fields{display:grid;grid-template-columns:minmax(76px,1fr) minmax(0,3fr);gap:8px;align-items:center}
-#screenBelleville #belModuleScanDialog .bel-module-review-fields select,#screenBelleville #belModuleScanDialog .bel-module-review-fields input{min-width:0;width:100%;min-height:48px;font-size:15px;margin:0}
-#screenBelleville #belModuleScanDialog .bel-module-review-fields select{font-weight:700;padding:5px}
-#screenBelleville #belModuleScanDialog .bel-module-serial-preview{padding:10px 0 14px;font-size:clamp(20px,6vw,30px)}
-#screenBelleville #belModuleScanDialog .bel-module-status-buttons{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-#screenBelleville #belModuleScanDialog .bel-module-status-buttons .btn{margin:0;min-height:56px;font-size:20px}
-@media (orientation:landscape){#screenBelleville #belModuleScanDialog.ocr-active .bel-module-ocr-frame{height:clamp(90px,32dvh,150px)}}
