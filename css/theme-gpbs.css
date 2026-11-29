@@ -928,3 +928,7 @@ body:has(#screenBelleville.active #belPartInventoryWork:not(.hidden)) .app-main{
 #screenBelleville #belPlateOcrValue{width:100%;min-height:60px;font-size:clamp(21px,6vw,30px);font-weight:750;text-align:center;letter-spacing:.04em}
 #screenBelleville #belPlateOcrReview.hidden,#screenBelleville #belPlateOcrCamera.hidden,#screenBelleville #belPlateOcrCapture.hidden{display:none!important}
 @media (orientation:landscape) and (max-height:500px){#screenBelleville .bel-plate-ocr-camera{height:clamp(100px,44dvh,180px)}}
+
+/* Owner JJ has no crew caption or personal registration badge. */
+#screenWarehouse .warehouse-login-copy.owner-admin-login .eyebrow{display:none!important}
+#screenWarehouse #teamName.owner-admin-name,#screenVisit #visitTeam.owner-admin-name{color:#f5d252}
