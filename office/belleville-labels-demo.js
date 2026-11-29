@@ -146,7 +146,7 @@ function searchMarkup(){
 function resultsMarkup(results){
  if(!moduleQuery.trim())return '';
  if(!results.length)return '<p>Nie znaleziono modułu o podanym S/N.</p>';
- return results.map(p=>'<div class="bel-lab-result"><span><b>'+esc(p.serial)+'</b> · '+esc(p.type)+' · '+moduleStatus(p)+' · '+esc(p.date)+'</span><button type="button" class="btn subtle" data-bel-lab-add="'+esc(p.id)+'" '+(moduleQueue.has(p.id)?'disabled':'')+'>'+(moduleQueue.has(p.id)?'Na liście':'+ Dodaj do wydruku')+'</button></div>').join('');
+ return results.map(p=>'<article class="bel-lab-result"><div class="bel-lab-result-head"><div class="bel-lab-result-serial"><small>Numer seryjny</small><strong>'+esc(p.serial)+'</strong></div><div class="bel-lab-result-status">'+moduleStatus(p)+'</div></div><div class="bel-lab-result-bottom"><div class="bel-lab-result-field"><small>Typ modułu</small><b>'+esc(p.type||'—')+'</b></div><div class="bel-lab-result-field"><small>Data przyjęcia</small><b>'+esc(p.date||'—')+'</b></div><button type="button" class="btn '+(moduleQueue.has(p.id)?'subtle':'dark')+'" data-bel-lab-add="'+esc(p.id)+'" '+(moduleQueue.has(p.id)?'disabled':'')+'>'+(moduleQueue.has(p.id)?'Na liście':'+ Dodaj do wydruku')+'</button></div></article>').join('');
 }
 function render(root,search=''){
  const query=String(search).trim().toLocaleLowerCase('pl');
