@@ -14,7 +14,13 @@ async function ensure(db){
 export async function onRequestGet({request,env}){
  try{
   const user=await owner(request,env);if(!user)return fail('Brak dostępu do prywatnych notatek.',403);
-  const key=new URL(request.url).searchParams.get('view');
+  const params=new URL(request.url).searchParams;
+  if(params.get('mode')==='index'){
+   await ensure(env.DB);
+   const rows=await env.DB.prepare("SELECT view_key FROM office_help_notes WHERE user_id=? AND trim(note,char(9)||char(10)||char(13)||char(32)||char(160))<>''").bind(user.id).all();
+   return workerJson({ok:true,views:(rows.results||[]).map(row=>row.view_key)});
+  }
+  const key=params.get('view');
   if(!validKey(key))return fail('Nieprawidłowa zakładka.');
   await ensure(env.DB);
   const row=await env.DB.prepare('SELECT note,revision FROM office_help_notes WHERE user_id=? AND view_key=?').bind(user.id,key).first();
