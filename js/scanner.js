@@ -1,4 +1,5 @@
 let scanner = null;
+let scannerQrOnly=false;
 let locked = false;
 let loaderPromise = null;
 let audioContext = null;
@@ -85,14 +86,11 @@ function loadScannerLibrary() {
   return loaderPromise;
 }
 
-function getFormats() {
+function getFormats(qrOnly=false) {
   const formats = window.Html5QrcodeSupportedFormats;
   if (!formats) return undefined;
 
-  return [
-    formats.QR_CODE,
-    formats.CODE_128
-  ];
+  return qrOnly?[formats.QR_CODE]:[formats.QR_CODE,formats.CODE_128];
 }
 
 function buildQrBox() {
@@ -112,8 +110,11 @@ export async function startScanner(onCode, options = {}) {
 
   const mode = options.mode === 'warehouse' ? 'warehouse' : 'part';
 
+  const qrOnly=options.qrOnly===true;
+  if(scanner&&scannerQrOnly!==qrOnly){if(scanner.isScanning)await scanner.stop();scanner.clear();scanner=null;}
   if (!scanner) {
-    const formatsToSupport = getFormats();
+    scannerQrOnly=qrOnly;
+    const formatsToSupport = getFormats(qrOnly);
     scanner = formatsToSupport
       ? new window.Html5Qrcode('reader', { formatsToSupport, verbose: false })
       : new window.Html5Qrcode('reader');

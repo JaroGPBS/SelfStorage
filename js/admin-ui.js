@@ -886,12 +886,12 @@ function renderAdminWarehousePicker(saved) {
     const canReadBox=isBox&&saved?.team?.features?.stocks!==false;
     const hasCode = owner&&Boolean(String(warehouse.kod || '').trim());
     button.textContent = warehouse.nazwa;
-    button.disabled = !hasCode&&!canReadBox;
+    button.disabled = isBox?!canReadBox:!hasCode;
 
-    if (hasCode) {
+    if(canReadBox){
+      button.addEventListener('click',()=>window.gpbsOpenSelectedBox?.(warehouse.id));
+    } else if (hasCode) {
       button.addEventListener('click', () => startWarehouseFromPicker(warehouse.kod));
-    } else if(canReadBox){
-      button.addEventListener('click',()=>{document.getElementById('boxStockEntryBtn')?.click();document.querySelector('[data-box-stock-warehouse="'+warehouse.id+'"]')?.click();});
     } else {
       button.title = 'Obsługa mobilna tego magazynu nie jest jeszcze dostępna.';
     }

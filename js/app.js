@@ -1,10 +1,10 @@
 import { api } from './api.js?v=4';
 import { loadState, saveState, clearState } from './storage.js';
-import { startScanner, stopScanner } from './scanner.js';
+import { startScanner, stopScanner } from './scanner.js?v=2';
 import { getDeviceId } from './device.js';
 import { tryPolishLogin, resumePolishSession, handlePolishSystemBack } from './pl-integration.js?v=26';
 
-const APP_VERSION = '0.95';
+const APP_VERSION = '0.96';
 // TEMPORARY: preview FR crew screens without completing first vehicle inventory.
 // D1 still verifies first inventory before stock-changing writes.
 // Set to false when restoring the mandatory first-inventory flow.
@@ -30,6 +30,7 @@ let vehicleStockRequest = null;
 let boxStockRequestId = 0;
 let boxStockWarehouseId = null;
 let boxStockParts = [];
+let boxSupplyPin=null,boxSupplySelection=null,boxSupplyBusy=false,boxSupplyPending=null;
 let vehicleManualDraft = {};
 let pendingManualSave = null;
 let pendingWeeklySave = null;
@@ -306,6 +307,7 @@ function restore() {
 }
 
 function resetState() {
+  resetBoxSupply();
   state.team = null;
   state.startData = null;
   state.visit = null;
@@ -522,7 +524,7 @@ function updateInitialInventoryAccess(){
   if(boxStockButton){
     const hasBox=state.startData?.magazyny?.some(w=>['FR-PARIS','FR-TOULOUSE'].includes(w.id));
     boxStockButton.classList.toggle('hidden',!state.team?.id||state.team.features?.stocks===false||
-      (crew?(!TEMP_FR_CREW_PREVIEW_MODE&&(locked||!plate||firstInventoryRequired!==false)):!hasBox));
+      (!crew||(!TEMP_FR_CREW_PREVIEW_MODE&&(locked||!plate||firstInventoryRequired!==false))));
   }
   const carButton=$('vehicleStatePreBtn');
   if(carButton){
@@ -574,7 +576,7 @@ function toggleBoxStockSearch(){
     renderBoxStockRows();
   }
 }
-function openBoxStock(){
+function openBoxStock(selected){
   if(!state.team||state.team.features?.stocks===false)return;
   if(isWarehouseStaff()&&!state.startData?.magazyny?.some(w=>['FR-PARIS','FR-TOULOUSE'].includes(w.id)))return;
   ++boxStockRequestId;
@@ -586,14 +588,99 @@ function openBoxStock(){
   $('boxStockError').textContent='';
   document.querySelectorAll('[data-box-stock-warehouse]').forEach(btn=>
     {btn.classList.remove('active');btn.hidden=isWarehouseStaff()&&!state.startData?.magazyny?.some(w=>w.id===btn.dataset.boxStockWarehouse);});
+  const direct=isWarehouseStaff();
+  document.querySelector('.box-stock-chooser').style.display=direct?'none':'';
+  $('boxStockHeading').textContent=direct?boxStockName(selected):'Stany magazynowe';
+  resetBoxSupply();
   showScreen('screenBoxStock');
+  if(direct&&typeof selected==='string')void selectBoxStock(selected);
 }
+window.gpbsOpenSelectedBox=id=>openBoxStock(id);
 function closeBoxStock(){
+  resetBoxSupply();
   ++boxStockRequestId;
   boxStockWarehouseId=null;
   boxStockParts=[];
   if(state.team)renderWarehouse();
   else showScreen('screenLogin');
+}
+function resetBoxSupply(){
+ boxSupplyPin=null;boxSupplySelection=null;boxSupplyPending=null;
+ const pin=$('boxSupplyPinValue');if(pin)pin.value='';
+ for(const id of ['boxSupplyPinDialog','boxSupplyQtyDialog'])if($(id)?.open)$(id).close();
+ if($('boxStockSupplyBtn'))$('boxStockSupplyBtn').textContent='Zaopatrzenie';
+}
+function boxPendingKey(){return 'gpbs-box-supply-pending:'+state.team?.id+':'+boxStockWarehouseId;}
+async function boxSupplyApi(payload){
+ const response=await fetch('/api/fr-box-supply',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+ const data=await response.json().catch(()=>({}));
+ if(!response.ok||!data.ok){const error=Error(data.error||'Nie udało się potwierdzić operacji.');error.status=response.status;throw error;}
+ return data;
+}
+function boxSupplyStart(){
+ if(!isWarehouseStaff()||!boxStockWarehouseId||boxSupplyBusy)return;
+ if(boxSupplyPin){if(boxSupplyPending){showBoxSupplyQty(boxSupplyPending.part,boxSupplyPending);return;}void openCodeScanner('box-supply');return;}
+ $('boxSupplyPinValue').value='';$('boxSupplyPinError').textContent='';$('boxSupplyPinDialog').showModal();$('boxSupplyPinValue').focus();
+}
+async function unlockBoxSupply(e){
+ e.preventDefault();if(boxSupplyBusy||!isWarehouseStaff()||!boxStockWarehouseId)return;
+ const user=state.team.id,warehouse=boxStockWarehouseId,pin=$('boxSupplyPinValue').value;
+ if(!/^[0-9]{4}$/.test(pin))return;
+ boxSupplyBusy=true;$('boxSupplyPinConfirm').disabled=true;
+ try{
+  await boxSupplyApi({action:'UNLOCK',warehouse,pin});
+  if(state.team?.id!==user||boxStockWarehouseId!==warehouse||!$('boxSupplyPinDialog').open)return;
+  boxSupplyPin=pin;$('boxSupplyPinValue').value='';$('boxSupplyPinDialog').close();$('boxStockSupplyBtn').textContent='Skanuj QR';
+  try{const saved=JSON.parse(localStorage.getItem(boxPendingKey())||'null');if(saved?.requestId&&saved.part?.id)boxSupplyPending=saved;}catch{}
+  if(boxSupplyPending)showBoxSupplyQty(boxSupplyPending.part,boxSupplyPending);else void openCodeScanner('box-supply');
+ }catch(error){if(state.team?.id===user&&boxStockWarehouseId===warehouse)$('boxSupplyPinError').textContent=error.message;}
+ finally{boxSupplyBusy=false;$('boxSupplyPinConfirm').disabled=false;}
+}
+function matchBoxSupply(code){
+ const q=String(code||'').trim().toUpperCase();
+ const found=(state.startData?.czesci||[]).filter(p=>[p.kod,...(p.kody||[])].some(v=>String(v||'').trim().toUpperCase()===q));
+ if(found.length!==1)return null;
+ const codes=new Set((found[0].kody||[]).map(v=>String(v).toUpperCase()));
+ const matches=boxStockParts.filter(p=>codes.has(p.id.toUpperCase()));
+ return matches.length===1?matches[0]:null;
+}
+function showBoxSupplyQty(part,pending=null){
+ if(!boxSupplyPin||!part?.id)return;
+ boxSupplySelection=part;
+ $('boxSupplyPartName').textContent=part.nazwa;
+ $('boxSupplyQty').value=pending?String(pending.qty):'';
+ $('boxSupplyQty').readOnly=!!pending;
+ $('boxSupplyQtyError').textContent=pending?'Poprzedni zapis nie został potwierdzony. Ponów tę samą operację.':'Zmiana rzeczywistego stanu D1.';
+ for(const [id,direction,feature] of [['boxSupplyAdd','ADD','pz'],['boxSupplySub','SUB','wz']]){
+  $(id).classList.toggle('hidden',state.team.features?.[feature]===false||!!pending&&pending.direction!==direction);
+ }
+ $('boxSupplyQtyDialog').showModal();$('boxSupplyQty').focus();
+}
+async function submitBoxSupply(e){
+ e.preventDefault();if(boxSupplyBusy||!boxSupplyPin||!boxSupplySelection||!boxStockWarehouseId)return;
+ const direction=e.submitter?.value,qty=Number($('boxSupplyQty').value);
+ if(!['ADD','SUB'].includes(direction)||!Number.isSafeInteger(qty)||qty<1||qty>100000)return;
+ const warehouse=boxStockWarehouseId,user=state.team.id,part=boxSupplySelection,key=boxPendingKey();
+ if(!boxSupplyPending){
+  if(!window.confirm((direction==='ADD'?'Dodać ':'Odjąć ')+qty+' szt. — '+part.nazwa+' — '+boxStockName(warehouse)+'? Zmieni się rzeczywisty stan magazynowy.'))return;
+  boxSupplyPending={requestId:crypto.randomUUID(),part,qty,direction};
+  try{localStorage.setItem(key,JSON.stringify(boxSupplyPending));}catch{boxSupplyPending=null;$('boxSupplyQtyError').textContent='Nie można zabezpieczyć zapisu w telefonie.';return;}
+ }
+ const pending=boxSupplyPending;if(pending.qty!==qty||pending.direction!==direction||pending.part.id!==part.id)return;
+ boxSupplyBusy=true;for(const id of ['boxSupplyAdd','boxSupplySub','boxSupplyQtyClose'])$(id).disabled=true;
+ try{
+  const result=await boxSupplyApi({action:'ADJUST',warehouse,pin:boxSupplyPin,partId:part.id,qty,direction,requestId:pending.requestId});
+  try{localStorage.removeItem(key);}catch{}
+  if(state.team?.id!==user||boxStockWarehouseId!==warehouse)return;
+  boxSupplyPending=null;boxSupplySelection=null;$('boxSupplyQtyDialog').close();
+  showToast('Zapisano. Stan: '+result.quantity+' szt.');
+  await selectBoxStock(warehouse);
+ }catch(error){
+  if(state.team?.id!==user||boxStockWarehouseId!==warehouse)return;
+  if(error.status===400||error.status===409){try{localStorage.removeItem(key);}catch{}boxSupplyPending=null;$('boxSupplyQty').readOnly=false;$('boxSupplyAdd').classList.toggle('hidden',state.team.features?.pz===false);$('boxSupplySub').classList.toggle('hidden',state.team.features?.wz===false);}
+  else{$('boxSupplyQty').readOnly=true;$(direction==='ADD'?'boxSupplySub':'boxSupplyAdd').classList.add('hidden');}
+  $('boxSupplyQtyError').textContent=error.message;
+ }finally{boxSupplyBusy=false;for(const id of ['boxSupplyAdd','boxSupplySub','boxSupplyQtyClose'])$(id).disabled=false;}
 }
 function renderBoxStockRows(){
   const query=$('boxStockSearch').value.trim().toLocaleLowerCase('pl');
@@ -628,8 +715,10 @@ function renderBoxStockRows(){
 async function selectBoxStock(warehouseId){
   if(!['FR-PARIS','FR-TOULOUSE'].includes(warehouseId)||!state.team||state.team.features?.stocks===false)return;
   if(isWarehouseStaff()&&!state.startData?.magazyny?.some(w=>w.id===warehouseId))return;
+  if(boxStockWarehouseId!==warehouseId)resetBoxSupply();
   const ticket=++boxStockRequestId;
   boxStockWarehouseId=warehouseId;
+  $('boxStockSupplyBtn').classList.toggle('hidden',!isWarehouseStaff()||state.team.features?.pz===false&&state.team.features?.wz===false);
   boxStockParts=[];
   const title=boxStockName(warehouseId);
   $('boxStockTitle').textContent=title;
@@ -650,7 +739,7 @@ async function selectBoxStock(warehouseId){
     if(response.magazynId!==warehouseId||!Array.isArray(response.czesci))
       throw Error('Nieprawidłowa odpowiedź magazynu.');
     boxStockParts=response.czesci.map(item=>({
-      nazwa:String(item.nazwa||'Nieznana część'),
+      id:String(item.id||''),nazwa:String(item.nazwa||'Nieznana część'),
       stan:Number.isSafeInteger(item.stan)&&item.stan>=0?item.stan:null
     })).sort((a,b)=>a.nazwa.localeCompare(b.nazwa,'pl',{sensitivity:'base'}));
     renderBoxStockRows();
@@ -2287,9 +2376,9 @@ async function openCodeScanner(mode) {
   scannerMode = mode;
 
   const isModuleInventory=mode==='module-inventory';
-  const isPart = mode === 'part' || mode === 'supply' || isModuleInventory;
+  const isPart = mode === 'part' || mode === 'supply' || mode==='box-supply' || isModuleInventory;
   $('scannerTitle').textContent = isModuleInventory?'Kod QR modułu':isPart ? 'Kod części' : 'Kod QR magazynu';
-  $('scannerNote').textContent = isModuleInventory?'Skieruj aparat na kod QR modułu.':isPart
+  $('scannerNote').textContent = mode==='box-supply'?'Skieruj aparat na kod QR części.':isModuleInventory?'Skieruj aparat na kod QR modułu.':isPart
     ? 'Skieruj aparat na kod QR lub Code128 części.'
     : 'Skieruj aparat na kod QR magazynu.';
 
@@ -2305,6 +2394,10 @@ async function openCodeScanner(mode) {
         await closeScanner();
         if(callback)callback(code);
         return true;
+      }
+      if(activeMode==='box-supply'){
+        const part=matchBoxSupply(code);if(!part){showToast('Nie rozpoznano kodu QR części BOX.',true);return false;}
+        await closeScanner();showBoxSupplyQty(part);return true;
       }
       if(activeMode==='supply'){
         const open=supplyScannerMatch?.(code);
@@ -2331,7 +2424,7 @@ async function openCodeScanner(mode) {
       await closeScanner();
       await startVisit(code);
       return true;
-    }, { mode: isPart ? 'part' : 'warehouse' });
+    }, { mode: isPart ? 'part' : 'warehouse',qrOnly:mode==='box-supply' });
   } catch (error) {
     await closeScanner();
     showToast(`Nie udało się uruchomić aparatu. ${messageFromError(error)}`, true);
@@ -2906,6 +2999,12 @@ function bindEvents() {
   $('logoutBtn').addEventListener('click', logout);
   $('boxStockEntryBtn')?.addEventListener('click',openBoxStock);
   $('boxStockBackBtn')?.addEventListener('click',closeBoxStock);
+  $('boxStockSupplyBtn').addEventListener('click',boxSupplyStart);
+  $('boxSupplyPinForm').addEventListener('submit',unlockBoxSupply);
+  $('boxSupplyQtyForm').addEventListener('submit',submitBoxSupply);
+  $('boxSupplyPinClose').addEventListener('click',()=>$('boxSupplyPinDialog').close());
+  $('boxSupplyQtyClose').addEventListener('click',()=>$('boxSupplyQtyDialog').close());
+  $('boxSupplyQtyDialog').addEventListener('cancel',e=>{if(boxSupplyBusy)e.preventDefault();});
   $('boxStockSearchBtn')?.addEventListener('click',toggleBoxStockSearch);
   $('boxStockRefreshBtn')?.addEventListener('click',()=>{
     if(boxStockWarehouseId)selectBoxStock(boxStockWarehouseId);
