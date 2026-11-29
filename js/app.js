@@ -4,7 +4,7 @@ import { startScanner, stopScanner } from './scanner.js?v=2';
 import { getDeviceId } from './device.js';
 import { tryPolishLogin, resumePolishSession, handlePolishSystemBack } from './pl-integration.js?v=26';
 
-const APP_VERSION = '0.98';
+const APP_VERSION = '0.99';
 // TEMPORARY: preview FR crew screens without completing first vehicle inventory.
 // D1 still verifies first inventory before stock-changing writes.
 // Set to false when restoring the mandatory first-inventory flow.
@@ -2647,6 +2647,46 @@ function processPartInput(value) {
   return true;
 }
 
+// Native dialogs and legacy modal cards must stay above the Android soft keyboard.
+const mobileTextField='input:not([type="hidden"]):not([type="checkbox"]):not([type="radio"]):not([type="button"]):not([type="submit"]):not([type="reset"]):not([type="file"]):not([type="range"]):not([type="color"]),textarea,[contenteditable="true"]';
+let mobileViewportFrame=0;
+function syncMobileDialogViewport(){
+ const viewport=window.visualViewport;
+ const height=Math.round(viewport?.height||window.innerHeight),width=Math.round(viewport?.width||window.innerWidth);
+ const top=Math.round(viewport?.offsetTop||0),left=Math.round(viewport?.offsetLeft||0);
+ const keyboard=Boolean(viewport&&Math.abs((viewport.scale||1)-1)<0.05&&window.innerHeight-height>70);
+ const root=document.documentElement;
+ const values={'--gpbs-visible-top':top,'--gpbs-visible-left':left,'--gpbs-visible-height':height,'--gpbs-visible-width':width,'--gpbs-visible-center-x':left+width/2,'--gpbs-visible-center-y':top+height/2,'--gpbs-visible-dialog-height':Math.max(1,height-16),'--gpbs-visible-dialog-width':Math.max(1,width-16)};
+ for(const [key,value] of Object.entries(values))root.style.setProperty(key,value+'px');
+ for(const el of document.querySelectorAll('dialog[open],.modal.show,[data-gpbs-keyboard-fit]')){
+  const opened=el.tagName==='DIALOG'?el.open:el.classList.contains('show');
+  const fit=keyboard&&opened&&Boolean(el.querySelector(mobileTextField));
+  el.toggleAttribute('data-gpbs-keyboard-fit',fit);
+  const field=document.activeElement;
+  if(fit&&field?.matches(mobileTextField)&&el.contains(field)){
+   const scroller=el.tagName==='DIALOG'?el:el.querySelector('.modal-card');
+   if(scroller){
+    const bounds=scroller.getBoundingClientRect(),r=field.getBoundingClientRect();
+    if(r.bottom>bounds.bottom-8)scroller.scrollTop+=r.bottom-bounds.bottom+8;
+    else if(r.top<bounds.top+8)scroller.scrollTop-=bounds.top+8-r.top;
+   }
+  }
+ }
+}
+function scheduleMobileDialogViewport(){
+ if(mobileViewportFrame)return;
+ mobileViewportFrame=requestAnimationFrame(()=>{mobileViewportFrame=0;syncMobileDialogViewport();});
+}
+function bindMobileDialogViewport(){
+ window.visualViewport?.addEventListener('resize',scheduleMobileDialogViewport);
+ window.visualViewport?.addEventListener('scroll',scheduleMobileDialogViewport);
+ window.addEventListener('resize',scheduleMobileDialogViewport);
+ document.addEventListener('focusin',scheduleMobileDialogViewport);
+ document.addEventListener('focusout',scheduleMobileDialogViewport);
+ const observer=new MutationObserver(scheduleMobileDialogViewport);
+ for(const el of document.querySelectorAll('dialog,.modal'))observer.observe(el,{attributes:true,attributeFilter:el.tagName==='DIALOG'?['open']:['class']});
+ scheduleMobileDialogViewport();
+}
 function syncQuantityModalViewport() {
   const modal =
     $('vehicleChangeModal')?.classList.contains('show')
@@ -3111,6 +3151,7 @@ function bindEvents() {
   });
 
 
+  bindMobileDialogViewport();
   window.visualViewport?.addEventListener('resize', syncQuantityModalViewport);
   window.visualViewport?.addEventListener('scroll', syncQuantityModalViewport);
 

@@ -643,15 +643,15 @@ body:has(#screenBelleville.active #bellevilleOperationView:not(.hidden)) .app-si
 #screenBelleville .bel-empty{font-size:13px;text-align:center;padding:18px 4px}
 #screenBelleville .bel-bottom{flex-shrink:0;display:grid;grid-template-columns:minmax(0,3fr) minmax(0,7fr);gap:6px;padding-top:4px;border-top:1px solid var(--line)}
 #screenBelleville .bel-bottom .btn{min-height:52px;margin:0;padding:7px 5px;font-size:14px;display:flex;align-items:center;justify-content:center;gap:7px}
-#screenBelleville .bel-dialog{width:min(calc(100% - 28px),440px);max-height:85dvh;overflow-y:auto;border:1px solid var(--line);border-radius:16px;background:var(--panel);color:var(--text);padding:18px;box-shadow:var(--shadow)}
-#screenBelleville .bel-dialog::backdrop{background:rgba(0,0,0,.7)}
-#screenBelleville .bel-dialog h3{font-size:20px;margin:0 0 12px}
-#screenBelleville .bel-dialog p{font-size:14px;margin:8px 0}
-#screenBelleville .bel-dialog .btn{margin-top:8px;min-height:44px;font-size:14px;padding:8px}
+#screenBelleville .bel-dialog, #screenBoxStock .bel-dialog{width:min(calc(100% - 28px),440px);max-height:85dvh;overflow-y:auto;border:1px solid var(--line);border-radius:16px;background:var(--panel);color:var(--text);padding:18px;box-shadow:var(--shadow)}
+#screenBelleville .bel-dialog::backdrop, #screenBoxStock .bel-dialog::backdrop{background:rgba(0,0,0,.7)}
+#screenBelleville .bel-dialog h3, #screenBoxStock .bel-dialog h3{font-size:20px;margin:0 0 12px}
+#screenBelleville .bel-dialog p, #screenBoxStock .bel-dialog p{font-size:14px;margin:8px 0}
+#screenBelleville .bel-dialog .btn, #screenBoxStock .bel-dialog .btn{margin-top:8px;min-height:44px;font-size:14px;padding:8px}
 #screenBelleville .bel-dialog .belleville-end-session{margin-top:5px}
-#screenBelleville .bel-dialog .field-label{margin:9px 0 4px}
-#screenBelleville .bel-dialog .text-input{min-height:44px}
-#screenBelleville .bel-dialog select{width:100%;background:#1b1f24;color:var(--text);border:1px solid var(--line);padding:10px;border-radius:10px}
+#screenBelleville .bel-dialog .field-label, #screenBoxStock .bel-dialog .field-label{margin:9px 0 4px}
+#screenBelleville .bel-dialog .text-input, #screenBoxStock .bel-dialog .text-input{min-height:44px}
+#screenBelleville .bel-dialog select, #screenBoxStock .bel-dialog select{width:100%;background:#1b1f24;color:var(--text);border:1px solid var(--line);padding:10px;border-radius:10px}
 #screenBelleville .bel-plan-row{display:grid;grid-template-columns:minmax(0,1fr) repeat(3,36px);gap:3px;align-items:center;padding:5px 0;border-bottom:1px solid var(--line);font-size:14px}
 #screenBelleville .bel-plan-row > :first-child{min-width:0;overflow-wrap:anywhere}
 #screenBelleville .bel-plan-row > :not(:first-child){text-align:center;font-variant-numeric:tabular-nums;min-width:0;overflow-wrap:anywhere}
@@ -819,3 +819,19 @@ body:has(#screenBelleville.active #bellevilleOperationView:not(.hidden)) .app-ma
 #screenBelleville .bel-ocr-candidate-serial{font-size:clamp(15px,4.6vw,20px);font-weight:400;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
 #screenBelleville .bel-ocr-candidate-serial strong{font-weight:800}
 #screenBelleville .bel-ocr-candidate small{font-size:11px;font-weight:500;opacity:.85}
+
+/* BOX dialogs share Belleville's established dark GPBS visual system. */
+#screenBoxStock .bel-dialog{margin:auto;box-sizing:border-box;color-scheme:dark}
+#screenBoxStock .bel-dialog p:empty{display:none}
+#screenBoxStock .bel-dialog h3{font-weight:750}
+#screenBoxStock .box-supply-pin-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
+#screenBoxStock .box-supply-pin-actions .btn{min-width:0;margin:0}
+#screenBoxStock #boxSupplyPinError{color:#ffb4bc}
+#screenBoxStock #boxSupplyPinValue{text-align:center;letter-spacing:5px;font-size:21px}
+#screenBoxStock #boxSupplyPinValue::placeholder{font-size:14px;letter-spacing:normal}
+#screenBoxStock #boxSupplyQtyDialog .btn{border-radius:10px}
+#screenBoxStock #boxSupplyQtyDialog #boxSupplySub{background:#573033;border-color:#a34c52}
+/* Keep input dialogs inside the visual viewport while the soft keyboard is open. */
+dialog[open][data-gpbs-keyboard-fit]{position:fixed!important;inset:auto!important;left:var(--gpbs-visible-center-x)!important;top:var(--gpbs-visible-center-y)!important;margin:0!important;transform:translate(-50%,-50%)!important;max-height:var(--gpbs-visible-dialog-height)!important;max-width:var(--gpbs-visible-dialog-width)!important;overflow-y:auto!important;overscroll-behavior:contain}
+.modal.show[data-gpbs-keyboard-fit]{top:var(--gpbs-visible-top)!important;bottom:auto!important;left:var(--gpbs-visible-left)!important;right:auto!important;width:var(--gpbs-visible-width)!important;height:var(--gpbs-visible-height)!important;align-items:center!important;padding:8px!important;box-sizing:border-box}
+.modal.show[data-gpbs-keyboard-fit]>.modal-card{max-height:var(--gpbs-visible-dialog-height)!important;overflow-y:auto!important;overscroll-behavior:contain}

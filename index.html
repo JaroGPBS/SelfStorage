@@ -14,7 +14,7 @@
   <link rel="apple-touch-icon" href="./icons/app-icon-192.png?v=8">
   <link rel="stylesheet" href="./css/app.css?v=8">
   <link rel="stylesheet" href="./css/warehouse.css?v=23">
-  <link rel="stylesheet" href="./css/theme-gpbs.css?v=29">
+  <link rel="stylesheet" href="./css/theme-gpbs.css?v=30">
   <style>
     .toast {
       top: 40%;
@@ -161,7 +161,7 @@
     }
     #gpbsPolandWorkspace[hidden] { display: none !important; }
   </style>
-  <script type="module" src="./js/app.js?v=116"></script>
+  <script type="module" src="./js/app.js?v=117"></script>
   <script type="module" src="./js/offline.js"></script>
   <script type="module" src="./js/operation-flow.js?v=2"></script>
   <script type="module" src="./js/manual-part.js?v=2"></script>
@@ -269,11 +269,17 @@
           <p id="boxStockFooter" class="box-stock-footer" role="status"></p>
         </div>
         <p id="boxStockError" class="box-stock-error hidden" role="alert"></p>
-        <dialog id="boxSupplyPinDialog" class="bel-dialog">
-          <form id="boxSupplyPinForm" autocomplete="off"><h3>PIN zaopatrzenia BOX</h3><input id="boxSupplyPinValue" class="text-input" type="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" required placeholder="4 cyfry"><p id="boxSupplyPinError" role="alert"></p><button id="boxSupplyPinConfirm" class="btn gpbs-menu-btn" type="submit">Odblokuj</button><button id="boxSupplyPinClose" class="btn btn-ghost" type="button">Wróć</button></form>
+        <dialog id="boxSupplyPinDialog" class="bel-dialog" aria-labelledby="boxSupplyPinTitle" aria-describedby="boxSupplyPinHint">
+          <form id="boxSupplyPinForm" autocomplete="off">
+            <h3 id="boxSupplyPinTitle">Podaj PIN</h3>
+            <p id="boxSupplyPinHint">Aby rozpocząć zaopatrzenie boxu, poproś administratora o udostępnienie czterocyfrowego PIN-u.</p>
+            <input id="boxSupplyPinValue" class="text-input" type="password" inputmode="numeric" pattern="[0-9]{4}" minlength="4" maxlength="4" required autocomplete="off" placeholder="4 cyfry" aria-label="PIN zaopatrzenia BOX">
+            <p id="boxSupplyPinError" role="alert"></p>
+            <div class="box-supply-pin-actions"><button id="boxSupplyPinClose" class="btn btn-secondary" type="button">Anuluj</button><button id="boxSupplyPinConfirm" class="btn gpbs-menu-btn" type="submit">Odblokuj</button></div>
+          </form>
         </dialog>
-        <dialog id="boxSupplyQtyDialog" class="bel-dialog">
-          <form id="boxSupplyQtyForm"><h3 id="boxSupplyPartName"></h3><label for="boxSupplyQty">Ilość</label><input id="boxSupplyQty" class="text-input" type="number" min="1" max="100000" step="1" inputmode="numeric" required><p id="boxSupplyQtyError" role="status"></p><button id="boxSupplyAdd" class="btn gpbs-menu-btn" type="submit" value="ADD">Dodaj</button><button id="boxSupplySub" class="btn gpbs-menu-btn" type="submit" value="SUB">Odejmij</button><button id="boxSupplyQtyClose" class="btn btn-ghost" type="button">Wróć</button></form>
+        <dialog id="boxSupplyQtyDialog" class="bel-dialog" aria-labelledby="boxSupplyPartName">
+          <form id="boxSupplyQtyForm"><h3 id="boxSupplyPartName"></h3><label class="field-label" for="boxSupplyQty">Ilość</label><input id="boxSupplyQty" class="text-input" type="number" min="1" max="100000" step="1" inputmode="numeric" required><p id="boxSupplyQtyError" role="status"></p><button id="boxSupplyAdd" class="btn gpbs-menu-btn" type="submit" value="ADD">Dodaj</button><button id="boxSupplySub" class="btn gpbs-menu-btn" type="submit" value="SUB">Odejmij</button><button id="boxSupplyQtyClose" class="btn btn-ghost" type="button">Wróć</button></form>
         </dialog>
       </section>
 
