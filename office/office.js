@@ -4023,8 +4023,8 @@ function drawBellevilleTestPanel(){
   }
  }
  const last=d.inventories[0];
- const unresolved=d.documents.filter(doc=>doc.discrepancies?.length&&!doc.discrepancyComment);
- const alerts=unresolved.map(doc=>'<section style="border:1px solid #d34b4b;padding:8px;margin:6px 0;border-radius:4px"><strong>Wydanie poza stanem · '+esc(doc.id)+' · '+esc(doc.route)+'</strong><p>'+doc.discrepancies.map(x=>esc(x.serial)+' ('+esc(x.type)+')').join(', ')+'</p><form data-bel-test-comment="'+esc(doc.id)+'"><label>Wymagany komentarz: <input type="text" name="comment" maxlength="2000" required placeholder="Wyjaśnienie rozbieżności"></label> <button type="submit" class="belleville-doc-action">Zapisz komentarz</button></form></section>').join('');
+ const unresolved=[...d.documents,...d.visits].filter(doc=>doc.discrepancies?.length&&!doc.discrepancyComment);
+ const alerts=unresolved.map(doc=>'<section style="border:1px solid #d34b4b;padding:8px;margin:6px 0;border-radius:4px"><strong>Rozbieżność magazynowa · '+esc(doc.id)+' · '+esc(doc.route||doc.crew||'')+'</strong><p>'+doc.discrepancies.map(x=>x.kind==='PART'?esc(x.name)+' ('+esc(x.sap)+'): stan '+esc(x.stockBefore)+' szt. · wydano '+esc(x.issued)+' szt. · brak '+esc(x.shortage)+' szt.':esc(x.serial)+' ('+esc(x.type)+') · '+esc(x.reason||'Rozbieżność modułu')).join('<br>')+'</p><form data-bel-test-comment="'+esc(doc.id)+'"><label>Wymagany komentarz: <input type="text" name="comment" maxlength="2000" required placeholder="Wyjaśnienie rozbieżności"></label> <button type="submit" class="belleville-doc-action">Zapisz komentarz</button></form></section>').join('');
  panel.innerHTML='<strong>TEST · wydzielona baza D1</strong> — nie zmienia rzeczywistych stanów. '+actions+'<p>Moduły OK: '+count+' · NOK: '+(d.modules.length-count)+' · pozycje części: '+d.parts.length+' · dokumenty: '+d.documents.length+' · ZE: '+d.visits.length+(last?' · Ostatnia inwentaryzacja: '+esc(last.id):'')+'</p>'+alerts+detail+(stock?'<p><strong>Poniżej dotychczasowe dane magazynu, niezależne od TEST.</strong></p>':'');
  root.prepend(panel);
 }
