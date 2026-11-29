@@ -535,11 +535,13 @@ function finishBellevilleOperation(){
  const s=getBellevilleSession();if(!s||!canBellevilleOperation(belDirection))return;
  const receipt=belDirection==='PZ',op=s.operations[belDirection],other=receipt?'WZ':'PZ';
  bel('belFinishTitle').textContent=receipt?'Zakończenie przyjęcia':'Zakończenie wydania';
- bel('belFinishSummary').textContent='Moduły: '+op.modules.length+'  •  Pozycje części: '+op.parts.length;
+ bel('belFinishSummary').textContent='';
+ bel('belFinishSummary').classList.add('hidden');
  const offer=canBellevilleOperation(other)&&!s.operations[other].done;
- bel('belFinishQuestion').textContent=offer?(receipt?'Czy będziesz jeszcze wydawać moduły lub części na tę trasę?':'Czy będziesz jeszcze przyjmować moduły lub części z tej trasy?'):'Zakończyć wizytę?';
+ bel('belFinishQuestion').textContent=offer?(receipt?'Czy będziesz jeszcze wydawał moduły lub części na tę trasę?':'Czy będziesz jeszcze przyjmować moduły lub części z tej trasy?'):'Zakończyć wizytę?';
  bel('belOther').classList.toggle('hidden',!offer);bel('belOther').textContent=receipt?'Przejdź do wydania':'Przejdź do przyjęcia';
- bel('belFinishExplain').textContent=(offer?'Jeżeli nie, zakończ wizytę. ':'')+'Dane trafią do Office i zaktualizują stany magazynowe.';
+ if(offer)bel('belFinishExplain').innerHTML='Jeżeli nie, <strong>zakończ wizytę.</strong>';
+ else bel('belFinishExplain').textContent='Dane trafią do Office i zaktualizują stany magazynowe.';
  bel('belFinishDialog').dataset.from='operation';bel('belFinishDialog').showModal();
 }
 async function cancelBellevilleVisit(){
@@ -551,6 +553,7 @@ async function cancelBellevilleVisit(){
 function finishBellevilleSession(){
  const s=getBellevilleSession();if(!s)return;
  bel('belFinishTitle').textContent='Zakończenie wizyty';
+ bel('belFinishSummary').classList.remove('hidden');
  bel('belFinishSummary').textContent='Przyjęcie: '+s.operations.PZ.modules.length+' mod. / '+s.operations.PZ.parts.length+' poz. • Wydanie: '+s.operations.WZ.modules.length+' mod. / '+s.operations.WZ.parts.length+' poz.';
  bel('belFinishQuestion').textContent='Czy zakończyć tę wizytę?';
  bel('belOther').classList.add('hidden');bel('belFinishExplain').textContent='Dane zostaną zapisane w Office, a stany magazynowe zaktualizowane.';

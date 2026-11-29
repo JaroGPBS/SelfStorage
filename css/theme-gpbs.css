@@ -865,3 +865,12 @@ body:has(#screenBelleville.active #belPartInventoryWork:not(.hidden)) .app-main{
 #screenBelleville #belPartInvMatches{max-height:36dvh}
 #screenBelleville #belMessageText{white-space:pre-line}
 #screenBelleville .bel-message-actions .btn{overflow-wrap:anywhere}
+
+/* Compact transport completion dialog, with a clear primary continuation action. */
+#screenBelleville #belFinishDialog #belFinishTitle{text-align:center}
+#screenBelleville #belFinishDialog #belFinishQuestion{font-size:18px;font-weight:600;line-height:1.4;text-align:center;margin:12px 0}
+#screenBelleville #belFinishDialog #belOther{min-height:88px;font-size:17px;font-weight:700}
+#screenBelleville #belFinishDialog #belFinishExplain{font-size:16px;line-height:1.4;text-align:center;margin:16px 0 7px}
+#screenBelleville #belFinishDialog #belFinishExplain strong{color:#ff6262;font-weight:750}
+#screenBelleville #belFinishDialog #belFinalConfirm{background:#b91f31;border-color:#e5505a;color:#fff;font-size:16px;font-weight:700}
+#screenBelleville #belFinishDialog #belFinishSummary.hidden{display:none!important}
