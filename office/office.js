@@ -4103,12 +4103,66 @@ function syncOfficeHelpAccess(){
   document.querySelectorAll('[data-office-help]').forEach(button=>button.classList.toggle('hidden',!allowed));
   if(!allowed&&$('officeHelpDialog').open)$('officeHelpDialog').close();
 }
+let officeNoteContext=null,officeNoteBusy=false;
+function officeHelpViewKey(){
+  if(isBellevilleCarriers())return 'belleville:carriers';
+  if(['home','plMarketHome','frMarketHome','bovisOverview'].includes(state.view))return state.view;
+  if(state.view==='plRoutes')return 'plRoutes:'+state.plRoutesTab;
+  if(state.view==='aggregate')return 'aggregate:'+state.aggregateMarket+':'+state.aggregateTab;
+  const preview=state.preview;
+  const location=isBellevilleStock()?'belleville':preview?.warehouseKey||(preview?.type==='warehouse'?preview.key:state.warehouse)||'general';
+  const page=preview?.type==='module'?preview.key:state.view;
+  const suffix=state.view==='stocks'?[state.stockTab,state.bovisParisProcess||(isBellevilleStock()&&state.stockTab==='modules'?state.bellevilleModuleStatus:'')]:state.view==='vehicles'?[state.vehicleTab]:[];
+  return [location,page,...suffix].filter(Boolean).map(v=>String(v).replace(/[^A-Za-z0-9_-]/g,'_')).join(':');
+}
+function officeNoteActive(ctx){
+  return officeNoteContext===ctx&&state.user===ctx.user&&belTestOwner()&&$('officeHelpDialog').open&&officeHelpViewKey()===ctx.key;
+}
+function updateOfficeNoteControls(){
+  const ctx=officeNoteContext,ready=Boolean(ctx?.ready&&officeNoteActive(ctx));
+  $('officeHelpNote').disabled=!ready||officeNoteBusy;
+  $('officeHelpNoteSave').disabled=!ready||officeNoteBusy||$('officeHelpNote').value===ctx?.saved;
+}
+async function loadOfficeNote(ctx){
+  try{
+    const response=await fetch('/api/office-help-notes?view='+encodeURIComponent(ctx.key),{credentials:'same-origin',cache:'no-store'});
+    const data=await response.json().catch(()=>({}));
+    if(!officeNoteActive(ctx))return;
+    if(!response.ok||!data.ok)throw Error(data.error||'Nie udało się odczytać notatki.');
+    ctx.saved=data.note;ctx.revision=data.revision;ctx.ready=true;
+    $('officeHelpNote').value=data.note;$('officeHelpNoteStatus').textContent='';
+  }catch(error){if(officeNoteActive(ctx))$('officeHelpNoteStatus').textContent=error.message;}
+  finally{if(officeNoteActive(ctx))updateOfficeNoteControls();}
+}
+async function saveOfficeNote(){
+  const ctx=officeNoteContext;
+  if(!ctx?.ready||!officeNoteActive(ctx)||officeNoteBusy)return;
+  const note=$('officeHelpNote').value;if(note===ctx.saved)return;
+  officeNoteBusy=true;updateOfficeNoteControls();$('officeHelpNoteStatus').textContent='Zapisywanie…';
+  try{
+    const response=await fetch('/api/office-help-notes',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({view:ctx.key,note,revision:ctx.revision})});
+    const data=await response.json().catch(()=>({}));
+    if(!officeNoteActive(ctx))return;
+    if(!response.ok||!data.ok)throw Error(data.error||'Nie udało się zapisać notatki.');
+    ctx.saved=note;ctx.revision=data.revision;$('officeHelpNoteStatus').textContent='Zapisano notatkę.';
+  }catch(error){if(officeNoteActive(ctx))$('officeHelpNoteStatus').textContent=error.message;}
+  finally{officeNoteBusy=false;updateOfficeNoteControls();}
+}
+async function closeOfficeHelp(){
+  if(officeNoteBusy)return;
+  const ctx=officeNoteContext;
+  if(ctx?.ready&&$('officeHelpNote').value!==ctx.saved){
+    if(!await window.GPBSDialogs.confirm('Zamknąć bez zapisania zmian w notatce?','Niezapisana notatka'))return;
+    if(ctx!==officeNoteContext||officeNoteBusy)return;
+  }
+  $('officeHelpDialog').close();
+}
 function currentOfficeHelp(){
   if(isBellevilleCarriers())return window.GPBSOfficeHelp?.carriers;
   return null;
 }
 function openOfficeHelp(){
-  if(!belTestOwner())return;
+  if(!belTestOwner()||officeNoteBusy||$('officeHelpDialog').open)return;
   const entry=currentOfficeHelp(),dialog=$('officeHelpDialog'),content=$('officeHelpContent');
   $('officeHelpTitle').textContent=entry?.title||(state.view==='home'?'Pulpit':$('pageTitle').textContent||'Informacje');
   content.replaceChildren();
@@ -4128,10 +4182,16 @@ function openOfficeHelp(){
     const p=document.createElement('p');p.textContent='Instrukcja tej zakładki nie została jeszcze uzupełniona.';content.append(p);
   }
   if(!dialog.open)dialog.showModal();
+  const ctx={key:officeHelpViewKey(),user:state.user,ready:false,saved:'',revision:0};
+  officeNoteContext=ctx;$('officeHelpNote').value='';$('officeHelpNoteStatus').textContent='Wczytywanie notatki…';updateOfficeNoteControls();void loadOfficeNote(ctx);
 }
 document.querySelectorAll('[data-office-help]').forEach(button=>button.addEventListener('click',openOfficeHelp));
-$('officeHelpClose').addEventListener('click',()=>$('officeHelpDialog').close());
-$('officeHelpOk').addEventListener('click',()=>$('officeHelpDialog').close());
+$('officeHelpClose').addEventListener('click',()=>void closeOfficeHelp());
+$('officeHelpOk').addEventListener('click',()=>void closeOfficeHelp());
+$('officeHelpDialog').addEventListener('cancel',e=>{e.preventDefault();void closeOfficeHelp();});
+$('officeHelpDialog').addEventListener('close',()=>{if(!$('officeHelpDialog').open){officeNoteContext=null;$('officeHelpNote').value='';$('officeHelpNoteStatus').textContent='';}});
+$('officeHelpNote').addEventListener('input',updateOfficeNoteControls);
+$('officeHelpNoteSave').addEventListener('click',()=>void saveOfficeNote());
 function isBellevilleCarriers(){
   return Boolean(window.GPBSBellevilleCmrCarriers&&state.preview?.type==='module'&&
     state.preview.key==='carriers'&&state.preview.warehouseKey==='belleville');
