@@ -1499,6 +1499,11 @@ function setHead(title,kicker,desc){
   syncStockTabUI();
   $('sort').classList.toggle('hidden',!['stocks','aggregate'].includes(state.view));
   $('export').classList.toggle('hidden',state.view==='frMovements'||isBellevilleOrderDemo()||isBellevilleLabelsDemo());
+  $('belServiceVisitCount').classList.toggle('hidden',!isBellevilleTeamSupplyDemo());
+  if(isBellevilleTeamSupplyDemo()){
+    belSupplyLoaded=false;$('belServiceVisitCount').textContent='Wizyty: —';
+    $('export').disabled=true;$('export').title='Eksport wizyt do CSV (Excel)';
+  }
   $('search').closest('.search-wrap').classList.toggle('hidden',state.view==='vehicles'||isBellevilleLabelsDemo());
   $('search').placeholder=state.view==='frMovements'?'Szukaj: ekipa, data, rejestracja, część...':state.view==='stocks'||state.view==='aggregate'||state.view==='vehicles'||state.view==='nok'?'Szukaj po SAP lub nazwie części':state.view==='inventories'?'Szukaj inwentaryzacji...':'Szukaj: SAP, nazwa, dostawca, pracownik...';
   if(isBellevilleDemoDocuments())$('search').placeholder='Szukaj: dokument, trasa, S/N, przewoźnik, część...';
@@ -4204,6 +4209,7 @@ function currentOfficeHelp(){
   if(isBellevilleCarriers())return window.GPBSOfficeHelp?.carriers;
   if(isBellevilleLabelsDemo())return window.GPBSOfficeHelp?.bellevilleLabels;
   if(isBellevilleOrderDemo())return window.GPBSOfficeHelp?.bellevilleOrders;
+  if(isBellevilleTeamSupplyDemo())return window.GPBSOfficeHelp?.bellevilleSupply;
   return null;
 }
 function openOfficeHelp(){
@@ -4430,16 +4436,34 @@ function isBellevilleTeamSupplyDemo(){
     state.preview.key===BELLEVILLE_SERVICE.key&&
     state.preview.warehouseKey==='belleville');
 }
+let belSupplyLoaded=false;
 function drawBellevilleTeamSupplyDemo(){
+  if(!belSupplyLoaded)return;
   const result=window.GPBSBellevilleTeamSupplyDemo.render(state.search,state.expanded);
   errorBanner('');
   $('tableArea').innerHTML=result.html;
-  $('tableFooter').textContent=belTestAccess()?result.total+' wizyt.':'Brak danych.';
+  $('tableFooter').textContent='';
+  $('belServiceVisitCount').textContent='Wizyty: '+(state.search.trim()?result.shown+' / '+result.total:result.total);
+  $('export').disabled=!result.shown;
   drawBellevilleTestPanel();
   $('searchNote').classList.toggle('hidden',!state.search.trim());
   $('searchNote').textContent=state.search.trim()
     ?'Znaleziono '+result.shown+' z '+result.total+' przykładowych wizyt.':'';
   $('vehicleTopScroll').classList.add('hidden');
+}
+function downloadBellevilleSupplyCsv(){
+  if(!isBellevilleTeamSupplyDemo()||!belSupplyLoaded)return;
+  const rows=window.GPBSBellevilleTeamSupplyDemo.exportRows(state.search);
+  if(!rows.length)return;
+  const headers=['Źródło danych','Numer ZE','Tydzień','Data','Godzina','Ekipa','Magazyn','Obsługiwał','Indeks SAP','Nazwa części','Przyjęto (szt.)','Wydano (szt.)','Komentarz','Nieprawidłowości','Wyjaśnienie','Wyjaśnił','Data wyjaśnienia','Godzina wyjaśnienia'];
+  const cell=value=>{let s=String(value??'');if(/^\s*[=+@-]|^[\t\r\n]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"';};
+  const csv=[headers,...rows].map(row=>row.map(cell).join(';')).join('\r\n');
+  let url,a;
+  try{
+    url=URL.createObjectURL(new Blob(['\uFEFF'+csv],{type:'text/csv;charset=utf-8;'}));
+    a=document.createElement('a');a.href=url;a.download='Belleville_ZE_DANE_TESTOWE_'+new Date().toISOString().slice(0,10)+'.csv';document.body.append(a);a.click();
+  }catch{errorBanner('Nie udało się rozpocząć eksportu wizyt.');}
+  finally{a?.remove();if(url)setTimeout(()=>URL.revokeObjectURL(url),1000);}
 }
 function openBellevilleTeamSupplyDemoPrint(id){
   if(!isBellevilleTeamSupplyDemo())return;
@@ -4644,11 +4668,12 @@ async function render({silent=false}={}){
     else if(isBellevilleOrderDemo())await loadBellevilleOrderDemo(silent);
     else if(isBellevilleDemoDocuments()||isBellevilleTeamSupplyDemo()||isBellevilleInventory()){
       const ticket=++state.requestId;
+      if(isBellevilleTeamSupplyDemo()){belSupplyLoaded=false;$('export').disabled=true;$('belServiceVisitCount').textContent='Wizyty: —';}
       if(!silent)setLoading();
       if(!await loadBellevilleTest()||ticket!==state.requestId)return;
       if(belTestError){errorBanner(belTestError);$('tableArea').innerHTML='<div class="empty">Nie udało się pobrać danych.</div>';$('tableFooter').textContent='';drawBellevilleTestPanel();return;}
       if(isBellevilleDemoDocuments())drawBellevilleDemoDocuments();
-      else if(isBellevilleTeamSupplyDemo())drawBellevilleTeamSupplyDemo();
+      else if(isBellevilleTeamSupplyDemo()){belSupplyLoaded=true;drawBellevilleTeamSupplyDemo();}
       else if(isBellevilleInventory())drawBellevilleInventory();
     }
     else if(isBellevilleLabelsDemo())await loadBellevilleLabelsDemo();
@@ -5589,7 +5614,7 @@ $('tableArea').addEventListener('change',e=>{
   }
   if(e.target.dataset.diff){if(e.target.dataset.diff==='positive')state.positive=e.target.checked;else state.negative=e.target.checked;drawInventories();}
 });
-$('export').addEventListener('click',()=>{if(isBellevilleStock())openBellevilleModuleExport();else openBovisParisExport();});
+$('export').addEventListener('click',()=>{if(isBellevilleTeamSupplyDemo())downloadBellevilleSupplyCsv();else if(isBellevilleStock())openBellevilleModuleExport();else openBovisParisExport();});
 document.addEventListener('change',e=>{
   const model=bovisParisExportSelection;
   if(!model||$('modal').classList.contains('hidden'))return;
@@ -5669,7 +5694,9 @@ document.addEventListener('keydown',e=>{
 let searchTimer=null;
 $('search').addEventListener('input',e=>{
   state.search=e.target.value;
-  if(state.view==='pz'||state.view==='wz'||isBellevilleTeamSupplyDemo()){
+  if(isBellevilleTeamSupplyDemo()){
+    clearTimeout(searchTimer);filterCurrent();
+  }else if(state.view==='pz'||state.view==='wz'){
     clearTimeout(searchTimer);searchTimer=setTimeout(()=>render(),280);
   }else filterCurrent();
 });
