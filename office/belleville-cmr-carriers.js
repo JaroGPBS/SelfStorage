@@ -180,7 +180,8 @@
     if(busy||!active()||!canManage)return;
     const token=generation;
     const item=entries.find(x=>x.id===selectedId);
-    if(!item||!window.confirm('Usunąć przewoźnika '+item.name+'?'))return;
+    if(!item||!await window.GPBSDialogs.confirm('Usunąć przewoźnika '+item.name+'?','Usunięcie przewoźnika'))return;
+    if(token!==generation||busy||!active()||!canManage||selectedId!==item.id)return;
     setBusy(true);
     try{
       await request('POST',{action:'deleteCarrier',id:item.id});
