@@ -865,7 +865,7 @@ dialog[open][data-gpbs-keyboard-fit]{position:fixed!important;inset:auto!importa
 #screenBelleville #belEntryDialog .bel-entry-dialog-head h3{margin:0;min-width:0;overflow-wrap:anywhere}
 #screenBelleville #belEntryDialog .bel-entry-close{flex:0 0 40px;width:40px;height:40px;display:grid;place-items:center;background:transparent;color:var(--text);font-size:30px;line-height:1;border:1px solid var(--line);border-radius:8px;padding:0}
 #screenBelleville #belEntryDialog:has(#belEntryQuantityStep:not(.hidden))[data-gpbs-keyboard-fit]{top:calc(var(--gpbs-visible-top) + var(--gpbs-visible-height) - 12px)!important;transform:translate(-50%,-100%)!important}
-#screenBelleville #belEntryDialog #belEntryQuantityStep>.btn{margin-top:8px}
+#screenBelleville #belEntryDialog #belEntryQuantityStep>.btn{margin-top:8px;min-height:88px}
 
 /* Parts inventory uses the established compact inventory workflow. */
 #screenBelleville:has(#belPartInventoryWork:not(.hidden))>.bel-main-head{display:none}
