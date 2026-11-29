@@ -1618,6 +1618,7 @@ function syncStockTabUI(){
   $('export').classList.toggle('hidden',Boolean(process)||state.view==='frMovements');
   const sampleExport=isBovisParisModuleExample()&&!process;
   const belleExport=belleville&&modules;
+  $('belModuleAdd').classList.toggle('hidden',!(belleExport&&belTestOwner()));
   $('export').disabled=!(sampleExport||belleExport);
   $('export').title=belleExport?'Eksport aktualnych stanów modułów Belleville':sampleExport?'Przykładowy eksport modułów Bovis Paryż (dane fikcyjne)':'Eksport będzie dostępny później';
   $('newPart').textContent=modules?'+ Dodaj moduł':'+ Dodaj część';
@@ -2456,7 +2457,7 @@ function hideBelleReceiptTip(){
 }
 function belleSerialCell(m){
  if(!m)return '<td></td>';
- return '<td class="belle-serial-cell"><span class="belle-serial-receipt" data-receipt-date="'+escapeHtml(m.receiptDate||'')+'" data-receipt-route="'+escapeHtml(m.receiptRoute||'')+'">'+escapeHtml(m.serial)+'</span></td>';
+ return '<td class="belle-serial-cell"><span class="belle-serial-receipt" data-receipt-date="'+escapeHtml(m.receiptDate||'')+'" data-receipt-route="'+escapeHtml(m.receiptRoute||'')+'">'+escapeHtml(m.serial)+'</span>'+(belTestOwner()?'<button type="button" class="bel-module-edit" data-bel-module-edit="'+escapeHtml(m.serial)+'" aria-label="Edytuj '+escapeHtml(m.serial)+'" title="Edytuj moduł">✎</button>':'')+'</td>';
 }
 function showBelleReceiptTip(target){
  hideBelleReceiptTip();belleReceiptTarget=target;
@@ -2480,6 +2481,7 @@ function showBelleCopyNotice(message){
 }
 $('tableArea').addEventListener('dblclick',async e=>{
  const cell=e.target.closest('.belle-serial-cell');
+ if(e.target.closest('[data-bel-module-edit]'))return;
  const target=cell?.querySelector('.belle-serial-receipt');
  if(!target||!isBellevilleStock()||state.stockTab!=='modules')return;
  e.preventDefault();hideBelleReceiptTip();
@@ -2494,9 +2496,70 @@ $('tableArea').addEventListener('pointerover',e=>{const target=e.target.closest(
 $('tableArea').addEventListener('pointerout',e=>{if(belleReceiptTarget&&e.target===belleReceiptTarget&&!belleReceiptTarget.contains(e.relatedTarget))hideBelleReceiptTip();});
 window.addEventListener('scroll',hideBelleReceiptTip,true);
 window.addEventListener('resize',hideBelleReceiptTip);
+let belCorrectionContext=null,belCorrectionBusy=false;
+function belCanCorrect(){return belTestOwner()&&isBellevilleStock()&&state.stockTab==='modules'&&Boolean(belTestData?.moduleCatalogue);}
+function openBelCorrection(serial=null){
+ if(!belCanCorrect()||belCorrectionBusy)return;
+ const dialog=$('belModuleCorrectionDialog');if(dialog.open)return;
+ const before=serial?belTestData.modules.find(m=>m.serial===serial):null;
+ if(serial&&!before)return;
+ hideBelleReceiptTip();
+ belCorrectionContext={user:state.user,before:before?{serial:before.serial,type:before.type,status:before.status,typeId:before.typeId||null,receiptDate:before.receiptDate??null,receiptRoute:before.receiptRoute??null}:null,requestId:crypto.randomUUID()};
+ $('belModuleCorrectionTitle').textContent=before?'Edytuj moduł':'Dodaj moduł';
+ $('belCorrectionSerial').value=before?.serial||'';
+ const select=$('belCorrectionType');select.replaceChildren(new Option('Wybierz typ modułu',''));
+ const catalogue=belTestData.moduleCatalogue;
+ for(const group of catalogue.groups||[]){
+  const optgroup=document.createElement('optgroup');optgroup.label=group.name;
+  for(const t of catalogue.types||[])if(t.groupId===group.id&&(Number(t.active)||t.id===before?.catalogueTypeId))optgroup.append(new Option(t.name,t.id));
+  if(optgroup.children.length)select.append(optgroup);
+ }
+ select.value=before?.catalogueTypeId||'';
+ $('belCorrectionStatus').value=before?.status||(state.bellevilleModuleStatus==='nok'?'NOK':'OK');
+ $('belModuleCorrectionDelete').classList.toggle('hidden',!before);
+ $('belCorrectionError').textContent='';
+ dialog.showModal();$('belCorrectionSerial').focus();
+}
+async function submitBelCorrection(action){
+ const ctx=belCorrectionContext,dialog=$('belModuleCorrectionDialog');
+ if(!ctx||ctx.user!==state.user||!belCanCorrect()||belCorrectionBusy||!dialog.open)return;
+ const before=ctx.before;
+ if(action==='DELETE'&&(!before||!window.confirm('Usunąć moduł '+before.serial+' ze stanu magazynowego?')))return;
+ const after=action==='DELETE'?null:{serial:$('belCorrectionSerial').value.trim().replace(/\s+/g,'').toUpperCase(),typeId:$('belCorrectionType').value,status:$('belCorrectionStatus').value};
+ if(after&&(!/^[A-Z0-9][A-Z0-9._/-]*$/.test(after.serial)||!/\d/.test(after.serial)||!after.typeId||!['OK','NOK'].includes(after.status))){$('belCorrectionError').textContent='Sprawdź numer seryjny, typ i stan.';return;}
+ const body={kind:'MODULE_CORRECTION',action,requestId:ctx.requestId,before,after};
+ // Reuse request ID on a retry of the same operation, but not after changing input.
+ const fingerprint=JSON.stringify([action,before,after]);
+ if(ctx.fingerprint&&ctx.fingerprint!==fingerprint){ctx.requestId=crypto.randomUUID();body.requestId=ctx.requestId;}
+ ctx.fingerprint=fingerprint;
+ const controls=['belModuleCorrectionSave','belModuleCorrectionDelete','belModuleCorrectionClose','belCorrectionSerial','belCorrectionType','belCorrectionStatus'].map($);
+ belCorrectionBusy=true;controls.forEach(b=>b.disabled=true);$('belCorrectionError').textContent='';
+ try{
+  const response=await fetch('/api/fr-belleville-test',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+  const data=await response.json().catch(()=>({}));
+  if(!response.ok||!data.ok)throw Error(data.error||'Nie udało się zapisać korekty.');
+  if(state.user!==ctx.user)return;
+  // Server returns its authoritative projection; no separate stock reload is needed.
+  ++belTestSeq;belTestData=data;belTestError='';
+  window.GPBSBellevilleDocsDemo?.setTestDocuments(data.documents);
+  window.GPBSBellevilleTeamSupplyDemo?.setTestVisits(data.visits);
+  dialog.close();
+  if(isBellevilleStock()&&state.stockTab==='modules'){drawBellevilleModules();drawBellevilleTestPanel();}
+  showBelleCopyNotice(action==='DELETE'?'Moduł usunięty':'Korekta zapisana');
+ }catch(error){if(state.user===ctx.user&&dialog.open)$('belCorrectionError').textContent=error.message||'Nie udało się zapisać korekty.';}
+ finally{belCorrectionBusy=false;controls.forEach(b=>b.disabled=false);}
+}
+$('belModuleAdd').addEventListener('click',()=>openBelCorrection());
+$('tableArea').addEventListener('click',e=>{const edit=e.target.closest('[data-bel-module-edit]');if(edit){e.preventDefault();openBelCorrection(edit.dataset.belModuleEdit);}});
+$('belModuleCorrectionClose').addEventListener('click',()=>{if(!belCorrectionBusy)$('belModuleCorrectionDialog').close();});
+$('belModuleCorrectionDialog').addEventListener('cancel',e=>{if(belCorrectionBusy)e.preventDefault();});
+$('belModuleCorrectionDialog').addEventListener('close',()=>{belCorrectionContext=null;});
+$('belModuleCorrectionForm').addEventListener('submit',e=>{e.preventDefault();void submitBelCorrection(belCorrectionContext?.before?'EDIT':'ADD');});
+$('belModuleCorrectionDelete').addEventListener('click',()=>void submitBelCorrection('DELETE'));
 function drawBellevilleModules(){
  hideBelleReceiptTip();
  const area=$('tableArea'),summary=state.bellevilleModuleStatus==='sum',status=state.bellevilleModuleStatus.toUpperCase();
+ $('belModuleAdd').disabled=!belCanCorrect();
  syncModuleCategoryButtons(true);
  if(!belTestData?.moduleCatalogue){area.innerHTML='<div class="empty">'+escapeHtml(belTestError||'Wczytywanie stanów magazynowych…')+'</div>';$('tableFooter').textContent='';return;}
  const q=state.search.trim().toUpperCase(),esc=escapeHtml;
