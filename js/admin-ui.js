@@ -367,6 +367,13 @@ function transportModuleOptions(serial,existing=''){
  if(existing&&!result.some(p=>p.moduleType===existing))result.push({moduleType:existing});
  return {matches,result};
 }
+function formatManualTransportSerial(value){
+ const serial=moduleInvSerial(value);
+ return /^\d{2}(?!\/)/.test(serial)?serial.slice(0,2)+'/'+serial.slice(2):serial;
+}
+function validManualTransportSerial(serial){
+ return /^\d{2}\/[A-Z0-9][A-Z0-9._-]*$/.test(serial)&&/\d/.test(serial.slice(3));
+}
 function refreshTransportModuleTypes(preserve=true){
  const input=bel('belModuleSerial'),select=bel('belModuleType'),serial=moduleInvSerial(input.value),previous=preserve?select.value:'';
  fillTransportSerial(bel('belModuleSerialPreview'),serial);
@@ -374,14 +381,17 @@ function refreshTransportModuleTypes(preserve=true){
  const {matches,result}=transportModuleOptions(serial,previous&&transportModuleEdit?.originalSerial===serial?previous:'');
  select.replaceChildren(new Option('Typ',''));
  for(const p of result)select.append(new Option(p.moduleType,p.moduleType));
- select.value=previous&&result.some(p=>p.moduleType===previous)?previous:matches.length&&result.length===1?result[0].moduleType:'';
+ const explicitlySelected=transportModuleEdit?.manualType===previous;
+ const unchangedExisting=transportModuleEdit?.originalSerial===serial&&previous;
+ select.value=previous&&result.some(p=>p.moduleType===previous)&&(explicitlySelected||unchangedExisting)?previous:matches.length&&result.length===1?result[0].moduleType:'';
+ if(transportModuleEdit?.manualType&&select.value!==transportModuleEdit.manualType)transportModuleEdit.manualType=null;
  bel('belModuleTypeHint').textContent=matches.length>1?'Prefiks pasuje do kilku typów. Wybierz właściwy.':serial&&matches.length===0?'Nie rozpoznano prefiksu. Wybierz typ ręcznie.':'';
 }
 function openTransportModule(scan=true,existingSerial=null){
  const s=getBellevilleSession();if(!s||bellevilleView!=='operation'||belTab!=='modules'||!canBellevilleOperation(belDirection))return;
  const existing=existingSerial?s.operations[belDirection].modules.find(x=>x.serial===existingSerial):null;
  if(existingSerial&&!existing)return;
- transportModuleEdit={teamId:s.teamId,startedAt:s.startedAt,direction:belDirection,originalSerial:existing?.serial||null};
+ transportModuleEdit={teamId:s.teamId,startedAt:s.startedAt,direction:belDirection,originalSerial:existing?.serial||null,manualSerial:!scan&&!existing,manualType:null};
  bel('belModuleScanTitle').textContent=existing?'Edytuj moduł':scan?'Skanowanie modułu':'Dodaj moduł ręcznie';
  setTransportModuleStep(scan?'modes':'review');
  clearTransportOcrChoices();
@@ -405,7 +415,7 @@ function acceptTransportSerial(value){
  if(!moduleInvValidSerial(serial)||!/\d/.test(serial)){setTransportModuleStep('review');bel('belModuleScanStatus').textContent='Nieprawidłowy numer. Wpisz go ręcznie.';return;}
  if(supplyCatalog().some(p=>(p.kody||[]).some(k=>moduleInvSerial(k)===serial))){setTransportModuleStep('review');bel('belModuleScanStatus').textContent='To kod części, nie modułu.';return;}
  clearTransportOcrChoices();
- setTransportModuleStep('review');bel('belModuleSerial').value=serial;refreshTransportModuleTypes(false);
+ setTransportModuleStep('review');if(transportModuleEdit){transportModuleEdit.manualSerial=false;transportModuleEdit.manualType=null;}bel('belModuleSerial').value=serial;refreshTransportModuleTypes(false);
 }
 function showTransportOcrResults(values){
  const serials=[...new Set(values.map(moduleInvSerial))].filter(s=>moduleInvValidSerial(s)&&/\d/.test(s)&&!supplyCatalog().some(p=>(p.kody||[]).some(k=>moduleInvSerial(k)===s)));
@@ -444,6 +454,7 @@ function chooseTransportScanMode(mode){
 function submitTransportModule(event){
  event.preventDefault();if(transportModuleStep!=='review')return;
  const serial=moduleInvSerial(bel('belModuleSerial').value),type=bel('belModuleType').value;
+ if(transportModuleEdit?.manualSerial&&!validManualTransportSerial(serial)){bel('belModuleScanStatus').textContent='Wpisz dwie cyfry roku, ukośnik i numer seryjny.';return;}
  if(!moduleInvValidSerial(serial)||!/\d/.test(serial)||!type){bel('belModuleScanStatus').textContent='Sprawdź numer seryjny i typ.';return;}
  if(supplyCatalog().some(p=>(p.kody||[]).some(k=>moduleInvSerial(k)===serial))){bel('belModuleScanStatus').textContent='To kod części, nie modułu.';return;}
  const s=getBellevilleSession(),edit=transportModuleEdit;if(!s||!edit||bellevilleView!=='operation'||belDirection!==edit.direction||s.teamId!==edit.teamId||s.startedAt!==edit.startedAt||!canBellevilleOperation(edit.direction))return;
@@ -1254,7 +1265,20 @@ document.addEventListener('DOMContentLoaded', () => {
   bel('belModuleCapture').addEventListener('click',captureModuleOcr);
   bel('belModuleChooseOK').addEventListener('click',()=>saveTransportModuleStatus('OK'));
   bel('belModuleChooseNOK').addEventListener('click',()=>saveTransportModuleStatus('NOK'));
-  bel('belModuleSerial').addEventListener('input',()=>{clearTransportOcrChoices();refreshTransportModuleTypes();});
+  bel('belModuleType').addEventListener('change',()=>{if(transportModuleEdit)transportModuleEdit.manualType=bel('belModuleType').value||null;});
+  bel('belModuleSerial').addEventListener('input',event=>{
+   if(event.isComposing)return;
+   const input=bel('belModuleSerial'),raw=input.value;
+   if(transportModuleEdit)transportModuleEdit.manualSerial=true;
+   const deletion=String(event.inputType||'').startsWith('delete');
+   const formatted=deletion&&/^\d{2}$/.test(raw)?raw:formatManualTransportSerial(raw);
+   if(raw!==formatted){
+    const pos=input.selectionStart;
+    input.value=formatted;
+    if(pos!==null){const next=Math.min(formatted.length,formatManualTransportSerial(raw.slice(0,pos)).length);input.setSelectionRange(next,next);}
+   }
+   clearTransportOcrChoices();refreshTransportModuleTypes();
+  });
   bel('belModuleScanForm').addEventListener('submit',submitTransportModule);
   bel('belModuleScanDialog').addEventListener('close',()=>{if(!bel('belModuleScanDialog').open){void stopModuleCapture();transportModuleEdit=null;clearTransportOcrChoices();setTransportModuleStep('modes');}});
   document.addEventListener('visibilitychange',()=>{if(document.hidden&&bel('belModuleScanDialog').open&&transportModuleStep==='camera'){void stopModuleCapture();setTransportModuleStep('modes');}});
