@@ -4168,6 +4168,7 @@ function updateOfficeNoteControls(){
   const ctx=officeNoteContext,ready=Boolean(ctx?.ready&&officeNoteActive(ctx));
   $('officeHelpNote').disabled=!ready||officeNoteBusy;
   $('officeHelpNoteSave').disabled=!ready||officeNoteBusy||$('officeHelpNote').value===ctx?.saved;
+  updateOfficeInstructionControls();
 }
 async function loadOfficeNote(ctx){
   try{
@@ -4177,8 +4178,14 @@ async function loadOfficeNote(ctx){
     if(!response.ok||!data.ok)throw Error(data.error||'Nie udało się odczytać notatki.');
     ctx.saved=data.note;ctx.revision=data.revision;ctx.ready=true;
     $('officeHelpNote').value=data.note;$('officeHelpNoteStatus').textContent='';
+    if(Number.isSafeInteger(data.instructionRevision)&&(data.instruction===null||typeof data.instruction==='string')){
+      ctx.instructionReady=true;ctx.instructionRevision=data.instructionRevision;
+      ctx.instructionSaved=data.instruction??ctx.defaultInstruction;
+      renderOfficeInstruction(ctx.instructionSaved);
+      $('officeHelpInstructionStatus').textContent='';
+    }else $('officeHelpInstructionStatus').textContent='Edycja instrukcji wymaga aktualnej wersji serwera.';
     rememberOfficeNote(ctx.key,data.note);
-  }catch(error){if(officeNoteActive(ctx))$('officeHelpNoteStatus').textContent=error.message;}
+  }catch(error){if(officeNoteActive(ctx)){$('officeHelpNoteStatus').textContent=error.message;$('officeHelpInstructionStatus').textContent='Nie udało się odczytać zapisanej instrukcji.';}}
   finally{if(officeNoteActive(ctx))updateOfficeNoteControls();}
 }
 async function saveOfficeNote(){
@@ -4199,8 +4206,10 @@ async function saveOfficeNote(){
 async function closeOfficeHelp(){
   if(officeNoteBusy)return;
   const ctx=officeNoteContext;
-  if(ctx?.ready&&$('officeHelpNote').value!==ctx.saved){
-    if(!await window.GPBSDialogs.confirm('Zamknąć bez zapisania zmian w notatce?','Niezapisana notatka'))return;
+  const noteDirty=ctx?.ready&&$('officeHelpNote').value!==ctx.saved;
+  const instructionDirty=ctx?.editing&&$('officeHelpInstructionEdit').value!==ctx.instructionSaved;
+  if(noteDirty||instructionDirty){
+    if(!await window.GPBSDialogs.confirm('Zamknąć bez zapisania zmian?','Niezapisane zmiany'))return;
     if(ctx!==officeNoteContext||officeNoteBusy)return;
   }
   $('officeHelpDialog').close();
@@ -4212,29 +4221,100 @@ function currentOfficeHelp(){
   if(isBellevilleTeamSupplyDemo())return window.GPBSOfficeHelp?.bellevilleSupply;
   return null;
 }
+function officeInstructionText(entry){
+  if(!entry)return '';
+  return entry.sections.map(section=>['## '+section.title,section.text||'',...(section.items||[]).map(item=>'- '+item)].filter(Boolean).join('\n')).join('\n\n');
+}
+function renderOfficeInstruction(value){
+  const content=$('officeHelpContent');content.replaceChildren();
+  if(!String(value||'').trim()){
+    const p=document.createElement('p');p.textContent='Instrukcja tej zakładki nie została jeszcze uzupełniona.';content.append(p);return;
+  }
+  let block=content,list=null;
+  for(const raw of String(value).split(/\r?\n/)){
+    const line=raw.trim();
+    if(!line){list=null;continue;}
+    if(/^#{1,3}\s+/.test(line)){
+      block=document.createElement('section');const h=document.createElement('h3');
+      h.textContent=line.replace(/^#{1,3}\s+/,'');block.append(h);content.append(block);list=null;
+    }else if(/^[-•]\s+/.test(line)){
+      if(!list){list=document.createElement('ul');block.append(list);}
+      const li=document.createElement('li');li.textContent=line.replace(/^[-•]\s+/,'');list.append(li);
+    }else{
+      list=null;const p=document.createElement('p');p.textContent=line;block.append(p);
+    }
+  }
+}
+function updateOfficeInstructionControls(){
+  const ctx=officeNoteContext,active=Boolean(ctx&&officeNoteActive(ctx)),ready=Boolean(active&&ctx.instructionReady),editing=Boolean(active&&ctx.editing);
+  const input=$('officeHelpInstructionEdit');
+  $('officeHelpEdit').disabled=!ready||officeNoteBusy||editing;
+  $('officeHelpPrint').disabled=!ready||officeNoteBusy||editing;
+  $('officeHelpContent').classList.toggle('hidden',editing);
+  $('officeHelpEditor').classList.toggle('hidden',!editing);
+  input.disabled=!editing||officeNoteBusy;
+  $('officeHelpInstructionSave').disabled=!editing||officeNoteBusy||!input.value.trim()||input.value===ctx?.instructionSaved;
+  $('officeHelpInstructionCancel').disabled=officeNoteBusy;
+}
+function editOfficeInstruction(){
+  const ctx=officeNoteContext;
+  if(!ctx?.instructionReady||!officeNoteActive(ctx)||officeNoteBusy||ctx.editing)return;
+  ctx.editing=true;$('officeHelpInstructionEdit').value=ctx.instructionSaved;
+  $('officeHelpInstructionStatus').textContent='';updateOfficeInstructionControls();$('officeHelpInstructionEdit').focus();
+}
+async function cancelOfficeInstruction(){
+  const ctx=officeNoteContext;if(!ctx?.editing||!officeNoteActive(ctx)||officeNoteBusy)return;
+  if($('officeHelpInstructionEdit').value!==ctx.instructionSaved&&!await window.GPBSDialogs.confirm('Odrzucić niezapisane zmiany instrukcji?','Edycja instrukcji'))return;
+  if(!officeNoteActive(ctx)||officeNoteBusy)return;
+  ctx.editing=false;$('officeHelpInstructionEdit').value='';$('officeHelpInstructionStatus').textContent='';updateOfficeInstructionControls();$('officeHelpEdit').focus();
+}
+async function saveOfficeInstruction(){
+  const ctx=officeNoteContext;if(!ctx?.instructionReady||!ctx.editing||!officeNoteActive(ctx)||officeNoteBusy)return;
+  const value=$('officeHelpInstructionEdit').value;
+  if(!value.trim()||value===ctx.instructionSaved||value.length>10000)return;
+  officeNoteBusy=true;updateOfficeNoteControls();$('officeHelpInstructionStatus').textContent='Zapisywanie…';
+  try{
+    const response=await fetch('/api/office-help-notes',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({kind:'instruction',view:ctx.key,note:value,revision:ctx.instructionRevision})});
+    const data=await response.json().catch(()=>({}));
+    if(!officeNoteActive(ctx))return;
+    if(!response.ok||!data.ok)throw Error(data.error||'Nie udało się zapisać instrukcji.');
+    ctx.instructionSaved=value;ctx.instructionRevision=data.revision;ctx.editing=false;
+    renderOfficeInstruction(value);$('officeHelpInstructionEdit').value='';$('officeHelpInstructionStatus').textContent='Zapisano instrukcję.';
+  }catch(error){if(officeNoteActive(ctx))$('officeHelpInstructionStatus').textContent=error.message;}
+  finally{officeNoteBusy=false;updateOfficeNoteControls();}
+}
+function printOfficeInstruction(){
+  const ctx=officeNoteContext;if(!ctx?.instructionReady||!officeNoteActive(ctx)||ctx.editing||officeNoteBusy)return;
+  const popup=window.open('','_blank');
+  if(!popup){$('officeHelpInstructionStatus').textContent='Przeglądarka zablokowała okno wydruku. Zezwól na wyskakujące okna.';return;}
+  try{
+    popup.opener=null;
+    const doc=popup.document;
+    doc.open();doc.write('<!doctype html><html lang="pl"><head><meta charset="utf-8"><title>GPBS Storage – instrukcja</title><style>@page{size:A4 portrait;margin:14mm}body{font:11pt/1.45 Arial,sans-serif;color:#222;margin:0}header{border-bottom:1px solid #bbb;padding-bottom:8px;margin-bottom:16px}header small{font-size:9pt;color:#666}h1{font-size:18pt;margin:4px 0}section{margin:14px 0}h3{font-size:12pt;margin:0 0 5px;break-after:avoid}p{margin:0 0 5px;orphans:3;widows:3}ul{margin:0 0 5px;padding-left:22px}li{margin:0 0 4px;break-inside:avoid}.notes{border-top:1px solid #bbb;padding-top:12px}.notes p{white-space:pre-wrap;overflow-wrap:anywhere}</style></head><body></body></html>');doc.close();
+    const header=doc.createElement('header'),brand=doc.createElement('small'),title=doc.createElement('h1');
+    brand.textContent='GPBS STORAGE · INFORMACJE';title.textContent=$('officeHelpTitle').textContent;header.append(brand,title);doc.body.append(header);
+    const content=doc.createElement('main');
+    for(const node of $('officeHelpContent').childNodes)content.append(doc.importNode(node,true));
+    doc.body.append(content);
+    const note=$('officeHelpNote').value;
+    if(note.trim()){
+      const section=doc.createElement('section'),h=doc.createElement('h3'),p=doc.createElement('p');
+      section.className='notes';h.textContent='Moje notatki';p.textContent=note;section.append(h,p);doc.body.append(section);
+    }
+    popup.focus();popup.print();
+  }catch(error){popup.close();$('officeHelpInstructionStatus').textContent='Nie udało się przygotować wydruku.';}
+}
 function openOfficeHelp(){
   if(!belTestOwner()||officeNoteBusy||$('officeHelpDialog').open)return;
-  const entry=currentOfficeHelp(),dialog=$('officeHelpDialog'),content=$('officeHelpContent');
+  const entry=currentOfficeHelp(),dialog=$('officeHelpDialog');
   $('officeHelpTitle').textContent=entry?.title||(state.view==='home'?'Pulpit':$('pageTitle').textContent||'Informacje');
-  content.replaceChildren();
-  if(entry){
-    for(const section of entry.sections){
-      const block=document.createElement('section'),heading=document.createElement('h3');
-      heading.textContent=section.title;block.append(heading);
-      if(section.text){const p=document.createElement('p');p.textContent=section.text;block.append(p);}
-      if(section.items?.length){
-        const list=document.createElement('ul');
-        for(const item of section.items){const li=document.createElement('li');li.textContent=item;list.append(li);}
-        block.append(list);
-      }
-      content.append(block);
-    }
-  }else{
-    const p=document.createElement('p');p.textContent='Instrukcja tej zakładki nie została jeszcze uzupełniona.';content.append(p);
-  }
-  if(!dialog.open)dialog.showModal();
-  const ctx={key:officeHelpViewKey(),user:state.user,ready:false,saved:'',revision:0};
-  officeNoteContext=ctx;$('officeHelpNote').value='';$('officeHelpNoteStatus').textContent='Wczytywanie notatki…';updateOfficeNoteControls();updateOfficeNoteIndicator();void loadOfficeNote(ctx);
+  const defaultInstruction=officeInstructionText(entry);
+  renderOfficeInstruction(defaultInstruction);
+  const ctx={key:officeHelpViewKey(),user:state.user,ready:false,saved:'',revision:0,defaultInstruction,instructionSaved:defaultInstruction,instructionReady:false,instructionRevision:0,editing:false};
+  officeNoteContext=ctx;
+  $('officeHelpInstructionEdit').value='';$('officeHelpInstructionStatus').textContent='Wczytywanie instrukcji…';
+  $('officeHelpNote').value='';$('officeHelpNoteStatus').textContent='Wczytywanie notatki…';
+  dialog.showModal();updateOfficeNoteControls();updateOfficeNoteIndicator();void loadOfficeNote(ctx);
 }
 document.querySelectorAll('[data-office-help]').forEach(button=>button.addEventListener('click',openOfficeHelp));
 $('officeHelpClose').addEventListener('click',()=>void closeOfficeHelp());
@@ -4243,6 +4323,11 @@ $('officeHelpDialog').addEventListener('cancel',e=>{e.preventDefault();void clos
 $('officeHelpDialog').addEventListener('close',()=>{if(!$('officeHelpDialog').open){officeNoteContext=null;$('officeHelpNote').value='';$('officeHelpNoteStatus').textContent='';updateOfficeNoteIndicator();}});
 $('officeHelpNote').addEventListener('input',updateOfficeNoteControls);
 $('officeHelpNoteSave').addEventListener('click',()=>void saveOfficeNote());
+$('officeHelpEdit').addEventListener('click',editOfficeInstruction);
+$('officeHelpPrint').addEventListener('click',printOfficeInstruction);
+$('officeHelpInstructionEdit').addEventListener('input',updateOfficeInstructionControls);
+$('officeHelpInstructionSave').addEventListener('click',()=>void saveOfficeInstruction());
+$('officeHelpInstructionCancel').addEventListener('click',()=>void cancelOfficeInstruction());
 function isBellevilleCarriers(){
   return Boolean(window.GPBSBellevilleCmrCarriers&&state.preview?.type==='module'&&
     state.preview.key==='carriers'&&state.preview.warehouseKey==='belleville');
