@@ -83,5 +83,46 @@ window.GPBSOfficeHelp={
         'Nie ma jeszcze historii zamówień ani automatycznego śledzenia realizacji. Zapis minimum to jedyny zapis ustawień z tej zakładki; przygotowanie zamówienia nie tworzy PZ ani WZ.'
       ]}
     ]
+  },
+  bellevilleSupply:{
+    title:'Zaopatrzenie ekipy — Belleville',
+    sections:[
+      {title:'Do czego służy ta zakładka?',text:'Historia wizyt ekip w magazynie Belleville. Jedna wizyta ZE (np. ZE-0001) obejmuje zarówno zwroty części przez ekipę do magazynu, jak i wydanie części magazynowych ekipie. Nie trzeba szukać tych operacji w dwóch osobnych dokumentach. W Office ta zakładka służy do przeglądania, wyszukiwania, wydruku i eksportu wizyt.'},
+      {title:'Lista wizyt',items:[
+        'Nr — numer dokumentu ZE. Ikona ołówka oznacza, że wizyta zawiera komentarz.',
+        'Tydzień, Data i godzina — informacje o terminie wizyty.',
+        'Ekipa — zespół, który zwrócił lub odebrał części.',
+        'Przyjęto (zielony) i Wydano (niebieski) — liczba różnych pozycji z dodatnią ilością w danym kierunku, a nie liczba sztuk. Ta sama część może być przyjęta i wydana podczas jednej wizyty.',
+        'Obsługiwał — pracownik magazynu obsługujący wizytę.',
+        'Licznik w prawym górnym rogu pokazuje liczbę wizyt; przy aktywnym filtrze pokazuje liczbę wyników i wszystkich wczytanych wizyt.',
+        'Wyszukiwarka obejmuje numer dokumentu, datę, ekipę, magazyniera, magazyn, SAP, nazwę części, komentarz oraz dane rozbieżności. Wynik wyszukiwania pokazuje całą pasującą wizytę.'
+      ]},
+      {title:'Szczegóły wizyty',items:[
+        'Kliknij „Szczegóły”, aby rozwinąć listę części. „Zwiń” zamyka szczegóły; jednocześnie rozwinięta jest jedna wizyta.',
+        'W tabeli szczegółów widać SAP, nazwę części, liczbę sztuk przyjętych i wydanych. Kreska oznacza brak ilości w danym kierunku. Wiersz RAZEM sumuje sztuki osobno dla przyjęć i wydań.',
+        'Komentarz z wizyty, jeżeli istnieje, znajduje się obok tabeli części. Nieprawidłowości są wyświetlane osobno, wraz z wyjaśnieniem i informacją o osobie, która je zapisała.'
+      ]},
+      {title:'Rozbieżności magazynowe',items:[
+        'Jeżeli zapis wizyty zawiera nieprawidłowości, np. wydano więcej części, niż wynosił stan przed wydaniem, system pokazuje szczegóły rozbieżności.',
+        'Administrator JJ może użyć „Wyjaśnij” w powiadomieniach i zapisać osobne wyjaśnienie. Wyjaśnienie nie zastępuje zwykłego komentarza ani nie zmienia ilości na dokumencie.',
+        'Po zapisaniu wyjaśnienia powiadomienie o oczekującej rozbieżności znika, a treść pozostaje w szczegółach wizyty i na wydruku.'
+      ]},
+      {title:'Drukowanie dokumentu ZE',items:[
+        'Przycisk „Drukuj” otwiera podgląd A4 w pionie. Dokument zawiera logo GPBS, numer ZE, magazyn, tydzień, datę, ekipę i pracownika obsługującego.',
+        'Wydruk obejmuje wszystkie pozycje, ilości przyjęte i wydane, podsumowanie liczby pozycji, oddzielne nieprawidłowości oraz komentarz, jeśli występują.',
+        'Na dole pozostaje miejsce na odręczne uwagi i podpisy magazyniera oraz przedstawiciela ekipy. W oknie drukowania można wydrukować dokument lub zapisać go jako PDF.',
+        'Aktualne wydruki są oznaczone jako wzór i dane fikcyjne; nie są rzeczywistymi dokumentami magazynowymi.'
+      ]},
+      {title:'Eksport wizyt do Excela',items:[
+        'Kliknij „Eksport” w prawym górnym rogu, aby pobrać CSV zgodny z Excelem. Bez filtra eksport obejmuje wszystkie wczytane wizyty; z filtrem tylko pasujące wizyty.',
+        'Każda pozycja części zajmuje osobny wiersz z numerem ZE, tygodniem, datą, godziną, ekipą, magazynem, pracownikiem, SAP, nazwą, przyjętą i wydaną ilością. Komentarz, nieprawidłowości oraz wyjaśnienie mają osobne kolumny. Dane wizyty powtarzają się przy jej kolejnych częściach.',
+        'Dane testowe lub pokazowe są oznaczone w pliku. Eksport korzysta z już wczytanych danych, nie zapisuje dokumentów ani nie zmienia stanów.'
+      ]},
+      {title:'Dane testowe i synchronizacja',items:[
+        'Aktualnie historia korzysta z wydzielonej ewidencji D1 TEST Belleville; przy braku dostępu do niej może pojawić się wizyta pokazowa. Nie jest to produkcyjna historia zaopatrzenia.',
+        'Panel danych testowych umożliwia odświeżenie. Administrator JJ może również wyczyścić wszystkie dane testowe Belleville; to nie jest usunięcie tylko jednej wizyty. Dane rzeczywiste pozostają bez zmian.',
+        'Wyszukiwanie, licznik, rozwijanie szczegółów, druk i eksport pracują na wczytanych danych lokalnie. Odczyt danych odbywa się przy wejściu do zakładki lub jej odświeżeniu; zapis wyjaśnienia jest odrębną operacją w D1 TEST.'
+      ]}
+    ]
   }
 };
