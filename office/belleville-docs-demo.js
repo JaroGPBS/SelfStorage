@@ -161,6 +161,22 @@
     '<tr><td>'+escape(part.sap)+'</td><td>'+escape(part.name)+'</td>'+
     '<td class="num">'+escape(part.qty)+'</td></tr>'
   ).join('');
+  function irregularities(doc,print=false){
+    if(!doc.discrepancies?.length)return '';
+    const items=doc.discrepancies.map(x=>{
+      const description=x.kind==='PART'
+        ?[x.name,x.sap?'('+x.sap+')':''].filter(Boolean).join(' ')+': stan przed wydaniem '+x.stockBefore+' szt., wydano '+x.issued+' szt., brak '+x.shortage+' szt.'
+        :[x.type,x.serial].filter(Boolean).join(' · ')+': '+(x.reason||'Rozbieżność modułu');
+      return '<div class="bel-doc-irregularity-item">'+escape(description)+'</div>';
+    }).join('');
+    const explanation=doc.discrepancyComment;
+    return '<section class="bel-doc-irregularities'+(print?' bel-doc-irregularities-print':'')+'">'+
+      '<h3>Nieprawidłowości</h3>'+items+
+      '<div class="bel-doc-irregularity-explanation"><strong>Wyjaśnienie</strong>'+
+      '<p>'+escape(explanation?.text||'Oczekuje na wyjaśnienie.')+'</p>'+
+      (explanation?'<small>'+escape([explanation.worker,explanation.date,explanation.time].filter(Boolean).join(' · '))+'</small>':'')+
+      '</div></section>';
+  }
   const details=doc=>{
     const linked=related(doc);
     const modules=doc.modules.length
@@ -192,6 +208,7 @@
         modules+'</section>'+
       '<section class="belleville-doc-section"><h3>Części — '+doc.parts.length+' '+(doc.parts.length===1?'pozycja':'pozycje')+'</h3>'+
         parts+'</section>'+
+      irregularities(doc)+
       '<div class="belleville-doc-actions">'+
         (linked?'<button type="button" class="belleville-doc-action" data-belleville-demo-related="'+
           escape(linked.id)+'">Zobacz powiązaną '+linked.direction+' · '+escape(linked.id)+'</button>':'')+
@@ -203,7 +220,8 @@
   const matches=(doc,term)=>{
     if(!term)return true;
     const haystack=[doc.id,doc.week,doc.date,doc.time,doc.route,doc.carrier,
-      doc.driver,doc.truck,doc.trailer,doc.worker,doc.comment,
+      doc.driver,doc.truck,doc.trailer,doc.worker,doc.comment,doc.discrepancyComment?.text,
+      ...(doc.discrepancies||[]).flatMap(x=>[x.name,x.sap,x.serial,x.type,x.reason]),
       ...doc.modules.flatMap(m=>[m.type,m.status,m.serial]),
       ...doc.parts.flatMap(p=>[p.sap,p.name,p.qty])
     ].join(' ').toLocaleLowerCase('pl');
@@ -324,6 +342,7 @@
             '</table>'+
           '</section>'+
         '</div>'+
+        irregularities(doc,true)+
         '<div class="doc-print-bottom">'+
           '<div class="doc-print-notes"><strong>Dodatkowe informacje</strong><p>'+
             escape(doc.comment||'Brak dodatkowych informacji.')+'</p>'+
