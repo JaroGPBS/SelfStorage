@@ -263,7 +263,7 @@ function showBellevilleView(view){
   bel('belSupplyStart').textContent=getSupplyDraft()?'Wznów zaopatrzenie ekip':'Zaopatrzenie ekip';
  }else if(view==='visit'){
   const s=getBellevilleSession();if(!s){showBellevilleView('menu');return;}
-  bel('belVisitRoute').textContent=s.route;
+  bel('belMainTitle').textContent='Belleville · '+s.route;
   for(const button of document.querySelectorAll('[data-bel-enter]')){
    const dir=button.dataset.belEnter;button.classList.toggle('hidden',!canBellevilleOperation(dir));
    button.textContent=(dir==='PZ'?'Przyjęcie':'Wydanie')+(s.operations[dir].done?' ✓':'');
@@ -557,7 +557,7 @@ async function cancelBellevilleVisit(){
  if(!await belMessage(CANCEL_VISIT_MESSAGE+' Dotyczy to zarówno przyjęcia, jak i wydania w ramach tej wizyty.',true,{title:'Anulowanie wizyty'}))return;
  const current=getBellevilleSession();if(belTestSaving||current?.teamId!==draft.teamId||current?.startedAt!==draft.startedAt||JSON.stringify(current)!==JSON.stringify(draft))return;
  if(!clearBellevilleSession())return;
- bel('bellevilleTransportForm').reset();bel('belRows').replaceChildren();bel('belVisitRoute').textContent='';bel('bellevilleOperationRoute').textContent='';
+ bel('bellevilleTransportForm').reset();bel('belRows').replaceChildren();bel('bellevilleOperationRoute').textContent='';
  transportModuleEdit=null;transportPartContext=null;transportPartSelection=null;
  bel('bellevilleInfo').classList.add('hidden');showBellevilleView('menu');
 }
