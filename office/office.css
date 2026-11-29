@@ -8789,13 +8789,14 @@
   white-space:nowrap;
 }
 .app.view-stocks.view-belleville-stock.view-modules .belleville-serial-grid th{
+  padding-bottom:4px;
   background:#f3f5f7;
   color:#344353;
   font-weight:800;
   letter-spacing:.02em;
 }
 .app.view-stocks.view-belleville-stock.view-modules .belleville-serial-grid th .belleville-serial-type{
-  font-size:1.16em;
+  font-size:1.08em;
   line-height:1;
   vertical-align:baseline;
 }
