@@ -1853,3 +1853,11 @@ tr:hover td{background:#ffffff04}
 #moduleCatalogDialog input,#moduleCatalogDialog select{width:100%}
 #moduleCatalogDialog .dialog-actions{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:22px}
 #moduleCatalogDialogError{margin:12px 0 0}
+
+/* Shared document templates */
+.cmr-template-panel{max-width:780px}
+.cmr-template-content{padding:18px 22px}
+.cmr-template-content>strong{font-size:16px;overflow-wrap:anywhere}
+.cmr-template-content>.hint{margin:8px 0 0}
+.cmr-template-actions{display:flex;flex-wrap:wrap;gap:8px;margin:18px 0}
+#cmrTemplateDelete{color:#e0525d}
