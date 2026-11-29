@@ -47,5 +47,41 @@ window.GPBSOfficeHelp={
       ]},
       {title:'Stan wdrożenia i zapis danych',text:'Katalog części jest rzeczywisty i odczytywany z danych Belleville lub wspólnego katalogu FR. Lista modułów korzysta obecnie z danych demonstracyjnych lub testowych, a nie z pełnej produkcyjnej ewidencji przyjęć. Kolejka demonstracyjna modułów jest zapisywana lokalnie w przeglądarce; w trybie testowym dodanie lub zatwierdzenie pozycji zapisuje status kolejki w danych testowych. Wybieranie etykiet, ustawianie ilości i podgląd nie zapisują stanów magazynowych. Kolejka części pozostaje w pamięci bieżącej sesji.'}
     ]
+  },
+  bellevilleOrders:{
+    title:'Do zamówienia — Belleville',
+    sections:[
+      {title:'Do czego służy ta zakładka?',text:'Kontrola zapasów części Belleville i przygotowywanie zapotrzebowania dla biura. Możesz określić indywidualne minimum każdej części, sprawdzić, które pozycje wymagają uzupełnienia, i ręcznie przygotować listę ilości do zamówienia. Zakładka nie składa zamówienia u dostawcy ani nie zmienia stanów magazynowych.'},
+      {title:'Kolumny i wyszukiwanie',items:[
+        'Indeks SAP i Nazwa części — identyfikacja pozycji z katalogu.',
+        'Stan aktualny — ilość części z wczytanych danych magazynowych; kreska oznacza brak danych o stanie. W aktualnym trybie testowym ilości pochodzą z testowej ewidencji Belleville.',
+        'Minimum — indywidualny próg uzupełnienia zapasu, zapisany oddzielnie od stanów magazynowych.',
+        'Status — automatyczna informacja na podstawie minimum i aktualnego stanu.',
+        'Zamówić — ilość, którą samodzielnie wpisujesz do projektu zamówienia.',
+        'Wyszukiwarka filtruje po indeksie SAP, nazwie lub tekście statusu. Filtrowanie nie usuwa już wpisanych ilości, a dokument obejmuje także wybrane pozycje niewidoczne pod aktualnym filtrem.'
+      ]},
+      {title:'Minimum i statusy',items:[
+        'Wpisz minimum jako liczbę całkowitą od 0 do 99999. Enter lub opuszczenie zmienionego pola zatwierdza zapis w D1. Puste pole usuwa ustawione minimum; zero jest prawidłowym minimum, a nie pustą wartością.',
+        'Do zamówienia (czerwony) — stan jest równy minimum lub niższy.',
+        'Stan OK (zielony) — stan jest większy od minimum.',
+        'Według potrzeb (niebieski) — minimum nie zostało ustawione.',
+        'Brak danych o stanie (szary) — minimum jest ustawione, ale aktualna ilość nie jest dostępna.',
+        'Minimum nie wylicza automatycznie ilości do zamówienia. Możesz zamówić również część ze statusem Stan OK lub Według potrzeb.'
+      ]},
+      {title:'Przygotowanie zamówienia',items:[
+        'W kolumnie „Zamówić” wpisz potrzebne ilości (od 0 do 99999 sztuk). Zero lub puste pole usuwa pozycję z projektu. Uwzględniane są wyłącznie ilości większe od zera.',
+        'Licznik „Do zamówienia” pokazuje liczbę wybranych pozycji, a nie sumę sztuk. Przyciski eksportu odblokowują się po wpisaniu co najmniej jednej dodatniej ilości; e-mail wymaga dodatkowego uprawnienia.',
+        'Kopiuj zamówienie — kopiuje listę SAP, nazw i ilości do schowka. Jeżeli kopiowanie jest niedostępne, pojawia się pole tekstowe do ręcznego skopiowania.',
+        'Generuj PDF — otwiera podgląd projektu zamówienia z logo GPBS, magazynem oraz tabelą SAP, nazw i ilości. Użyj funkcji drukowania i zapisu jako PDF.',
+        'Generuj e-mail — na koncie administratora JJ otwiera przygotowanie wiadomości z PDF-em w załączniku. Uzupełnij odbiorcę, sprawdź temat i treść, zapisz wiadomość EML, a następnie otwórz i wyślij ją ręcznie w Outlooku. Sam przycisk nie wysyła poczty.'
+      ]},
+      {title:'Zapis danych, dostęp i aktualny tryb testowy',items:[
+        'Katalog części i ustawienia minimów korzystają z D1. Aktualnie widoczne ilości w trybie testowym są pobierane z ewidencji testowej Belleville; nie należy traktować ich jako potwierdzonych stanów produkcyjnych.',
+        'Minimum jest ustawieniem magazynu i części, zapisywanym w osobnej tabeli D1. Zmiana progu nie zmienia ilości w magazynie. Minima nie są wydzielone jako testowe.',
+        'Edycja minimum wymaga uprawnień do części i rzeczywistego magazynu Belleville. Bez dostępnego magazynu system korzysta ze wspólnego katalogu FR i nie umożliwia edycji minimów. Pozycje wyłącznie testowe bez identyfikatora rzeczywistej części mogą nie pozwolić na zapis minimum.',
+        'Ilości zamówienia, wyszukiwanie, licznik i przygotowanie dokumentu działają lokalnie. Projekt pozostaje w pamięci bieżącej sesji i jest zachowany przy ponownym wczytaniu katalogu w tym samym zakresie konta i magazynu, ale odświeżenie całej aplikacji usuwa projekt. Wygenerowanie dokumentu nie czyści ilości.',
+        'Nie ma jeszcze historii zamówień ani automatycznego śledzenia realizacji. Zapis minimum to jedyny zapis ustawień z tej zakładki; przygotowanie zamówienia nie tworzy PZ ani WZ.'
+      ]}
+    ]
   }
 };
