@@ -158,5 +158,57 @@ window.GPBSOfficeHelp={
         'Wyszukiwanie i rozwijanie szczegółów odbywają się lokalnie, na wcześniej pobranych danych, bez kolejnego odczytu D1. Przeglądanie historii nie zapisuje danych.'
       ]}
     ]
+  },
+  bellevilleIssues:{
+    title:'Wydania (WZ) — Belleville',
+    sections:[
+      {title:'Do czego służy ta zakładka?',text:'Historia wydań zewnętrznych modułów i części z magazynu Belleville, np. załadunku samochodu na trasę. Dokument WZ powstaje po zapisaniu operacji wydania w aplikacji magazynowej. Office umożliwia przeglądanie dokumentów, przygotowanie wydruku WZ i CMR. Nie służy do ponownego wydawania towaru ani edycji zapisanych ilości.'},
+      {title:'Lista dokumentów WZ',items:[
+        'Numer WZ — identyfikator dokumentu. Obecne dokumenty testowe mają numery WZ-TEST-XXXX. Ikona ołówka informuje o dodatkowym komentarzu zapisanym w dokumencie.',
+        'Tydz. — numer tygodnia, w którym wykonano operację. Trasa — oznaczenie trasy transportowej.',
+        'Data i godzina — termin wydania. Najnowsze dokumenty znajdują się na górze.',
+        'Moduły — łączna liczba wydanych modułów w sztukach. Części — liczba pozycji na liście części, nie suma wydanych sztuk.',
+        'Wydał — magazynier lub inny uprawniony pracownik, który zapisał wydanie.',
+        'Licznik na dole pokazuje liczbę dokumentów pasujących do wyszukiwania oraz liczbę wszystkich wczytanych dokumentów WZ.'
+      ]},
+      {title:'Wyszukiwanie i szczegóły',items:[
+        'Możesz szukać według numeru WZ, tygodnia, trasy, daty w formacie RRRR-MM-DD, godziny, przewoźnika, kierowcy, tablicy rejestracyjnej, pracownika, typu lub numeru seryjnego modułu, indeksu SAP, nazwy części, komentarza i informacji o rozbieżnościach.',
+        'Wyszukiwarka pokazuje cały pasujący dokument, nawet gdy wpisany numer seryjny lub część dotyczy tylko jednej pozycji.',
+        'Kliknij „Szczegóły”, aby rozwinąć dokument; „Zwiń” zamyka jego podgląd. Jednocześnie rozwinięty jest jeden dokument.',
+        'W szczegółach widać przewoźnika, kierowcę, pracownika wydającego, pojazd, naczepę, datę i dodatkowe informacje.',
+        'Moduły są pogrupowane według typu i statusu, a każda grupa zawiera liczbę sztuk i numery seryjne. Status pochodzi z zapisu wydania, a nie z aktualnego stanu magazynowego. Status NIEUSTALONY może wystąpić, gdy modułu nie było w ewidencji.',
+        'Części są wyświetlane osobno: indeks SAP, nazwa i liczba wydanych sztuk. Jeśli podczas tej samej wizyty zapisano również przyjęcie, przycisk „Zobacz powiązaną PZ” pozwala przejść do odpowiedniego dokumentu przyjęcia.'
+      ]},
+      {title:'Rozbieżności magazynowe',items:[
+        'Wydanie testowe może zawierać rozbieżności, np. wydano więcej części, niż było w ewidencji, lub moduł nie znajdował się na stanie. Przy wydaniu ponad stan ilość części w ewidencji testowej nie spada poniżej zera.',
+        'Nieprawidłowości są wyświetlane oddzielnie od zwykłego komentarza. Administrator JJ może użyć „Wyjaśnij” w powiadomieniach i zapisać osobne wyjaśnienie. Zapis wyjaśnienia nie zmienia ilości na WZ.',
+        'Po zapisaniu wyjaśnienia powiadomienie znika; treść wyjaśnienia pozostaje w szczegółach i na wydruku.'
+      ]},
+      {title:'Drukowanie dokumentu WZ',items:[
+        'Kliknij „Drukuj” w wierszu dokumentu lub „Podgląd wydruku WZ” w szczegółach. Otworzy się podgląd dokumentu Wydanie zewnętrzne w formacie A4.',
+        'Wydruk zawiera logo GPBS, numer WZ, trasę, tydzień, datę, dane transportowe, listę modułów i części, nieprawidłowości z wyjaśnieniami oraz dodatkowe informacje.',
+        'Na dole pozostaje miejsce na odręczne uwagi i podpis magazyniera oraz kierowcy. W oknie drukowania możesz wydrukować dokument lub zapisać go jako PDF.',
+        'Dokumenty WZ-TEST są oznaczone jako dane fikcyjne. Wysyłka e-mail dla dokumentów testowych jest niedostępna. Nie używaj testowego wydruku jako rzeczywistego dokumentu magazynowego.'
+      ]},
+      {title:'Przygotowanie CMR',items:[
+        'Kliknij „CMR” przy wybranym WZ. Podgląd korzysta z aktywnego szablonu PDF, ustawionego w panelu Admin → Szablony dokumentów.',
+        'Numer WZ, trasa, lista wydawanych modułów i części oraz liczba modułów są uzupełniane z dokumentu WZ. Data załadunku i wystawienia w nowym CMR przyjmują bieżącą datę — sprawdź jej zgodność z rzeczywistym załadunkiem.',
+        'Wpisz odbiorcę (pole 2) i miejsce dostawy (pole 3). Możesz również wkleić dwie kolumny skopiowane z Excela i kliknąć „Wstaw adresy do CMR”.',
+        'Wybierz przewoźnika z katalogu Belleville. Nazwa, adres, kierowca oraz rejestracje pojazdu i naczepy składają się na pole 16. Osobne dane tekstowe zapisane w katalogu przewoźników trafiają do pola 23; pozostaje miejsce na odręczny podpis.',
+        'Możesz poprawić treść pola 16, wykaz modułów i części oraz wagę brutto. Waga jest obliczana na podstawie dostępnych wag katalogowych modułów i części. Brakująca waga pozycji nie jest obecnie sygnalizowana, dlatego automatyczna suma może być niepełna. Zweryfikuj wagę przed wydrukiem.',
+        'Sprawdź cały podgląd, odbiorcę, adres dostawy, numery seryjne, ilości, wagę, daty i dane przewoźnika. Jeżeli tekst nie mieści się w polu, system blokuje wydruk i wskazuje pola do poprawy.'
+      ]},
+      {title:'Zapis CMR, poprawki i ponowny wydruk',items:[
+        'Pierwsze „Zapisz i drukuj” zapisuje PDF w archiwum R2 oraz dane i termin blokady w D1. Od pierwszego zapisu rozpoczyna się 60 minut na poprawki, nawet jeśli anulujesz systemowe okno drukowania.',
+        'W tym czasie można poprawić dane i użyć „Zapisz poprawkę i drukuj”. Ponowny wydruk bez zmian korzysta z zapisanego PDF, a poprawki nie przedłużają terminu blokady.',
+        'Po 60 minutach edycja zostaje zablokowana. Przycisk „Drukuj” umożliwia ponowny wydruk ostatniego zapisanego PDF. Nie można nadpisać zablokowanego dokumentu przez zmianę katalogu przewoźników ani szablonu.',
+        'Zapis i wydruk są wstrzymane, jeśli nie można sprawdzić stanu dokumentu, przygotować poprawnego podglądu lub zapisać archiwum R2. CMR dla WZ-TEST ma oznaczenie TEST — NIE DO TRANSPORTU, a wysyłka e-mail jest ukryta.'
+      ]},
+      {title:'Dane testowe i synchronizacja',items:[
+        'Aktualna historia wydań Belleville korzysta z wydzielonej ewidencji D1 TEST. Zapis wydania wpływa wyłącznie na testowe stany; przeglądanie i druk WZ nie zmieniają ilości.',
+        'Użyj „Odśwież” w panelu danych testowych lub synchronizacji Office, aby pobrać aktualne dokumenty. Wyszukiwanie i rozwijanie szczegółów działają na wcześniej wczytanej liście. CMR dodatkowo wymaga połączenia z serwerem do pobrania ustawień, sprawdzenia blokady, przygotowania podglądu i archiwizacji.',
+        'Administrator JJ może wyczyścić wszystkie dane testowe Belleville po potwierdzeniu. Nie jest to usuwanie pojedynczego WZ; operacja obejmuje także pozostałe dane testowe magazynu i testowe CMR.'
+      ]}
+    ]
   }
 };
