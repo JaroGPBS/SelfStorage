@@ -391,8 +391,9 @@ function renderBellevilleRows(){
  renderBellevillePlan();
 }
 let transportModuleEdit=null,transportModuleStep='modes';
-function setTransportModuleStep(step){
+function setTransportModuleStep(step,retryOcr=false){
  transportModuleStep=step;
+ bel('belModuleRetry').classList.toggle('hidden',step!=='review'||!retryOcr);
  for(const [id,visible] of [['belModuleScanModes',step==='modes'],['belModuleReview',step==='review'],['belModuleStatusStep',step==='state']])bel(id).classList.toggle('hidden',!visible);
  bel('belModuleSerial').disabled=step!=='review';bel('belModuleType').disabled=step!=='review';
  bel('belModuleScanTitle').textContent=step==='state'?'Wybierz stan modułu':step==='review'?'Numer seryjny':step==='camera'?'Skanowanie modułu':'Wybierz sposób skanowania';
@@ -470,7 +471,7 @@ function acceptTransportSerial(value){
 function showTransportOcrResults(values){
  const serials=[...new Set(values.map(moduleInvSerial))].filter(s=>moduleInvValidSerial(s)&&/\d/.test(s)&&!supplyCatalog().some(p=>(p.kody||[]).some(k=>moduleInvSerial(k)===s)));
  if(serials.length===1){acceptTransportSerial(serials[0]);return;}
- if(!serials.length){setTransportModuleStep('review');bel('belModuleScanStatus').textContent='Nie rozpoznano numeru. Wpisz go ręcznie.';return;}
+ if(!serials.length){setTransportModuleStep('review',true);bel('belModuleScanStatus').textContent='Nie rozpoznano numeru. Ponów odczyt lub wpisz go ręcznie.';return;}
  clearTransportOcrChoices();setTransportModuleStep('review');
  bel('belModuleSerial').value='';refreshTransportModuleTypes(false);
  const root=bel('belModuleOcrCandidates');
@@ -496,7 +497,7 @@ function chooseTransportScanMode(mode){
   for(const b of document.querySelectorAll('[data-bel-module-mode]'))b.setAttribute('aria-pressed','false');
   if(Array.isArray(value))showTransportOcrResults(value);
   else acceptTransportSerial(value);
- },status=>{if(bel('belModuleScanDialog').open&&transportModuleStep==='camera'){if(!bel('belModuleScanDialog').classList.contains('ocr-active')&&!bel('belModuleScanDialog').classList.contains('qr-active')&&/Nie rozpoznano|OCR niedostępny|Nie udało się|niedostępny|odmów|permission|denied/i.test(status))setTransportModuleStep('review');bel('belModuleScanStatus').textContent=status;}},{
+ },status=>{if(bel('belModuleScanDialog').open&&transportModuleStep==='camera'){if(!bel('belModuleScanDialog').classList.contains('ocr-active')&&!bel('belModuleScanDialog').classList.contains('qr-active')&&/Nie rozpoznano|OCR niedostępny|Nie udało się|niedostępny|odmów|permission|denied/i.test(status))setTransportModuleStep('review',mode==='OCR');bel('belModuleScanStatus').textContent=status;}},{
   prefixes:moduleInvPrefixes().map(p=>p.prefix),
   excluded:supplyCatalog().flatMap(p=>p.kody||[])
  });
@@ -1320,6 +1321,7 @@ document.addEventListener('DOMContentLoaded', () => {
   });});
   document.querySelectorAll('[data-bel-module-mode]').forEach(b=>b.addEventListener('click',()=>chooseTransportScanMode(b.dataset.belModuleMode)));
   bel('belModuleCapture').addEventListener('click',captureModuleOcr);
+  bel('belModuleRetry').addEventListener('click',()=>chooseTransportScanMode('OCR'));
   bel('belModuleChooseOK').addEventListener('click',()=>saveTransportModuleStatus('OK'));
   bel('belModuleChooseNOK').addEventListener('click',()=>saveTransportModuleStatus('NOK'));
   bel('belModuleType').addEventListener('change',()=>{if(transportModuleEdit)transportModuleEdit.manualType=bel('belModuleType').value||null;});
