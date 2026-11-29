@@ -115,7 +115,9 @@ export async function onRequestPost({request,env}){
      if(removed.meta?.changes)await releasePhotoBytes(env.DB,Number(doc.size_bytes));
     }
    }
-   await env.DB.prepare('DELETE FROM belleville_acceptance_test').run();
+   const planTable=await env.DB.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='fr_belleville_test_loading_plans'").first();
+   if(planTable)await env.DB.batch([env.DB.prepare('DELETE FROM fr_belleville_test_loading_plan_lines'),env.DB.prepare('DELETE FROM fr_belleville_test_loading_plans'),env.DB.prepare('DELETE FROM belleville_acceptance_test')]);
+   else await env.DB.prepare('DELETE FROM belleville_acceptance_test').run();
    return workerJson({ok:true});
   }
   if(b.kind==='LABELS'){
@@ -151,7 +153,20 @@ export async function onRequestPost({request,env}){
   const last=rows.at(-1)?.seq||0;
   const preview=projectTest([...rows,{seq:last+1,payload:e}]);
   const warnings=eventWarnings(preview,last+1);
-  const result=await env.DB.prepare('INSERT OR IGNORE INTO belleville_acceptance_test(owner,request_id,payload) SELECT ?,?,? WHERE (SELECT COALESCE(MAX(seq),0) FROM belleville_acceptance_test)=?').bind(u.id,id,JSON.stringify(e),last).run();
+  const append=env.DB.prepare('INSERT OR IGNORE INTO belleville_acceptance_test(owner,request_id,payload) SELECT ?,?,? WHERE (SELECT COALESCE(MAX(seq),0) FROM belleville_acceptance_test)=?').bind(u.id,id,JSON.stringify(e),last);
+  let result;
+  const hasWz=e.kind==='VISIT'&&(e.operations.WZ.modules.length||e.operations.WZ.parts.length);
+  if(hasWz&&e.loadingPlanId){
+   const table=await env.DB.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='fr_belleville_test_loading_plans'").first();
+   if(table){
+    const plan=e.loadingPlanId,route=e.route.replace(/\s+/g,'').toUpperCase();
+    const guard=' AND EXISTS(SELECT 1 FROM belleville_acceptance_test WHERE owner=? AND request_id=?)';
+    const statements=[append,
+     env.DB.prepare('DELETE FROM fr_belleville_test_loading_plan_lines WHERE plan_id IN (SELECT id FROM fr_belleville_test_loading_plans WHERE id=? AND route_code=? COLLATE NOCASE)'+guard).bind(plan,route,u.id,id),
+     env.DB.prepare('DELETE FROM fr_belleville_test_loading_plans WHERE id=? AND route_code=? COLLATE NOCASE'+guard).bind(plan,route,u.id,id)];
+    [result]=await env.DB.batch(statements);
+   }else result=await append.run();
+  }else result=await append.run();
   if(!result.meta?.changes){
    const existing=await env.DB.prepare('SELECT seq,payload FROM belleville_acceptance_test WHERE owner=? AND request_id=?').bind(u.id,id).first();
    if(existing)return JSON.parse(existing.payload).fingerprint===fingerprint?workerJson({ok:true,replayed:true,warnings:eventWarnings(projectTest(await read(env.DB)),existing.seq)}):fail('Ten zapis TEST już istnieje, lecz dane robocze się różnią. Sprawdź Office.',409);

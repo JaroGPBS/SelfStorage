@@ -534,7 +534,7 @@ function finishBellevilleOperation(){
  const offer=canBellevilleOperation(other)&&!s.operations[other].done;
  bel('belFinishQuestion').textContent=offer?(receipt?'Czy będziesz jeszcze wydawać moduły lub części na tę trasę?':'Czy będziesz jeszcze przyjmować moduły lub części z tej trasy?'):'Zakończyć wizytę?';
  bel('belOther').classList.toggle('hidden',!offer);bel('belOther').textContent=receipt?'Przejdź do wydania':'Przejdź do przyjęcia';
- bel('belFinishExplain').textContent=(offer?'Jeżeli nie, zakończ wizytę. ':'')+'Dane trafią do Office i wydzielonego stanu D1 TEST.';
+ bel('belFinishExplain').textContent=(offer?'Jeżeli nie, zakończ wizytę. ':'')+'Dane trafią do Office i zaktualizują stany magazynowe.';
  bel('belFinishDialog').dataset.from='operation';bel('belFinishDialog').showModal();
 }
 async function cancelBellevilleVisit(){
@@ -548,7 +548,7 @@ function finishBellevilleSession(){
  bel('belFinishTitle').textContent='Zakończenie wizyty';
  bel('belFinishSummary').textContent='Przyjęcie: '+s.operations.PZ.modules.length+' mod. / '+s.operations.PZ.parts.length+' poz. • Wydanie: '+s.operations.WZ.modules.length+' mod. / '+s.operations.WZ.parts.length+' poz.';
  bel('belFinishQuestion').textContent='Czy zakończyć tę wizytę?';
- bel('belOther').classList.add('hidden');bel('belFinishExplain').textContent='Dane zostaną zapisane w D1 TEST i Office. Rzeczywisty magazyn nie zmieni się.';
+ bel('belOther').classList.add('hidden');bel('belFinishExplain').textContent='Dane zostaną zapisane w Office, a stany magazynowe zaktualizowane.';
  bel('belFinishDialog').dataset.from='visit';bel('belFinishDialog').showModal();
 }
 function continueBellevilleOther(){
@@ -557,12 +557,17 @@ function continueBellevilleOther(){
  bel('belFinishDialog').close();enterBellevilleOperation(other);
 }
 async function confirmBellevilleFinish(){
- const draft=getBellevilleSession();if(!draft)return;
+ const draft=getBellevilleSession();if(!draft||belTestSaving)return;
+ if(draft.loadingPlanId&&draft.loadingPlanId===belPlan?.id){
+  const remaining=planProgress().filter(x=>x.remaining>0);
+  if(remaining.length&&!await belConfirm('Pozostało do wydania:\n'+remaining.map(x=>x.displayName+' – '+x.remaining+' szt.').join('\n')+'\n\nPotwierdź zakończenie wydania lub wróć do wydawania.')){bel('belFinishDialog').close();enterBellevilleOperation('WZ');return;}
+ }
+ const live=getBellevilleSession();if(live?.startedAt!==draft.startedAt||live?.teamId!==draft.teamId||JSON.stringify(live)!==JSON.stringify(draft))return;
  const result=await saveBellevilleTest('VISIT',draft);if(!result)return;
  const current=getBellevilleSession();if(current?.startedAt!==draft.startedAt||current?.teamId!==draft.teamId)return;
  if(!clearBellevilleSession())return;
  bel('belFinishDialog').close();showBellevilleView('menu');
- bel('bellevilleInfo').textContent='Wizyta TEST zapisana w D1 / Office.';
+ bel('bellevilleInfo').textContent='Wizyta została zakończona i zapisana.';
  bel('bellevilleInfo').classList.remove('hidden');
  if(result.warnings?.length)belAlert('Wizyta została zakończona i zapisana. Informację o rozbieżnościach w stanach magazynowych przekazano do Office.');
 }
@@ -758,7 +763,7 @@ async function confirmSupply(){
  const result=await saveBellevilleTest('SUPPLY',d);if(!result)return;
  if(supplyKey()!==key||getSupplyDraft()?.startedAt!==d.startedAt)return;
  try{localStorage.removeItem(key);}catch{belAlert('Nie udało się zakończyć zaopatrzenia.');return;}
- bel('belSupplyFinishDialog').close();supplySelection=null;showBellevilleView('menu');bel('bellevilleInfo').textContent='Zaopatrzenie TEST zapisane w D1 / Office.';bel('bellevilleInfo').classList.remove('hidden');
+ bel('belSupplyFinishDialog').close();supplySelection=null;showBellevilleView('menu');bel('bellevilleInfo').textContent='Zaopatrzenie zostało zapisane.';bel('bellevilleInfo').classList.remove('hidden');
  if(result.warnings?.length)belAlert('Zaopatrzenie zostało zapisane. Informację o rozbieżnościach w stanach magazynowych przekazano do Office.');
 }
 

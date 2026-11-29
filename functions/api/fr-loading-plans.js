@@ -1,5 +1,5 @@
 // Belleville: planned loading lists are separate from confirmed WZ/stock.
-// No stock, module or WZ write is performed by this API.
+// Acceptance phase: dedicated temporary list tables; normal Belleville list UI remains unchanged.
 import {verifyWorkerSession,workerAuthReady,workerJson} from '../../lib/pl-worker-auth.js';
 import {verifyRememberSession} from '../../lib/pl-office-remember.js';
 import {ensureFrLoadingListCatalog} from '../../lib/fr-loading-list-catalog.js';
@@ -27,15 +27,15 @@ async function session(request,env,mobile=false){
   return user;
 }
 async function ensure(db){
-  await db.prepare('CREATE TABLE IF NOT EXISTS fr_loading_plans ('+
+  await db.prepare('CREATE TABLE IF NOT EXISTS fr_belleville_test_loading_plans ('+
     'id TEXT PRIMARY KEY,route_code TEXT NOT NULL COLLATE NOCASE,'+
     'iso_year INTEGER NOT NULL,week_number INTEGER NOT NULL,'+
     "status TEXT NOT NULL DEFAULT 'PLANNED' CHECK(status IN ('PLANNED','IN_PROGRESS','COMPLETED')),"+
     'created_by TEXT NOT NULL,created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,'+
     'updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,'+
     'UNIQUE(iso_year,week_number,route_code))').run();
-  await db.prepare('CREATE TABLE IF NOT EXISTS fr_loading_plan_lines ('+
-    'id TEXT PRIMARY KEY,plan_id TEXT NOT NULL REFERENCES fr_loading_plans(id) ON DELETE CASCADE,'+
+  await db.prepare('CREATE TABLE IF NOT EXISTS fr_belleville_test_loading_plan_lines ('+
+    'id TEXT PRIMARY KEY,plan_id TEXT NOT NULL REFERENCES fr_belleville_test_loading_plans(id) ON DELETE CASCADE,'+
     'position INTEGER NOT NULL,excel_name TEXT NOT NULL,display_name TEXT NOT NULL,'+
     "kind TEXT NOT NULL CHECK(kind IN ('MODULE','PART')),"+
     'quantity INTEGER NOT NULL,alias_id TEXT,part_ids_json TEXT NOT NULL DEFAULT \'[]\','+
@@ -88,7 +88,7 @@ export async function onRequestGet({request,env}){
       return error('Nieprawidłowa trasa lub tydzień.');
     await ensure(env.DB);
     const sql="SELECT id,route_code AS routeCode,iso_year AS year,week_number AS week,"+
-      "status,created_at AS createdAt,updated_at AS updatedAt FROM fr_loading_plans WHERE status IN ('PLANNED','IN_PROGRESS')";
+      "status,created_at AS createdAt,updated_at AS updatedAt FROM fr_belleville_test_loading_plans WHERE status IN ('PLANNED','IN_PROGRESS')";
     const includeNext=mobile&&url.searchParams.get('includeNext')==='1';
     const next=includeNext?nextLoadingWeek(year,week):null;
     const plans=(includeNext?await env.DB.prepare(sql+' AND route_code=? COLLATE NOCASE AND ((iso_year=? AND week_number=?) OR (iso_year=? AND week_number=?)) ORDER BY iso_year,week_number LIMIT 2').bind(route,year,week,next.year,next.week).all():
@@ -98,7 +98,7 @@ export async function onRequestGet({request,env}){
     const rows=(await env.DB.prepare(
       'SELECT plan_id AS planId,position,excel_name AS excelName,'+
       'display_name AS displayName,kind,quantity,alias_id AS aliasId,'+
-      'part_ids_json AS partIdsJson FROM fr_loading_plan_lines WHERE plan_id IN ('+
+      'part_ids_json AS partIdsJson FROM fr_belleville_test_loading_plan_lines WHERE plan_id IN ('+
       plans.map(()=>'?').join(',')+') ORDER BY position'
     ).bind(...plans.map(row=>row.id)).all()).results||[];
     const byId=new Map(plans.map(plan=>[plan.id,{...plan,lines:[]}]));
@@ -147,28 +147,28 @@ export async function onRequestPost({request,env}){
     const db=env.DB;
     await ensure(db);
     if(id){
-      const current=await db.prepare('SELECT status FROM fr_loading_plans WHERE id=?').bind(id).first();
+      const current=await db.prepare('SELECT status FROM fr_belleville_test_loading_plans WHERE id=?').bind(id).first();
       if(!current)return error('Nie znaleziono listy. Odśwież widok.',404);
       if(current.status!=='PLANNED')return error('Rozpoczętej listy nie można już edytować.',409);
     }
     const duplicate=await db.prepare(
-      'SELECT id FROM fr_loading_plans WHERE iso_year=? AND week_number=? AND route_code=? COLLATE NOCASE'
+      'SELECT id FROM fr_belleville_test_loading_plans WHERE iso_year=? AND week_number=? AND route_code=? COLLATE NOCASE'
     ).bind(year,week,routeCode).first();
     if(duplicate&&duplicate.id!==id)return error('Ta trasa ma już listę w podanym tygodniu.',409);
     const mapped=await mappedLines(db,lines);
     const key=id||crypto.randomUUID();
     const statements=[
       id?db.prepare(
-        'UPDATE fr_loading_plans SET route_code=?,iso_year=?,week_number=?,'+
+        'UPDATE fr_belleville_test_loading_plans SET route_code=?,iso_year=?,week_number=?,'+
         'updated_at=CURRENT_TIMESTAMP WHERE id=? AND status=\'PLANNED\''
       ).bind(routeCode,year,week,key):
       db.prepare(
-        'INSERT INTO fr_loading_plans(id,route_code,iso_year,week_number,created_by) '+
+        'INSERT INTO fr_belleville_test_loading_plans(id,route_code,iso_year,week_number,created_by) '+
         'VALUES(?,?,?,?,?)'
       ).bind(key,routeCode,year,week,user.id),
-      db.prepare('DELETE FROM fr_loading_plan_lines WHERE plan_id=?').bind(key),
+      db.prepare('DELETE FROM fr_belleville_test_loading_plan_lines WHERE plan_id=?').bind(key),
       ...mapped.map(line=>db.prepare(
-        'INSERT INTO fr_loading_plan_lines(id,plan_id,position,excel_name,display_name,'+
+        'INSERT INTO fr_belleville_test_loading_plan_lines(id,plan_id,position,excel_name,display_name,'+
         'kind,quantity,alias_id,part_ids_json) VALUES(?,?,?,?,?,?,?,?,?)'
       ).bind(crypto.randomUUID(),key,line.position,line.excelName,line.displayName,
         line.kind,line.quantity,line.aliasId,JSON.stringify(line.partIds)))
