@@ -14,7 +14,7 @@
   <link rel="apple-touch-icon" href="./icons/app-icon-192.png?v=8">
   <link rel="stylesheet" href="./css/app.css?v=8">
   <link rel="stylesheet" href="./css/warehouse.css?v=23">
-  <link rel="stylesheet" href="./css/theme-gpbs.css?v=35">
+  <link rel="stylesheet" href="./css/theme-gpbs.css?v=36">
   <style>
     .toast {
       top: 40%;
@@ -391,8 +391,7 @@
           <button id="belSupplyFormCancel" class="btn btn-ghost belleville-cancel-btn" type="button">Anuluj</button>
         </form>
         <div id="belSupplyWork" class="belleville-operation-view hidden">
-          <div class="bel-work-head"><button id="belSupplyBack" class="instruction-link-btn" type="button" aria-label="Wróć"><svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 5-7 7 7 7M5 12h14"/></svg></button><button id="belSupplyFinish" class="btn gpbs-menu-btn" type="button">Zakończ zaopatrzenie <span id="belSupplyCode" class="bel-route"></span></button></div>
-          <button id="belSupplyCancel" class="btn btn-ghost" type="button">Anuluj wizytę</button>
+          <div class="bel-work-head"><button id="belSupplyBack" class="instruction-link-btn" type="button" aria-label="Wróć"><svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 5-7 7 7 7M5 12h14"/></svg></button><button id="belSupplyCancel" class="btn btn-danger" type="button">Anuluj</button><button id="belSupplyFinish" class="btn gpbs-menu-btn" type="button">Zakończ zaopatrzenie <span id="belSupplyCode" class="bel-route"></span></button></div>
           <div class="bel-supply-search"><input id="belSupplyQuery" class="text-input" type="search" autocomplete="off" placeholder="Wpisz nazwę lub indeks części" aria-label="Wyszukaj część"><button id="belSupplyScan" class="bel-ocr" type="button" aria-label="Skanuj kod QR części"><svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5M7 9h3v3H7zM14 9h3v3h-3zM7 15h3v3H7zM14 15h3v3h-3z"/></svg></button></div>
           <p id="belSupplyStatus" role="status" class="bel-supply-status hidden"></p>
           <div id="belSupplyMatches" class="bel-supply-matches hidden" aria-label="Dopasowane części"></div>
