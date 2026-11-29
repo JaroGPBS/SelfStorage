@@ -577,7 +577,7 @@ async function confirmBellevilleFinish(){
  bel('belFinishDialog').close();showBellevilleView('menu');
  bel('bellevilleInfo').textContent='Wizyta została zakończona i zapisana.';
  bel('bellevilleInfo').classList.remove('hidden');
- if(result.warnings?.length)belAlert('Wizyta została zakończona i zapisana. Powstały rozbieżności w stanach magazynowych, które przekazano do systemu.');
+ if(result.warnings?.length)belAlert('Wizyta została zakończona i zapisana.\n\nPowstały rozbieżności w stanach magazynowych, które przekazano do systemu. Wymagają one wyjaśnienia w panelu Office.');
 }
 function weekOf(date){
  const parts=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Paris',year:'numeric',month:'numeric',day:'numeric'}).formatToParts(new Date(date));
