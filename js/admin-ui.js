@@ -1374,6 +1374,14 @@ document.addEventListener('DOMContentLoaded', () => {
   document.querySelectorAll('[data-bel-inv-status]').forEach(b=>b.addEventListener('click',()=>selectModuleInvStatus(b.dataset.belInvStatus)));
   bel('belInvManual').addEventListener('click',()=>openModuleInvEntry());
   bel('belInvScan').addEventListener('click',scanModuleInventory);
+  const uppercaseInventorySerial=event=>{
+   if(event.isComposing)return;
+   const input=event.currentTarget,start=input.selectionStart,end=input.selectionEnd;
+   const upper=input.value.toUpperCase();
+   if(input.value!==upper){input.value=upper;if(start!==null&&end!==null)input.setSelectionRange(start,end);}
+  };
+  bel('belInvSerial').addEventListener('input',uppercaseInventorySerial);
+  bel('belInvSerial').addEventListener('compositionend',uppercaseInventorySerial);
   bel('belInvEntryForm').addEventListener('submit',submitModuleInvEntry);
   bel('belInvFinish').addEventListener('click',finishModuleInventory);
   bel('belInventoryParts').addEventListener('click',openPartInventory);
