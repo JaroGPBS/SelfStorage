@@ -158,7 +158,7 @@
         '">'+escape(s)+'</span>').join('')+'</div></td></tr>'
   ).join('');
   const partRows=doc=>doc.parts.map(part=>
-    '<tr><td>'+escape(part.sap)+'</td><td>'+escape(part.name)+'</td>'+
+    '<tr><td>'+escape(part.sap||'—')+'</td><td>'+escape(part.name)+'</td>'+
     '<td class="num">'+escape(part.qty)+'</td></tr>'
   ).join('');
   function irregularities(doc,print=false){
@@ -298,7 +298,7 @@
         '<td>'+serials+'</td></tr>';
     }).join('')||'<tr><td colspan="3">Brak modułów</td></tr>';
     const partLines=doc.parts.map(item=>
-      '<tr><td>'+escape(item.sap)+'</td><td>'+escape(item.name)+'</td>'+
+      '<tr><td>'+escape(item.sap||'—')+'</td><td>'+escape(item.name)+'</td>'+
       '<td class="doc-print-qty">'+escape(item.qty)+'</td></tr>'
     ).join('')||'<tr><td colspan="3">Brak części</td></tr>';
     const ok=doc.modules.filter(item=>item.status==='OK').length;
@@ -382,7 +382,7 @@
       item.serials.join(', '),item.serials.length,item.type+' / '+item.status
     ));
     const partLines=doc.parts.map(item=>row(
-      'SAP '+item.sap,item.qty,item.name
+      item.sap?'SAP '+item.sap:'—',item.qty,item.name
     ));
     const cargoRows=[...moduleLines,...partLines].join('')||row('','','');
     const feeNames=[
