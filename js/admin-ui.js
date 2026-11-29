@@ -305,7 +305,7 @@ function enterBellevilleOperation(direction){
  belDirection=direction;belTab='modules';
  showBellevilleView('operation');renderBellevilleRows();
  if(direction==='WZ')void loadBellevillePlan();
- if(navigator.onLine&&typeof window.gpbsRefreshModulePrefixes==='function')void window.gpbsRefreshModulePrefixes().then(()=>{if(bel('belModuleScanDialog').open)refreshTransportModuleTypes();}).catch(error=>console.warn('Nie udało się odświeżyć katalogu modułów.',error));
+ if(navigator.onLine&&typeof window.gpbsRefreshModulePrefixes==='function')void window.gpbsRefreshModulePrefixes().then(()=>{if(bel('belModuleScanDialog').open&&transportModuleStep==='review')refreshTransportModuleTypes();}).catch(error=>console.warn('Nie udało się odświeżyć katalogu modułów.',error));
 }
 function renderBellevilleRows(){
  const s=getBellevilleSession();if(!s)return;
@@ -372,9 +372,9 @@ function refreshTransportModuleTypes(preserve=true){
  fillTransportSerial(bel('belModuleSerialPreview'),serial);
  if(!serial)bel('belModuleSerialPreview').textContent='—';
  const {matches,result}=transportModuleOptions(serial,previous&&transportModuleEdit?.originalSerial===serial?previous:'');
- select.replaceChildren(new Option('Wybierz typ modułu',''));
+ select.replaceChildren(new Option('Typ',''));
  for(const p of result)select.append(new Option(p.moduleType,p.moduleType));
- select.value=previous&&result.some(p=>p.moduleType===previous)?previous:matches.length===1?matches[0].moduleType:'';
+ select.value=previous&&result.some(p=>p.moduleType===previous)?previous:matches.length&&result.length===1?result[0].moduleType:'';
  bel('belModuleTypeHint').textContent=matches.length>1?'Prefiks pasuje do kilku typów. Wybierz właściwy.':serial&&matches.length===0?'Nie rozpoznano prefiksu. Wybierz typ ręcznie.':'';
 }
 function openTransportModule(scan=true,existingSerial=null){
@@ -418,7 +418,7 @@ function showTransportOcrResults(values){
   const button=node('button',null,'btn gpbs-menu-btn bel-ocr-candidate');button.type='button';
   const display=node('span',null,'bel-ocr-candidate-serial');fillTransportSerial(display,serial);button.append(display);
   const matches=moduleInvMatches(serial);
-  if(matches.length)button.append(node('small',matches.map(p=>p.typeName||p.moduleType).join(' / ')));
+  if(matches.length)button.append(node('small',[...new Set(matches.map(p=>p.moduleType))].join(' / ')));
   button.onclick=()=>acceptTransportSerial(serial);root.append(button);
  }
  bel('belModuleOcrChoices').classList.remove('hidden');
@@ -446,7 +446,7 @@ function submitTransportModule(event){
  const serial=moduleInvSerial(bel('belModuleSerial').value),type=bel('belModuleType').value;
  if(!moduleInvValidSerial(serial)||!/\d/.test(serial)||!type){bel('belModuleScanStatus').textContent='Sprawdź numer seryjny i typ.';return;}
  if(supplyCatalog().some(p=>(p.kody||[]).some(k=>moduleInvSerial(k)===serial))){bel('belModuleScanStatus').textContent='To kod części, nie modułu.';return;}
- const s=getBellevilleSession(),edit=transportModuleEdit;if(!s||!edit)return;
+ const s=getBellevilleSession(),edit=transportModuleEdit;if(!s||!edit||bellevilleView!=='operation'||belDirection!==edit.direction||s.teamId!==edit.teamId||s.startedAt!==edit.startedAt||!canBellevilleOperation(edit.direction))return;
  if(s.operations[edit.direction].modules.some(x=>x.serial!==edit.originalSerial&&moduleInvSerial(x.serial)===serial)){bel('belModuleScanStatus').textContent='Ten moduł jest już na liście.';return;}
  clearTransportOcrChoices();setTransportModuleStep('state');
 }
@@ -1255,9 +1255,9 @@ document.addEventListener('DOMContentLoaded', () => {
   bel('belModuleChooseNOK').addEventListener('click',()=>saveTransportModuleStatus('NOK'));
   bel('belModuleSerial').addEventListener('input',()=>{clearTransportOcrChoices();refreshTransportModuleTypes();});
   bel('belModuleScanForm').addEventListener('submit',submitTransportModule);
-  bel('belModuleScanDialog').addEventListener('close',()=>{void stopModuleCapture();transportModuleEdit=null;});
-  document.addEventListener('visibilitychange',()=>{if(document.hidden&&bel('belModuleScanDialog').open){void stopModuleCapture();bel('belModuleScanStatus').textContent='Aparat wyłączony. Wybierz ponownie OCR lub QR.';}});
-  window.addEventListener('pagehide',()=>{if(bel('belModuleScanDialog').open)void stopModuleCapture();});
+  bel('belModuleScanDialog').addEventListener('close',()=>{if(!bel('belModuleScanDialog').open){void stopModuleCapture();transportModuleEdit=null;clearTransportOcrChoices();setTransportModuleStep('modes');}});
+  document.addEventListener('visibilitychange',()=>{if(document.hidden&&bel('belModuleScanDialog').open&&transportModuleStep==='camera'){void stopModuleCapture();setTransportModuleStep('modes');}});
+  window.addEventListener('pagehide',()=>{if(bel('belModuleScanDialog').open&&transportModuleStep==='camera'){void stopModuleCapture();setTransportModuleStep('modes');}});
   bel('belEntryPart').addEventListener('input',renderBellevillePartMatches);
   bel('belEntryPart').addEventListener('keydown',e=>{if(e.key==='Enter')e.preventDefault();});
   bel('belEntryBack').addEventListener('click',showBellevillePartSearch);
