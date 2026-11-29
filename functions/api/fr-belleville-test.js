@@ -2,6 +2,7 @@
 import {verifyWorkerSession,workerAuthReady,workerJson} from '../../lib/pl-worker-auth.js';
 import {verifyRememberSession} from '../../lib/pl-office-remember.js';
 import {projectTest,testKey,eventWarnings} from '../../lib/belleville-test-ledger.js';
+import {listModuleCatalog,resolveCatalogueModule} from '../../lib/module-catalog.js';
 import {releasePhotoBytes,r2Ready} from '../../lib/pl-r2-photos.js';
 const fail=(message,status=400)=>workerJson({ok:false,error:message},status);
 const owner=u=>u?.role==='ADMIN'&&String(u.nickname||'').trim().toUpperCase()==='JJ'&&u.markets?.FR===true;
@@ -22,8 +23,8 @@ function mod(m){
  if(!/^[A-Z0-9][A-Z0-9._/-]*$/.test(serial)||!/\d/.test(serial)||!['OK','NOK'].includes(status))throw Error('Nieprawidłowy moduł TEST.');
  return {serial,type,status};
 }
-function modules(v){
- const list=array(v).map(mod);
+function modules(v,catalogue){
+ const list=array(v).map(raw=>{const m=mod(raw),t=resolveCatalogueModule(catalogue,m);return t?{...m,typeId:t.id}:m;});
  if(new Set(list.map(m=>m.serial)).size!==list.length)throw Error('Powtórzony numer seryjny TEST.');
  return list;
 }
@@ -64,13 +65,13 @@ async function partResolver(db,allowZero=false){
   return {key:row?'PART:'+row.id:'TEST:'+testKey(name),name:row?.name||name,sap:row?.sap_number||row?.part_number||'TEST',qty:amount};
  };
 }
-async function normalize(db,user,kind,d){
+async function normalize(db,user,kind,d,catalogue){
  if(!d||typeof d!=='object')throw Error('Brak danych TEST.');
  const m=await meta(db,user),features=user.features||{};
  if(kind==='VISIT'){
   const resolve=await partResolver(db),operations={};
   for(const dir of ['PZ','WZ']){
-   const op=d.operations?.[dir],ms=modules(op?.modules),ps=array(op?.parts).map(resolve);
+   const op=d.operations?.[dir],ms=modules(op?.modules,catalogue),ps=array(op?.parts).map(resolve);
    if((ms.length||ps.length)&&features[dir.toLowerCase()]===false)throw Error('Brak uprawnień '+dir);
    operations[dir]={modules:ms,parts:ps};
   }
@@ -93,7 +94,7 @@ async function normalize(db,user,kind,d){
  }
  if(kind==='INVENTORY'){
   if(features.inventory===false)throw Error('Brak uprawnień do inwentaryzacji.');
-  return {...m,kind,rows:modules(d.rows)};
+  return {...m,kind,rows:modules(d.rows,catalogue)};
  }
  throw Error('Nieznana operacja TEST.');
 }
@@ -116,7 +117,9 @@ export async function onRequestGet({request,env}){
    if(name&&!payload.workerNameRecorded)payload.worker=name;
    return {...row,payload};
   });
-  return workerJson({ok:true,...projectTest(displayRows)});
+  const catalogue=await listModuleCatalog(env.DB);
+  const projection=projectTest(displayRows,m=>resolveCatalogueModule(catalogue,m));
+  return workerJson({ok:true,...projection,moduleCatalogue:{groups:catalogue.groups,types:catalogue.types},modules:projection.modules.map(m=>{const t=resolveCatalogueModule(catalogue,m);return {...m,catalogueTypeId:t?.id||null};})});
  }catch(e){return fail('Nie udało się odczytać danych TEST.',503);}
 }
 export async function onRequestPost({request,env}){
@@ -175,16 +178,18 @@ export async function onRequestPost({request,env}){
   const resetAtMs=await resetStamp(env.DB);
   if(resetAtMs&&Date.parse(stamp)<resetAtMs)return workerJson({ok:false,error:'Administrator wyczyścił dane testowe. Rozpocznij nową operację.',resetAtMs},409);
   const id=b.kind+':'+stamp;
+  const catalogue=await listModuleCatalog(env.DB);
+  const resolveModule=m=>resolveCatalogueModule(catalogue,m);
   const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(b.draft)));
   const fingerprint=Array.from(new Uint8Array(bytes),n=>n.toString(16).padStart(2,'0')).join('');
   const rows=await read(env.DB,u);
   const old=rows.find(r=>r.owner===u.id&&r.request_id===id);
-  if(old)return JSON.parse(old.payload).fingerprint===fingerprint?workerJson({ok:true,replayed:true,warnings:eventWarnings(projectTest(rows),old.seq)}):fail('Ten zapis TEST już istnieje, lecz dane robocze się różnią. Sprawdź Office.',409);
+  if(old)return JSON.parse(old.payload).fingerprint===fingerprint?workerJson({ok:true,replayed:true,warnings:eventWarnings(projectTest(rows,resolveModule),old.seq)}):fail('Ten zapis TEST już istnieje, lecz dane robocze się różnią. Sprawdź Office.',409);
   if(rows.length>=2000)return fail('Limit danych TEST. Wyczyść testy w Office.',409);
-  const e={...await normalize(env.DB,u,b.kind,b.draft),fingerprint};
+  const e={...await normalize(env.DB,u,b.kind,b.draft,catalogue),fingerprint};
   // Validate the entire event against the current isolated snapshot before a single atomic append.
   const last=rows.at(-1)?.seq||0;
-  const preview=projectTest([...rows,{seq:last+1,payload:e}]);
+  const preview=projectTest([...rows,{seq:last+1,payload:e}],resolveModule);
   const warnings=eventWarnings(preview,last+1);
   const append=env.DB.prepare('INSERT OR IGNORE INTO belleville_acceptance_test(owner,request_id,payload) SELECT ?,?,? WHERE (SELECT COALESCE(MAX(seq),0) FROM belleville_acceptance_test)=?').bind(u.id,id,JSON.stringify(e),last);
   let result;
@@ -202,7 +207,7 @@ export async function onRequestPost({request,env}){
   }else result=await append.run();
   if(!result.meta?.changes){
    const existing=await env.DB.prepare('SELECT seq,payload FROM belleville_acceptance_test WHERE owner=? AND request_id=?').bind(u.id,id).first();
-   if(existing)return JSON.parse(existing.payload).fingerprint===fingerprint?workerJson({ok:true,replayed:true,warnings:eventWarnings(projectTest(await read(env.DB)),existing.seq)}):fail('Ten zapis TEST już istnieje, lecz dane robocze się różnią. Sprawdź Office.',409);
+   if(existing)return JSON.parse(existing.payload).fingerprint===fingerprint?workerJson({ok:true,replayed:true,warnings:eventWarnings(projectTest(await read(env.DB),resolveModule),existing.seq)}):fail('Ten zapis TEST już istnieje, lecz dane robocze się różnią. Sprawdź Office.',409);
    return fail('Stan TEST zmienił się. Ponów zapis.',409);
   }
   return workerJson({ok:true,warnings});
