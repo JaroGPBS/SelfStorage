@@ -842,3 +842,11 @@ dialog[open][data-gpbs-keyboard-fit]{position:fixed!important;inset:auto!importa
 #screenBelleville .belleville-transport-form #bellevilleCarrierInput:-webkit-autofill{-webkit-box-shadow:0 0 0 1000px #13161b inset!important;-webkit-text-fill-color:var(--text)!important;caret-color:var(--text)}
 #screenBelleville .belleville-transport-form #bellevilleCarrierInput:autofill:focus{box-shadow:0 0 0 1000px #13161b inset,0 0 0 3px rgba(255,45,45,.15)!important}
 #screenBelleville .belleville-transport-form #bellevilleCarrierInput:-webkit-autofill:focus{-webkit-box-shadow:0 0 0 1000px #13161b inset,0 0 0 3px rgba(255,45,45,.15)!important}
+
+/* Two-step manual PZ/WZ part selection: same catalogue search and dark theme as team supply. */
+#screenBelleville #belEntryDialog #belEntryMatches{max-height:min(38dvh,260px);overflow-y:auto;margin-top:8px;overscroll-behavior:contain}
+#screenBelleville #belEntryDialog[data-gpbs-keyboard-fit] #belEntryMatches{max-height:max(60px,calc(var(--gpbs-visible-dialog-height) - 164px))}
+#screenBelleville #belEntryDialog #belEntrySearchStatus:empty,#screenBelleville #belEntryDialog #belEntrySelectedIndex:empty{display:none}
+#screenBelleville #belEntryDialog #belEntrySearchStatus{font-size:13px}
+#screenBelleville #belEntryDialog .bel-supply-match:last-child{border-bottom:0}
+#screenBelleville #belEntryDialog #belEntryQty{min-height:48px}

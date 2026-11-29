@@ -446,26 +446,67 @@ function submitTransportModule(event){
  op.done=false;
  if(saveBellevilleSession(s)){void stopModuleCapture();bel('belModuleScanDialog').close();transportModuleEdit=null;renderBellevilleRows();}
 }
-function openBellevilleEntry(){
- if(!canBellevilleOperation(belDirection)||!getBellevilleSession())return;
- if(belTab==='modules'){openTransportModule(false);return;}
+let transportPartSelection=null;
+function validTransportPartContext(context){
+ const s=getBellevilleSession();
+ return !!s&&!!context&&bellevilleView==='operation'&&belTab==='parts'&&belDirection===context.direction&&s.teamId===context.teamId&&s.startedAt===context.startedAt&&canBellevilleOperation(context.direction);
+}
+let transportPartContext=null;
+function showBellevillePartSearch(){
+ transportPartSelection=null;
  bel('belEntryTitle').textContent='Dodaj część ręcznie';
- const fields=bel('belEntryFields');fields.replaceChildren();
- function input(label,id,attrs={}){const l=node('label',label,'field-label');l.htmlFor=id;const el=node('input');el.id=id;el.className='text-input';Object.assign(el,attrs);fields.append(l,el);return el;}
- const name=input('Nazwa lub indeks części','belEntryPart',{required:true,maxLength:140,autocomplete:'off'});
- if(belPlan?.lines?.length){const list=node('datalist');list.id='belPartSuggestions';for(const line of belPlan.lines.filter(x=>x.kind==='PART')){const opt=node('option');opt.value=line.displayName;list.append(opt);}name.setAttribute('list',list.id);fields.append(list);}
- input('Ilość','belEntryQty',{required:true,type:'number',min:'1',max:'100000',step:'1',value:'',inputMode:'numeric'});
- bel('belEntryDialog').showModal();
+ bel('belEntrySearchStep').classList.remove('hidden');
+ bel('belEntryQuantityStep').classList.add('hidden');
+ bel('belEntryQty').disabled=true;
+ bel('belEntryQty').value='';
+ renderBellevillePartMatches();
+ if(!bel('belEntryDialog').open)bel('belEntryDialog').showModal();
+ bel('belEntryPart').focus();
+}
+function renderBellevillePartMatches(){
+ const query=bel('belEntryPart').value.trim(),root=bel('belEntryMatches'),catalog=supplyCatalog();
+ root.replaceChildren();
+ const message=bel('belEntrySearchStatus');
+ message.textContent=!catalog.length?'Brak katalogu części. Odśwież aplikację przy połączeniu z internetem.':'';
+ root.classList.add('hidden');
+ if(!query||!catalog.length)return;
+ const matches=supplyMatches(query).filter(p=>p.id);
+ if(!matches.length){message.textContent='Brak pasujących części.';return;}
+ root.classList.remove('hidden');
+ for(const p of matches){
+  const button=node('button',null,'bel-supply-match');button.type='button';
+  button.append(node('span',p.nazwa),node('small',[p.indeks,p.sap&&p.sap!==p.indeks?'SAP '+p.sap:''].filter(Boolean).join(' · ')));
+  button.addEventListener('click',()=>selectBellevilleEntryPart(p));root.append(button);
+ }
+}
+function selectBellevilleEntryPart(part){
+ if(!validTransportPartContext(transportPartContext)||!part?.id)return;
+ transportPartSelection=part;
+ bel('belEntryTitle').textContent=part.nazwa;
+ bel('belEntrySelectedIndex').textContent=[part.indeks,part.sap&&part.sap!==part.indeks?'SAP '+part.sap:''].filter(Boolean).join(' · ');
+ bel('belEntrySearchStep').classList.add('hidden');
+ bel('belEntryQuantityStep').classList.remove('hidden');
+ const qty=bel('belEntryQty');qty.disabled=false;qty.value='';
+ if(!bel('belEntryDialog').open)bel('belEntryDialog').showModal();
+ qty.focus();
+}
+function openBellevilleEntry(scannedPart=null){
+ const s=getBellevilleSession();
+ if(!canBellevilleOperation(belDirection)||!s)return;
+ if(belTab==='modules'){openTransportModule(false);return;}
+ transportPartContext={direction:belDirection,teamId:s.teamId,startedAt:s.startedAt};
+ bel('belEntryPart').value='';
+ if(scannedPart?.id)selectBellevilleEntryPart(scannedPart);else showBellevillePartSearch();
 }
 function saveBellevilleEntry(event){
- event.preventDefault();const s=getBellevilleSession();if(!s||!canBellevilleOperation(belDirection)||belTab!=='parts')return;
- const op=s.operations[belDirection],name=bel('belEntryPart').value.trim(),qty=Number(bel('belEntryQty').value);
- if(!name||!Number.isSafeInteger(qty)||qty<1||qty>100000)return;
- const matches=supplyCatalog().filter(x=>[x.nazwa,x.indeks,x.sap,...(x.kody||[])].some(v=>String(v||'').trim().toUpperCase()===name.toUpperCase()));
- const selected=matches.length===1?matches[0]:null;
- const partId=selected?.id||'',display=selected?.nazwa||name;
- const found=op.parts.find(x=>partId?x.partId===partId:x.name.toUpperCase()===display.toUpperCase());
- if(found)found.qty+=qty;else op.parts.push({name:display,partId,qty});
+ event.preventDefault();
+ if(!validTransportPartContext(transportPartContext)||!transportPartSelection)return;
+ const s=getBellevilleSession(),op=s.operations[belDirection],selected=transportPartSelection,qty=Number(bel('belEntryQty').value);
+ if(!Number.isSafeInteger(qty)||qty<1||qty>100000)return;
+ const partId=selected.id,display=selected.nazwa;
+ const found=op.parts.find(x=>x.partId===partId||!x.partId&&x.name.toUpperCase()===display.toUpperCase());
+ if(found){if(found.qty+qty>100000){belAlert('Łączna ilość części przekracza dozwolony zakres.');return;}found.qty+=qty;found.partId=partId;found.name=display;}
+ else op.parts.push({name:display,partId,qty});
  op.done=false;
  if(saveBellevilleSession(s)){bel('belEntryDialog').close();renderBellevilleRows();}
 }
@@ -1043,7 +1084,7 @@ document.addEventListener('DOMContentLoaded', () => {
   bel('belScan').addEventListener('click',()=>{if(belTab==='modules')openTransportModule(true);else window.gpbsOpenSupplyScanner?.(code=>{
    const q=String(code||'').trim().toUpperCase(),matches=supplyCatalog().filter(x=>(x.kody||[]).some(k=>String(k).toUpperCase()===q));
    if(matches.length!==1)return null;
-   return ()=>{openBellevilleEntry();const input=bel('belEntryPart');if(input)input.value=matches[0].indeks||matches[0].sap||matches[0].nazwa;bel('belEntryQty')?.focus();};
+   return ()=>openBellevilleEntry(matches[0]);
   });});
   document.querySelectorAll('[data-bel-module-mode]').forEach(b=>b.addEventListener('click',()=>chooseTransportScanMode(b.dataset.belModuleMode)));
   bel('belModuleCapture').addEventListener('click',captureModuleOcr);
@@ -1054,6 +1095,10 @@ document.addEventListener('DOMContentLoaded', () => {
   bel('belModuleScanDialog').addEventListener('close',()=>{void stopModuleCapture();transportModuleEdit=null;});
   document.addEventListener('visibilitychange',()=>{if(document.hidden&&bel('belModuleScanDialog').open){void stopModuleCapture();bel('belModuleScanStatus').textContent='Aparat wyłączony. Wybierz ponownie OCR lub QR.';}});
   window.addEventListener('pagehide',()=>{if(bel('belModuleScanDialog').open)void stopModuleCapture();});
+  bel('belEntryPart').addEventListener('input',renderBellevillePartMatches);
+  bel('belEntryPart').addEventListener('keydown',e=>{if(e.key==='Enter')e.preventDefault();});
+  bel('belEntryBack').addEventListener('click',showBellevillePartSearch);
+  bel('belEntryDialog').addEventListener('close',()=>{if(!bel('belEntryDialog').open){transportPartSelection=null;transportPartContext=null;}});
   bel('belEntryForm').addEventListener('submit',saveBellevilleEntry);
   bel('belOperationFinish').addEventListener('click',finishBellevilleOperation);
   bel('belOther').addEventListener('click',continueBellevilleOther);
