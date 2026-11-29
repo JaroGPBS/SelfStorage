@@ -148,7 +148,7 @@
   const formatDate=doc=>doc.date.slice(8,10)+'.'+doc.date.slice(5,7)+'.'+
     doc.date.slice(0,4);
   const statusLabel=status=>'<span class="belleville-doc-status belleville-doc-status-'+
-    (status==='NOK'?'nok':'ok')+'">'+escape(status)+'</span>';
+    (status==='NOK'?'nok':status==='OK'?'ok':'unknown')+'">'+escape(status)+'</span>';
   const moduleRows=doc=>groupModules(doc.modules).map(group=>
     '<tr><td class="belleville-doc-type">'+escape(group.type)+' '+statusLabel(group.status)+'</td>'+
     '<td class="num">'+group.serials.length+'</td>'+
@@ -292,7 +292,7 @@
         '<span class="'+(group.status==='NOK'?'belleville-demo-print-nok-serial':'')+
         '">'+escape(serial)+'</span>').join('')+'</div>';
       return '<tr><td><strong>'+escape(group.type)+'</strong> '+
-        '<span class="belleville-demo-print-status '+(group.status==='NOK'?'nok':'ok')+
+        '<span class="belleville-demo-print-status '+(group.status==='NOK'?'nok':group.status==='OK'?'ok':'unknown')+
         '">'+escape(group.status)+'</span></td>'+
         '<td class="doc-print-qty">'+group.serials.length+'</td>'+
         '<td>'+serials+'</td></tr>';
@@ -303,6 +303,7 @@
     ).join('')||'<tr><td colspan="3">Brak części</td></tr>';
     const ok=doc.modules.filter(item=>item.status==='OK').length;
     const nok=doc.modules.filter(item=>item.status==='NOK').length;
+    const unknown=doc.modules.length-ok-nok;
     return {direction:doc.direction,localImport:!!doc.localImport,html:
       '<div class="belleville-demo-print">'+
         (doc.test?'<p style="font-weight:bold;text-align:center">TEST — DANE FIKCYJNE — NIE JEST DOKUMENTEM MAGAZYNOWYM</p>':'')+
@@ -325,7 +326,7 @@
         '</div>'+
         '<section class="belleville-demo-print-section">'+
           '<div class="doc-print-section-title">Moduły — '+doc.modules.length+' szt.'+
-            (doc.modules.length?' <small>OK: '+ok+' · NOK: '+nok+'</small>':'')+
+            (doc.modules.length?' <small>OK: '+ok+' · NOK: '+nok+(unknown?' · Nieustalony: '+unknown:'')+'</small>':'')+
           '</div>'+
           '<table class="doc-print-parts belleville-demo-print-modules">'+
             '<thead><tr><th>Typ / status</th><th>Ilość</th><th>Numery seryjne</th></tr></thead>'+
