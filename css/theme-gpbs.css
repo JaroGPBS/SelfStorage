@@ -696,7 +696,10 @@ body:has(#screenBelleville.active #belSupplyWork:not(.hidden))::before{backgroun
 #screenBelleville .bel-supply-match small,#screenBelleville .bel-supply-head{font-size:12px}
 #screenBelleville .bel-supply-status{font-size:13px}
 #screenBelleville .bel-supply-row,#screenBelleville .bel-supply-row button:first-child{font-size:14px}
-#screenBelleville #belSupplyFinish{font-size:clamp(14px,4vw,17px)}
+#screenBelleville #belSupplyFinish,#screenBelleville #belSupplyCancel{font-size:clamp(14px,4vw,17px)}
+#screenBelleville #belSupplyCancel{flex:0 0 auto;width:auto;white-space:nowrap;padding-inline:8px;background:#b72f36;color:#fff;border:1px solid #b72f36}
+#screenBelleville #belSupplyFinish{flex:1 1 0;min-width:0;white-space:normal;overflow-wrap:normal;text-align:center}
+#screenBelleville #belSupplyFinish .bel-route{overflow-wrap:anywhere}
 #screenBelleville #belSupplyForm .field-label,#screenBelleville #belSupplyQtyDialog .field-label{font-size:15px}
 #screenBelleville #belSupplyForm .text-input{font-size:17px}
 #screenBelleville #belSupplyQtyDialog .btn,#screenBelleville #belSupplyFinishDialog .btn,#screenBelleville #belSupplyFinishDialog p{font-size:15px}
