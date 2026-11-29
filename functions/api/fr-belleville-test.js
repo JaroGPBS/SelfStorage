@@ -1,9 +1,14 @@
-// Owner-only acceptance testing. Never updates warehouse_stock, real plans or production documents.
+// Shared Belleville acceptance testing for authorized warehouse staff. Never updates warehouse_stock, real plans or production documents.
 import {verifyWorkerSession,workerAuthReady,workerJson} from '../../lib/pl-worker-auth.js';
 import {verifyRememberSession} from '../../lib/pl-office-remember.js';
 import {projectTest,testKey} from '../../lib/belleville-test-ledger.js';
 const fail=(message,status=400)=>workerJson({ok:false,error:message},status);
 const owner=u=>u?.role==='ADMIN'&&String(u.nickname||'').trim().toUpperCase()==='JJ'&&u.markets?.FR===true;
+async function allowed(db,u){
+ if(!u||u.markets?.FR!==true||!['ADMIN','MAGAZYNIER','KOORDYNATOR','KIEROWNIK'].includes(u.role))return false;
+ if(owner(u))return true;
+ return !!await db.prepare("SELECT 1 FROM user_warehouse_access a JOIN warehouses w ON w.id=a.warehouse_id WHERE a.user_id=? AND w.active=1 AND w.country_code='FR' AND (w.id='FR-BELLEVILLE' OR LOWER(w.name) LIKE '%belleville%') LIMIT 1").bind(u.id).first();
+}
 const str=(v,max=150,required=false)=>{
  if(v==null)v='';
  if(typeof v!=='string'||v.length>max||required&&!v.trim())throw Error('Nieprawidłowe pole TEST.');
@@ -24,8 +29,8 @@ function modules(v){
 async function ensure(db){
  await db.prepare('CREATE TABLE IF NOT EXISTS belleville_acceptance_test (seq INTEGER PRIMARY KEY AUTOINCREMENT, owner TEXT NOT NULL, request_id TEXT NOT NULL, payload TEXT NOT NULL, UNIQUE(owner,request_id))').run();
 }
-async function read(db,user){
- return (await db.prepare('SELECT seq,request_id,payload FROM belleville_acceptance_test WHERE owner=? ORDER BY seq LIMIT 2001').bind(user.id).all()).results||[];
+async function read(db){
+ return (await db.prepare('SELECT seq,owner,request_id,payload FROM belleville_acceptance_test ORDER BY seq LIMIT 2001').all()).results||[];
 }
 function meta(user){
  const now=new Date(),date=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Paris',year:'numeric',month:'2-digit',day:'2-digit'}).format(now);
@@ -80,7 +85,7 @@ export async function onRequestGet({request,env}){
  try{
   if(!workerAuthReady(env)||!env.DB)return fail('D1 niedostępne.',503);
   const u=await verifyWorkerSession(request,env)||await verifyRememberSession(request,env);
-  if(!owner(u)||!u.apps?.office)return fail('Brak dostępu do danych TEST.',403);
+  if(!await allowed(env.DB,u)||!u.apps?.office)return fail('Brak dostępu do danych TEST.',403);
   await ensure(env.DB);const rows=await read(env.DB,u);
   return workerJson({ok:true,...projectTest(rows)});
  }catch(e){return fail('Nie udało się odczytać danych TEST.',503);}
@@ -92,12 +97,21 @@ export async function onRequestPost({request,env}){
   if(!workerAuthReady(env)||!env.DB)return fail('D1 niedostępne.',503);
   const raw=await request.text();if(raw.length>220000)return fail('Za duża operacja TEST.',413);
   const b=JSON.parse(raw);
-  const u=await verifyWorkerSession(request,env)||(b.kind==='RESET'?await verifyRememberSession(request,env):null);
-  if(!owner(u)||!(b.kind==='RESET'?u.apps?.office:u.apps?.mobile))return fail('Tryb TEST dostępny tylko na koncie właściciela JJ.',403);
+  const u=await verifyWorkerSession(request,env)||(['RESET','COMMENT'].includes(b.kind)?await verifyRememberSession(request,env):null);
+  if(!await allowed(env.DB,u)||!(['RESET','COMMENT'].includes(b.kind)?owner(u)&&u.apps?.office:u.apps?.mobile))return fail('Brak uprawnień do operacji Belleville TEST.',403);
   await ensure(env.DB);
   if(b.kind==='RESET'){
    if(b.confirm!=='BELLEVILLE-TEST')return fail('Brak potwierdzenia.');
-   await env.DB.prepare('DELETE FROM belleville_acceptance_test WHERE owner=?').bind(u.id).run();
+   await env.DB.prepare('DELETE FROM belleville_acceptance_test').run();
+   return workerJson({ok:true});
+  }
+  if(b.kind==='COMMENT'){
+   const documentId=str(b.documentId,80,true),comment=str(b.text,2000,true);
+   const rows=await read(env.DB),last=rows.at(-1)?.seq||0;
+   const e={...meta(u),kind:'COMMENT',documentId,text:comment};
+   projectTest([...rows,{seq:last+1,payload:e}]);
+   const result=await env.DB.prepare('INSERT OR IGNORE INTO belleville_acceptance_test(owner,request_id,payload) SELECT ?,?,? WHERE (SELECT COALESCE(MAX(seq),0) FROM belleville_acceptance_test)=?').bind(u.id,'COMMENT:'+documentId,JSON.stringify(e),last).run();
+   if(!result.meta?.changes)return fail('Stan TEST zmienił się. Odśwież i spróbuj ponownie.',409);
    return workerJson({ok:true});
   }
   const stamp=str(b.draft?.startedAt,40,true);
@@ -106,19 +120,20 @@ export async function onRequestPost({request,env}){
   const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(b.draft)));
   const fingerprint=Array.from(new Uint8Array(bytes),n=>n.toString(16).padStart(2,'0')).join('');
   const rows=await read(env.DB,u);
-  const old=rows.find(r=>r.request_id===id);
-  if(old)return JSON.parse(old.payload).fingerprint===fingerprint?workerJson({ok:true,replayed:true}):fail('Ten zapis TEST już istnieje, lecz dane robocze się różnią. Sprawdź Office.',409);
+  const old=rows.find(r=>r.owner===u.id&&r.request_id===id);
+  if(old)return JSON.parse(old.payload).fingerprint===fingerprint?workerJson({ok:true,replayed:true,warnings:projectTest(rows).documents.find(d=>d.id==='WZ-TEST-'+String(old.seq).padStart(4,'0'))?.discrepancies||[]}):fail('Ten zapis TEST już istnieje, lecz dane robocze się różnią. Sprawdź Office.',409);
   if(rows.length>=2000)return fail('Limit danych TEST. Wyczyść testy w Office.',409);
   const e={...await normalize(env.DB,u,b.kind,b.draft),fingerprint};
   // Validate the entire event against the current isolated snapshot before a single atomic append.
   const last=rows.at(-1)?.seq||0;
-  projectTest([...rows,{seq:last+1,payload:e}]);
-  const result=await env.DB.prepare('INSERT OR IGNORE INTO belleville_acceptance_test(owner,request_id,payload) SELECT ?,?,? WHERE (SELECT COALESCE(MAX(seq),0) FROM belleville_acceptance_test WHERE owner=?)=?').bind(u.id,id,JSON.stringify(e),u.id,last).run();
+  const preview=projectTest([...rows,{seq:last+1,payload:e}]);
+  const warnings=preview.documents.find(d=>d.id==='WZ-TEST-'+String(last+1).padStart(4,'0'))?.discrepancies||[];
+  const result=await env.DB.prepare('INSERT OR IGNORE INTO belleville_acceptance_test(owner,request_id,payload) SELECT ?,?,? WHERE (SELECT COALESCE(MAX(seq),0) FROM belleville_acceptance_test)=?').bind(u.id,id,JSON.stringify(e),last).run();
   if(!result.meta?.changes){
    const existing=await env.DB.prepare('SELECT payload FROM belleville_acceptance_test WHERE owner=? AND request_id=?').bind(u.id,id).first();
    if(existing)return JSON.parse(existing.payload).fingerprint===fingerprint?workerJson({ok:true,replayed:true}):fail('Ten zapis TEST już istnieje, lecz dane robocze się różnią. Sprawdź Office.',409);
    return fail('Stan TEST zmienił się. Ponów zapis.',409);
   }
-  return workerJson({ok:true});
+  return workerJson({ok:true,warnings});
  }catch(e){return fail(e?.message||'Nie zapisano danych TEST.');}
 }
