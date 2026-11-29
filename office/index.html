@@ -9,7 +9,7 @@
   <title>GPBS Storage - Office</title>
   <link rel="icon" href="/icons/app-icon-192.png">
   <link rel="manifest" href="./manifest.webmanifest">
-  <link rel="stylesheet" href="./office.css?v=221">
+  <link rel="stylesheet" href="./office.css?v=222">
   <link rel="stylesheet" href="./pl-routes.css?v=61">
   <link rel="stylesheet" href="./office-labels.css?v=5">
   <link rel="stylesheet" href="./belleville-loading-plans.css?v=1">
@@ -135,7 +135,8 @@
   <script defer src="./belleville-order-demo.js?v=3"></script>
   <script defer src="./belleville-labels-demo.js?v=13"></script>
   <script defer src="./belleville-mail.js?v=5"></script>
-  <script defer src="./office.js?v=238"></script>
+  <script defer src="./office-help.js?v=1"></script>
+  <script defer src="./office.js?v=239"></script>
   <script defer src="./belleville-loading-plans.js?v=5"></script>
   <script defer src="./pl-routes-export.js?v=5"></script>
   <script defer src="./pl-routes.js?v=67"></script>
@@ -204,7 +205,7 @@
           <p class="welcome-wish">Miłego dnia!</p>
           <div class="office-footer-bottom">
             <button type="button" id="logout" class="office-logout-button" title="Wyloguj" aria-label="Wyloguj">WYLOGUJ</button>
-            <div id="officeVersion" class="office-release-version">v.1.08</div>
+            <div id="officeVersion" class="office-release-version">v.1.09</div>
           </div>
         </div>
       </div>
@@ -225,7 +226,7 @@
         <div id="plRoutesTopActions" class="pl-routes-top-actions hidden">
           <button type="button" id="plRouteBalanceExport" class="pl-route-export-button hidden" disabled>Eksportuj</button>
         </div>
-        <div class="top-status"><span class="status-dot"></span><span>Online</span></div>
+        <div class="top-status"><button type="button" class="office-info-button hidden" data-office-help aria-label="Informacje o aktualnym widoku" title="Jak działa ta zakładka?">i</button><span class="status-dot"></span><span>Online</span></div>
       </header>
       <div class="content">
         <div class="page-head" id="officePageHead">
@@ -256,7 +257,7 @@
                 <h1 id="officeHomeTitle">Witaj w GPBS Storage</h1>
                 <p>Wybierz magazyn lub funkcję z menu po lewej stronie, aby rozpocząć pracę.</p>
                 <div class="office-home-note">
-                  <span class="office-home-online"><span aria-hidden="true"></span> Online</span>
+                  <span class="office-home-online"><button type="button" class="office-info-button hidden" data-office-help aria-label="Informacje o aktualnym widoku" title="Jak działa ta zakładka?">i</button><span aria-hidden="true"></span> Online</span>
                   <span>Polska i Francja · Zarządzanie magazynami i częściami</span>
                 </div>
                 
@@ -634,6 +635,11 @@
         <button id="officeNewPartSave" class="btn dark" type="submit">Zapisz część</button>
       </div>
     </form>
+  </dialog>
+  <dialog id="officeHelpDialog" aria-labelledby="officeHelpTitle">
+    <div class="office-help-header"><div><small>GPBS STORAGE · INFORMACJE</small><h2 id="officeHelpTitle">Informacje</h2></div><button id="officeHelpClose" type="button" aria-label="Zamknij">×</button></div>
+    <div id="officeHelpContent"></div>
+    <div class="office-help-footer"><button id="officeHelpOk" type="button" class="btn dark">Zamknij</button></div>
   </dialog>
   <dialog id="gpbsOfficeConfirm" aria-labelledby="gpbsOfficeConfirmTitle">
     <form method="dialog">
