@@ -776,7 +776,7 @@
       const overflowFields=[];
       for(const job of jobs)stamp(page,...job,fonts,lib,overflowFields);
       // Use the upper part of the former PNG area, leaving room below for a signature.
-      stamp(page,B(262.5,756,140,32),snapshot.carrierCmrText,
+      stamp(page,B(262.5,762,140,32),snapshot.carrierCmrText,
         {size:6.5,minSize:5,margin:1,leading:1.04,top:true,label:'Dane do pola 23 CMR'},fonts,lib,overflowFields);
       // The final "CMR Belleville.pdf" has a blank date field.
       stamp(page,B(222,742,65,15),snapshot.issueDate,
@@ -801,7 +801,7 @@
         $('cmrPdfDemoModal').classList.contains('hidden'))return;
       // A regenerated layout must not silently print a previously saved PDF.
       // Locked archived documents still bypass rendering entirely.
-      values.stampLayoutVersion=5;
+      values.stampLayoutVersion=6;
       cleanPdfBytes=data;
       setPdfPreview(stamped,'draft');
       if(overflowFields.length){
