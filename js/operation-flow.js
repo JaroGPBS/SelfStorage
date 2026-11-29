@@ -131,17 +131,24 @@ function guardOperationChange() {
   return false;
 }
 
+let approvedDeleteButton=null;
 function confirmPartDelete(event) {
   const deleteButton = event.target.closest?.('#screenOperation .row-btn.delete');
   if (!deleteButton) return false;
 
   const name = deleteButton.closest('.part-row')?.querySelector('.part-main strong')?.textContent?.trim() || 'tę część';
-  const confirmed = window.confirm(`Usunąć „${name}” z listy?`);
-  if (confirmed) return false;
-
+  if(approvedDeleteButton===deleteButton)return false;
   event.preventDefault();
   event.stopPropagation();
   event.stopImmediatePropagation();
+  const data=currentOperationData(),draftId=data?.draft?.idSesji,userId=data?.state?.team?.id,type=data?.type;
+  if(!data||!draftId||!userId)return true;
+  void window.GPBSDialogs.confirm(`Usunąć „${name}” z listy?`,'Usunięcie części').then(confirmed=>{
+    const latest=currentOperationData();
+    if(!confirmed||!deleteButton.isConnected||!$('screenOperation')?.classList.contains('active')||latest?.draft?.idSesji!==draftId||latest?.state?.team?.id!==userId||latest?.type!==type)return;
+    approvedDeleteButton=deleteButton;
+    try{deleteButton.click();}finally{approvedDeleteButton=null;}
+  });
   return true;
 }
 
