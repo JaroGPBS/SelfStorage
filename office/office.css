@@ -9308,6 +9308,13 @@
   align-items:baseline;
   gap:3px 11px;
 }
+.belleville-demo-print .belleville-demo-print-serials span+span::before{
+  content:"•";
+  display:inline-block;
+  margin-right:6px;
+  color:#333;
+  font-weight:650;
+}
 .belleville-demo-print .belleville-demo-print-serials span{
   display:inline-block;
   white-space:nowrap;
