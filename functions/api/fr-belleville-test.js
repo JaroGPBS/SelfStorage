@@ -118,7 +118,7 @@ export async function onRequestGet({request,env}){
    return {...row,payload};
   });
   const catalogue=await listModuleCatalog(env.DB);
-  const projection=projectTest(displayRows,m=>resolveCatalogueModule(catalogue,m));
+  const projection=projectTest(displayRows);
   return workerJson({ok:true,...projection,moduleCatalogue:{groups:catalogue.groups,types:catalogue.types},modules:projection.modules.map(m=>{const t=resolveCatalogueModule(catalogue,m);return {...m,catalogueTypeId:t?.id||null};})});
  }catch(e){return fail('Nie udało się odczytać danych TEST.',503);}
 }
@@ -184,12 +184,18 @@ export async function onRequestPost({request,env}){
   const fingerprint=Array.from(new Uint8Array(bytes),n=>n.toString(16).padStart(2,'0')).join('');
   const rows=await read(env.DB,u);
   const old=rows.find(r=>r.owner===u.id&&r.request_id===id);
-  if(old)return JSON.parse(old.payload).fingerprint===fingerprint?workerJson({ok:true,replayed:true,warnings:eventWarnings(projectTest(rows,resolveModule),old.seq)}):fail('Ten zapis TEST już istnieje, lecz dane robocze się różnią. Sprawdź Office.',409);
+  if(old)return JSON.parse(old.payload).fingerprint===fingerprint?workerJson({ok:true,replayed:true,warnings:eventWarnings(projectTest(rows),old.seq)}):fail('Ten zapis TEST już istnieje, lecz dane robocze się różnią. Sprawdź Office.',409);
   if(rows.length>=2000)return fail('Limit danych TEST. Wyczyść testy w Office.',409);
   const e={...await normalize(env.DB,u,b.kind,b.draft,catalogue),fingerprint};
+  // Freeze legacy type identity at write time. Future catalogue renames
+  // must not change previously recorded discrepancies or invalidate comments.
+  if(e.kind==='VISIT'||e.kind==='INVENTORY'){
+   const relevant=e.kind==='VISIT'?new Set(e.operations.WZ.modules.map(m=>m.serial)):null;
+   e.priorTypeIds=Object.fromEntries(projectTest(rows).modules.filter(m=>!m.typeId&&(!relevant||relevant.has(m.serial))).flatMap(m=>{const t=resolveModule(m);return t?[[m.serial,t.id]]:[];}));
+  }
   // Validate the entire event against the current isolated snapshot before a single atomic append.
   const last=rows.at(-1)?.seq||0;
-  const preview=projectTest([...rows,{seq:last+1,payload:e}],resolveModule);
+  const preview=projectTest([...rows,{seq:last+1,payload:e}]);
   const warnings=eventWarnings(preview,last+1);
   const append=env.DB.prepare('INSERT OR IGNORE INTO belleville_acceptance_test(owner,request_id,payload) SELECT ?,?,? WHERE (SELECT COALESCE(MAX(seq),0) FROM belleville_acceptance_test)=?').bind(u.id,id,JSON.stringify(e),last);
   let result;
@@ -207,7 +213,7 @@ export async function onRequestPost({request,env}){
   }else result=await append.run();
   if(!result.meta?.changes){
    const existing=await env.DB.prepare('SELECT seq,payload FROM belleville_acceptance_test WHERE owner=? AND request_id=?').bind(u.id,id).first();
-   if(existing)return JSON.parse(existing.payload).fingerprint===fingerprint?workerJson({ok:true,replayed:true,warnings:eventWarnings(projectTest(await read(env.DB),resolveModule),existing.seq)}):fail('Ten zapis TEST już istnieje, lecz dane robocze się różnią. Sprawdź Office.',409);
+   if(existing)return JSON.parse(existing.payload).fingerprint===fingerprint?workerJson({ok:true,replayed:true,warnings:eventWarnings(projectTest(await read(env.DB)),existing.seq)}):fail('Ten zapis TEST już istnieje, lecz dane robocze się różnią. Sprawdź Office.',409);
    return fail('Stan TEST zmienił się. Ponów zapis.',409);
   }
   return workerJson({ok:true,warnings});
