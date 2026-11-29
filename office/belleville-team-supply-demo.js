@@ -34,7 +34,7 @@
     (value%10>=2&&value%10<=4&&(value%100<12||value%100>14)?'pozycje':'pozycji');
   const summaryLabel=(v,key,label)=>'<span>'+label+': <strong>'+countPositions(v,key)+' poz.</strong></span>';
   const rowsFor=VISIT=>VISIT.lines.map(line=>
-    '<tr><td>'+esc(line.sap)+'</td><td>'+esc(line.name)+'</td>'+
+    '<tr><td>'+esc(line.sap||'—')+'</td><td>'+esc(line.name)+'</td>'+
     '<td class="bel-service-qty bel-service-in">'+number(line.received)+'</td>'+
     '<td class="bel-service-qty bel-service-out">'+number(line.issued)+'</td></tr>'
   ).join('');
@@ -120,7 +120,7 @@
       :'';
     const printRows=VISIT.lines.map((line,i)=>
       '<tr><td class="doc-print-number">'+(i+1)+'</td>'+
-      '<td>'+esc(line.sap)+'</td><td>'+esc(line.name)+'</td>'+
+      '<td>'+esc(line.sap||'—')+'</td><td>'+esc(line.name)+'</td>'+
       '<td class="doc-print-qty">'+number(line.received)+'</td>'+
       '<td class="doc-print-qty">'+number(line.issued)+'</td></tr>'
     ).join('');
