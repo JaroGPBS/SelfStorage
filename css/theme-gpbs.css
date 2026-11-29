@@ -609,8 +609,7 @@ body:has(#screenBelleville.active) .app-signature {
 #screenBelleville .bel-plate-field{position:relative}
 #screenBelleville .bel-plate-field input{padding-right:52px}
 #screenBelleville .bel-ocr{position:absolute;right:2px;top:0;height:100%;width:46px;color:#dce2e8;background:transparent;display:grid;place-items:center;border-left:1px solid var(--line)}
-#screenBelleville .bel-visit-label{display:flex;justify-content:space-between;align-items:center;color:var(--muted);font-size:13px}
-#screenBelleville .bel-visit-label strong{color:var(--text);overflow-wrap:anywhere}
+#screenBelleville .bel-main-head #belMainTitle{min-width:0;overflow-wrap:anywhere}
 #screenBelleville .bel-visit-menu{margin-top:16px}
 #screenBelleville:has(#bellevilleOperationView:not(.hidden))>.bel-main-head{display:none}
 body:has(#screenBelleville.active #bellevilleOperationView:not(.hidden))::before{background:linear-gradient(180deg,rgba(7,9,11,.76),rgba(7,9,11,.86)),url("../images/warehouse-background.jpg?v=2") center/cover no-repeat}
@@ -698,7 +697,7 @@ body:has(#screenBelleville.active #belSupplyWork:not(.hidden))::before{backgroun
 #screenBelleville .bel-supply-row,#screenBelleville .bel-supply-row button:first-child{font-size:14px}
 #screenBelleville #belSupplyFinish,#screenBelleville #belSupplyCancel{font-size:clamp(14px,4vw,17px)}
 #screenBelleville #belVisitCancel,#screenBelleville #belSupplyCancel{background:#b72f36;color:#fff;border:1px solid #b72f36}
-#screenBelleville #belVisitCancel{margin-top:8px}
+#screenBelleville #belVisitCancel{margin-top:24px}
 #screenBelleville #belSupplyCancel{flex:0 0 auto;width:auto;white-space:nowrap;padding-inline:8px}
 #screenBelleville #belSupplyFinish{flex:1 1 0;min-width:0;white-space:normal;overflow-wrap:normal;text-align:center}
 #screenBelleville #belSupplyFinish .bel-route{overflow-wrap:anywhere}
