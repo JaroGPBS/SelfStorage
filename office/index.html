@@ -9,7 +9,7 @@
   <title>GPBS Storage - Office</title>
   <link rel="icon" href="/icons/app-icon-192.png">
   <link rel="manifest" href="./manifest.webmanifest">
-  <link rel="stylesheet" href="./office.css?v=219">
+  <link rel="stylesheet" href="./office.css?v=220">
   <link rel="stylesheet" href="./pl-routes.css?v=61">
   <link rel="stylesheet" href="./office-labels.css?v=5">
   <link rel="stylesheet" href="./belleville-loading-plans.css?v=1">
@@ -134,7 +134,7 @@
   <script defer src="./belleville-order-demo.js?v=3"></script>
   <script defer src="./belleville-labels-demo.js?v=12"></script>
   <script defer src="./belleville-mail.js?v=5"></script>
-  <script defer src="./office.js?v=236"></script>
+  <script defer src="./office.js?v=237"></script>
   <script defer src="./belleville-loading-plans.js?v=5"></script>
   <script defer src="./pl-routes-export.js?v=5"></script>
   <script defer src="./pl-routes.js?v=66"></script>
@@ -203,7 +203,7 @@
           <p class="welcome-wish">Miłego dnia!</p>
           <div class="office-footer-bottom">
             <button type="button" id="logout" class="office-logout-button" title="Wyloguj" aria-label="Wyloguj">WYLOGUJ</button>
-            <div id="officeVersion" class="office-release-version">v.1.04</div>
+            <div id="officeVersion" class="office-release-version">v.1.05</div>
           </div>
         </div>
       </div>
@@ -634,6 +634,13 @@
       </div>
     </form>
   </dialog>
+  <dialog id="gpbsOfficeConfirm" aria-labelledby="gpbsOfficeConfirmTitle">
+    <form method="dialog">
+      <h2 id="gpbsOfficeConfirmTitle">GPBS Storage</h2>
+      <p id="gpbsOfficeConfirmMessage"></p>
+      <div class="gpbs-confirm-actions"><button class="btn subtle" value="no" autofocus>Nie</button><button class="btn dark" value="yes">Tak</button></div>
+    </form>
+  </dialog>
   <dialog id="belModuleCorrectionDialog" aria-labelledby="belModuleCorrectionTitle">
     <form id="belModuleCorrectionForm">
       <div class="bel-correction-head">
@@ -641,11 +648,15 @@
         <button id="belModuleCorrectionClose" type="button" aria-label="Zamknij">×</button>
       </div>
       <label for="belCorrectionSerial">Numer seryjny</label>
-      <input id="belCorrectionSerial" type="text" required maxlength="100" autocomplete="off" spellcheck="false" placeholder="25/CQM123456">
+      <input id="belCorrectionSerial" type="text" required maxlength="100" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="25/CQM123456">
       <label for="belCorrectionType">Typ modułu</label>
       <select id="belCorrectionType" required></select>
       <label for="belCorrectionStatus">Stan</label>
       <select id="belCorrectionStatus" required><option value="OK">OK</option><option value="NOK">NOK</option></select>
+      <div id="belCorrectionCommentField" class="hidden">
+        <label for="belCorrectionComment">Komentarz (opcjonalnie)</label>
+        <textarea id="belCorrectionComment" rows="3" maxlength="2000" placeholder="Powód korekty"></textarea>
+      </div>
       <p id="belCorrectionError" role="alert"></p>
       <div class="bel-correction-actions">
         <button id="belModuleCorrectionDelete" type="button" class="btn bel-correction-delete hidden">Usuń moduł</button>
