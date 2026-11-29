@@ -8924,7 +8924,7 @@
   width:1%;
 }
 .app.view-fr-empty .belleville-doc-table td.num{text-align:center;font-variant-numeric:tabular-nums}
-.app.view-fr-empty .belleville-doc-main-row td{padding-top:8px;padding-bottom:8px}
+.app.view-fr-empty .belleville-doc-main-row td{padding-top:5px;padding-bottom:5px}
 .app.view-fr-empty .belleville-doc-main-row td:first-child strong{white-space:nowrap}
 .app.view-fr-empty .belleville-doc-datetime{
   display:flex;
