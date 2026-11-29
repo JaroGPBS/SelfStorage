@@ -1,6 +1,6 @@
 import { loadState } from './storage.js';
 import './install.js?v=1';
-import {startModuleCapture,stopModuleCapture,captureModuleOcr,requestModuleTiltPermission} from './belleville-module-scan.js?v=9';
+import {startModuleCapture,stopModuleCapture,captureModuleOcr,requestModuleTiltPermission,createPlateOcrSession} from './belleville-module-scan.js?v=10';
 
 function normalizeRoleLabel(value) {
   const role = String(value || '').trim().toUpperCase();
@@ -290,6 +290,56 @@ function chooseBellevilleOperation(operation){
  if(operation!=='VISIT')return;
  if(getBellevilleSession()){showBellevilleView('visit');return;}
  bel('bellevilleTransportForm').reset();showBellevilleView('form');
+}
+let belPlateOcr=null;
+function closePlateOcr(){
+ const current=belPlateOcr;belPlateOcr=null;current?.session.stop();
+}
+function plateOcrAlive(current){
+ return belPlateOcr===current&&bel('belPlateOcrDialog').open&&bellevilleView==='form'&&bel('screenBelleville').classList.contains('active')&&String(loadState()?.team?.id||'')===current.owner;
+}
+function showPlateOcrReview(current,value,message=''){
+ if(!plateOcrAlive(current))return;
+ current.session.stop();
+ bel('belPlateOcrCamera').classList.add('hidden');
+ bel('belPlateOcrCapture').classList.add('hidden');
+ bel('belPlateOcrStatus').textContent=message;
+ bel('belPlateOcrValue').value=value;
+ bel('belPlateOcrReview').classList.remove('hidden');
+}
+async function openPlateOcr(target){
+ if(!['bellevillePlateInput','bellevilleTrailerInput'].includes(target?.id)||bellevilleView!=='form')return;
+ const dialog=bel('belPlateOcrDialog');if(dialog.open)return;
+ closePlateOcr();
+ const current={target,owner:String(loadState()?.team?.id||''),session:createPlateOcrSession(bel('belPlateOcrVideo'),bel('belPlateOcrGuide')),capturing:false};
+ belPlateOcr=current;
+ bel('belPlateOcrTitle').textContent=target.id==='bellevilleTrailerInput'?'Tablica naczepy':'Tablica samochodu';
+ bel('belPlateOcrCamera').classList.remove('hidden');
+ bel('belPlateOcrCapture').classList.remove('hidden');bel('belPlateOcrCapture').disabled=true;
+ bel('belPlateOcrReview').classList.add('hidden');bel('belPlateOcrValue').value='';
+ bel('belPlateOcrStatus').textContent='Uruchamianie aparatu…';
+ dialog.showModal();document.activeElement?.blur();
+ try{
+  const ready=await current.session.start();if(!plateOcrAlive(current)||!ready)return;
+  bel('belPlateOcrStatus').textContent='';bel('belPlateOcrCapture').disabled=false;
+ }catch(error){showPlateOcrReview(current,target.value,'Nie udało się uruchomić aparatu. Wpisz numer ręcznie.');}
+}
+async function readPlateOcr(){
+ const current=belPlateOcr;if(!current||!plateOcrAlive(current)||current.capturing)return;
+ current.capturing=true;bel('belPlateOcrCapture').disabled=true;
+ try{
+  const result=await current.session.capture(message=>{if(plateOcrAlive(current)){bel('belPlateOcrStatus').textContent=message;bel('belPlateOcrCamera').classList.add('hidden');bel('belPlateOcrCapture').classList.add('hidden');}});
+  if(!plateOcrAlive(current))return;
+  showPlateOcrReview(current,result?.value||'',result?.value?'Sprawdź numer przed zapisaniem.':'Nie rozpoznano numeru. Wpisz go ręcznie.');
+ }catch(error){showPlateOcrReview(current,'','Odczyt nieudany. Wpisz numer ręcznie.');}
+}
+function savePlateOcr(event){
+ event.preventDefault();
+ const current=belPlateOcr;if(!current||!plateOcrAlive(current))return;
+ const value=bel('belPlateOcrValue').value.trim().toUpperCase();
+ if(!value||value.length>25)return;
+ current.target.value=value;current.target.dispatchEvent(new Event('input',{bubbles:true}));
+ closePlateOcr();bel('belPlateOcrDialog').close();
 }
 function startBellevilleSession(event){
  event.preventDefault();if(!canBellevilleOperation('VISIT')||getBellevilleSession())return;
@@ -1254,7 +1304,14 @@ document.addEventListener('DOMContentLoaded', () => {
   document.querySelectorAll('[data-bel-enter]').forEach(b=>b.addEventListener('click',()=>enterBellevilleOperation(b.dataset.belEnter)));
   document.querySelectorAll('[data-bel-tab]').forEach(b=>b.addEventListener('click',()=>{belTab=b.dataset.belTab;renderBellevilleRows();}));
   document.querySelectorAll('[data-bel-close]').forEach(b=>b.addEventListener('click',()=>bel(b.dataset.belClose).close()));
-  document.querySelectorAll('[data-bel-ocr]').forEach(b=>b.addEventListener('click',()=>belAlert('OCR tablic zostanie podłączony później.')));
+  document.querySelectorAll('[data-bel-ocr]').forEach(b=>b.addEventListener('click',()=>void openPlateOcr(b.closest('.bel-plate-field')?.querySelector('input'))));
+  bel('belPlateOcrCapture').addEventListener('click',readPlateOcr);
+  bel('belPlateOcrReview').addEventListener('submit',savePlateOcr);
+  bel('belPlateOcrValue').addEventListener('input',event=>{if(event.isComposing)return;const input=event.target,start=input.selectionStart,end=input.selectionEnd;input.value=input.value.toUpperCase();if(start!==null&&end!==null)input.setSelectionRange(start,end);});
+  bel('belPlateOcrDialog').addEventListener('close',()=>{if(!bel('belPlateOcrDialog').open)closePlateOcr();});
+  const stopHiddenPlateOcr=()=>{if(bel('belPlateOcrDialog').open){closePlateOcr();bel('belPlateOcrDialog').close();}};
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)stopHiddenPlateOcr();});
+  window.addEventListener('pagehide',stopHiddenPlateOcr);
   bel('belManual').addEventListener('click',openBellevilleEntry);
   bel('belScan').addEventListener('click',()=>{if(belTab==='modules')openTransportModule(true);else window.gpbsOpenSupplyScanner?.(code=>{
    const q=String(code||'').trim().toUpperCase(),matches=supplyCatalog().filter(x=>(x.kody||[]).some(k=>String(k).toUpperCase()===q));
