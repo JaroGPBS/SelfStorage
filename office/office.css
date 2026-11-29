@@ -10382,3 +10382,8 @@
 .office-help-note-actions{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px}
 #officeHelpNoteStatus{font-size:12px;color:#647484;overflow-wrap:anywhere;flex:1}
 #officeHelpNoteSave{flex-shrink:0}
+
+/* Private administrator note indicators. */
+.office-info-button.has-note,.office-info-button.has-note:hover{background:#ffdf00;color:#292000;border-color:#e0b800;box-shadow:0 0 0 2px #ffdf0040}
+#officeHelpNoteFlag{display:inline-block;margin-top:8px;padding:5px 10px;border-radius:4px;background:#ffdf00;color:#332800;font-size:12px;font-weight:750}
+#officeHelpNoteFlag.hidden{display:none!important}
