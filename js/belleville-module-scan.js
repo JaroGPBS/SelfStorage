@@ -7,7 +7,6 @@ const el=id=>document.getElementById(id);
 let generation=0,queue=Promise.resolve(),qr=null,stream=null,worker=null,ocrMode=null,busy=false;
 let orientationMode='auto',sensorAngle=0,ocrAngle=0,orientationWatching=false;
 let zoomBusy=false,zoomRevision=0,hardwareZoom=null;
-const orientationLabels={auto:'Auto',right:'Prawo',left:'Lewo',upright:'Pion'};
 function effectiveOcrAngle(mode,angle,landscape){
  if(mode==='right')return 90;
  if(mode==='left')return -90;
@@ -19,8 +18,6 @@ function applyOcrOrientation(){
  const landscape=window.matchMedia('(orientation: landscape)').matches;
  ocrAngle=effectiveOcrAngle(orientationMode,sensorAngle,landscape);
  el('belModuleOcrFrame').classList.toggle('ocr-turned',ocrAngle!==0);
- el('belModuleRotate').textContent='Obrót: '+orientationLabels[orientationMode];
- el('belModuleRotate').setAttribute('aria-label','Obrót ramki OCR: '+orientationLabels[orientationMode]+'. Naciśnij, aby zmienić.');
 }
 function onOcrTilt(event){
  if(orientationMode!=='auto'||!Number.isFinite(event.gamma))return;
@@ -35,7 +32,6 @@ function startOcrOrientation(){
  orientationMode='auto';sensorAngle=0;ocrAngle=0;orientationWatching=true;
  window.addEventListener('deviceorientation',onOcrTilt);
  window.addEventListener('resize',applyOcrOrientation);
- el('belModuleRotate').classList.remove('hidden');
  applyOcrOrientation();
 }
 function stopOcrOrientation(){
@@ -43,7 +39,6 @@ function stopOcrOrientation(){
  window.removeEventListener('deviceorientation',onOcrTilt);
  window.removeEventListener('resize',applyOcrOrientation);
  el('belModuleOcrFrame').classList.remove('ocr-turned');
- el('belModuleRotate').classList.add('hidden');
 }
 export function rotateModuleOcr(){
  if(!orientationWatching)return;
@@ -75,8 +70,6 @@ function loadScript(src,globalName){
 function resetZoom(){
  zoomRevision++;zoomBusy=false;hardwareZoom=null;
  el('belModuleVideo').style.transform='';
- el('belModuleZoom').classList.add('hidden');
- for(const b of el('belModuleZoom').querySelectorAll('button')){b.disabled=false;b.setAttribute('aria-pressed',String(b.dataset.zoom==='1'));}
 }
 async function configureCamera(track){
  let caps={};try{caps=track.getCapabilities?.()||{};}catch{}
@@ -89,7 +82,7 @@ export async function setModuleOcrZoom(value){
  const level=Number(value),context=ocrMode,track=stream?.getVideoTracks()[0];
  if(![1,2,3].includes(level)||!context||!track||busy||zoomBusy)return;
  const rev=++zoomRevision;zoomBusy=true;
- const buttons=el('belModuleZoom').querySelectorAll('button');
+ const buttons=[];
  for(const b of buttons)b.disabled=true;
  el('belModuleCapture').disabled=true;
  let digital=level;
@@ -146,7 +139,7 @@ export function startModuleCapture(mode,onResult,onStatus,options={}){
     },()=>{});
     if(!alive()){await stopQr();return;}
     el('belModuleScanDialog').scrollTop=0;
-    onStatus('Skieruj aparat na kod QR numeru seryjnego.');
+    onStatus('');
    }else{
     if(!navigator.mediaDevices?.getUserMedia)throw Error('Aparat jest niedostępny w tej przeglądarce.');
     onStatus('Uruchamianie aparatu…');
@@ -156,10 +149,9 @@ export function startModuleCapture(mode,onResult,onStatus,options={}){
     const caps=await configureCamera(camera.getVideoTracks()[0]);if(!alive()){camera.getTracks().forEach(t=>t.stop());return;}hardwareZoom=caps;
     el('belModuleOcrFrame').classList.remove('hidden');el('belModuleScanDialog').classList.add('ocr-active');await video.play();
     if(!alive()){stopTracks();return;}
-    ocrMode={token,onResult,onStatus,options};el('belModuleCapture').classList.remove('hidden');el('belModuleZoom').classList.remove('hidden');startOcrOrientation();
-    void setModuleOcrZoom(1);
+    ocrMode={token,onResult,onStatus,options};el('belModuleCapture').classList.remove('hidden');startOcrOrientation();
     el('belModuleScanDialog').scrollTop=0;
-    onStatus('Ustaw numer w ramce. Obróć telefon lub użyj przycisku Obrót.');
+    onStatus('');
    }
   }catch(e){if(alive()){stopTracks();await stopQr();hideCamera();onStatus(e?.message||'Nie udało się uruchomić aparatu.');}}
  });
