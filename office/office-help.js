@@ -210,5 +210,50 @@ window.GPBSOfficeHelp={
         'Administrator JJ może wyczyścić wszystkie dane testowe Belleville po potwierdzeniu. Nie jest to usuwanie pojedynczego WZ; operacja obejmuje także pozostałe dane testowe magazynu i testowe CMR.'
       ]}
     ]
+  },
+  bellevilleReceipts:{
+    title:'Przyjęcia (PZ) — Belleville',
+    sections:[
+      {title:'Do czego służy ta zakładka?',text:'Historia przyjęć modułów i części do magazynu Belleville, np. rozładunku samochodu. Dokument PZ powstaje po zapisaniu operacji przyjęcia w aplikacji magazynowej. W Office możesz przeglądać historię, sprawdzać szczegóły dostaw i drukować potwierdzenia przyjęcia. Nie jest to formularz do zapisywania nowej dostawy.'},
+      {title:'Lista dokumentów PZ',items:[
+        'Numer PZ — identyfikator przyjęcia. Dokumenty testowe mają numery PZ-TEST-XXXX. Ikona ołówka oznacza, że dokument zawiera dodatkowy komentarz.',
+        'Tydz. — numer tygodnia, w którym zapisano przyjęcie. Trasa — oznaczenie trasy transportowej.',
+        'Data i godzina — termin zapisania operacji. Najnowsze dokumenty znajdują się na górze.',
+        'Moduły — liczba modułów zapisanych na dokumencie w sztukach. Części — liczba pozycji na liście części, nie suma sztuk.',
+        'Przyjął — pracownik, który zapisał przyjęcie.',
+        'Licznik na dole tabeli pokazuje liczbę wyświetlanych dokumentów oraz liczbę wszystkich wczytanych dokumentów PZ.'
+      ]},
+      {title:'Wyszukiwanie i szczegóły przyjęcia',items:[
+        'Wyszukiwarka obejmuje numer dokumentu, tydzień, trasę, datę w formacie RRRR-MM-DD, godzinę, przewoźnika, kierowcę, tablice rejestracyjne, pracownika, typ i numer seryjny modułu, status, SAP, nazwę części oraz komentarze i rozbieżności.',
+        'Jeżeli wpisany numer seryjny lub nazwa części pasuje do jednej pozycji, wyświetlany jest cały dokument zawierający tę pozycję. Wyczyść wyszukiwarkę, aby wrócić do pełnej listy.',
+        'Kliknij „Szczegóły”, aby rozwinąć dokument; „Zwiń” zamyka podgląd. Jednocześnie można rozwinąć jeden dokument.',
+        'W szczegółach widać przewoźnika, kierowcę, osobę przyjmującą, samochód, przyczepę lub naczepę, datę oraz dodatkowe informacje.',
+        'Jeżeli podczas tej samej wizyty zapisano również wydanie, przycisk „Zobacz powiązaną WZ” otwiera odpowiedni dokument wydania.'
+      ]},
+      {title:'Moduły i części',items:[
+        'Moduły są pogrupowane według typu i statusu OK lub NOK z chwili przyjęcia. Przy każdej grupie widać liczbę sztuk oraz wszystkie numery seryjne. Numery seryjne modułów NOK są wyróżnione.',
+        'Części są wyświetlane w oddzielnej tabeli: indeks SAP, nazwa części i liczba przyjętych sztuk. Kreska zamiast SAP oznacza brak zapisanego indeksu SAP.',
+        'Prawidłowo zapisane przyjęcie zwiększa testowy stan części i wprowadza nowe moduły do testowej ewidencji. Nowo przyjęte moduły trafiają do kolejki etykiet. Jeżeli moduł zostanie wydany, przestaje oczekiwać na etykietę w tej kolejce.',
+        'Lista PZ przedstawia zapisane przyjęcie, nie bieżący stan magazynu. Późniejsze wydanie lub korekta modułu nie usuwa pierwotnej pozycji z dokumentu PZ. Korekta modułu pochodzącego z przyjęcia może dopisać do PZ informację o zmianie.'
+      ]},
+      {title:'Nieprawidłowości i dodatkowe informacje',items:[
+        'Jeżeli przyjęty numer seryjny znajduje się już na stanie, system rejestruje rozbieżność, ale nie dodaje drugiego modułu o tym samym numerze i nie nadpisuje jego dotychczasowego statusu. Taka pozycja nadal może figurować na dokumencie PZ.',
+        'Nieprawidłowości są wyświetlane oddzielnie od pola „Dodatkowe informacje”. Jeżeli rozbieżność nie została wyjaśniona, system pokazuje informację „Oczekuje na wyjaśnienie”.',
+        'Administrator JJ może kliknąć „Wyjaśnij” w powiadomieniach i zapisać osobne wyjaśnienie. Zapis usuwa powiadomienie o tej nierozliczonej rozbieżności, ale nie usuwa jej z dokumentu i nie zmienia stanu magazynowego.',
+        'Treść wyjaśnienia, osoba zapisująca oraz data i godzina pozostają w szczegółach i na wydruku PZ.'
+      ]},
+      {title:'Drukowanie potwierdzenia przyjęcia',items:[
+        'Kliknij „Drukuj” w wierszu dokumentu lub „Podgląd wydruku PZ” w szczegółach. Otworzy się podgląd potwierdzenia przyjęcia w formacie A4 pionowo.',
+        'Wydruk zawiera logo GPBS, numer PZ, trasę, tydzień, datę, dane transportowe i pracownika przyjmującego.',
+        'W tabelach znajdują się moduły pogrupowane według typu i statusu oraz części z ilościami. Wydruk obejmuje także nieprawidłowości, wyjaśnienia i dodatkowe informacje.',
+        'Na dole pozostaje miejsce na odręczne uwagi i podpisy kierowcy przekazującego oraz magazyniera przyjmującego. Możesz wydrukować dokument lub zapisać go jako PDF w oknie drukowania.',
+        'Dokumenty PZ-TEST są oznaczone jako dane fikcyjne. Wysyłka e-mail dla dokumentów testowych jest niedostępna. Nie używaj testowego PZ jako rzeczywistego dokumentu magazynowego.'
+      ]},
+      {title:'Dane testowe i synchronizacja',items:[
+        'Aktualna historia przyjęć Belleville korzysta z wydzielonej ewidencji D1 TEST. Zapisane testowe przyjęcia nie zmieniają rzeczywistych stanów magazynowych.',
+        'Użyj „Odśwież” w panelu danych testowych lub synchronizacji Office, aby pobrać aktualne dokumenty. Wyszukiwanie, rozwijanie szczegółów i przygotowanie wydruku PZ odbywają się na wcześniej wczytanych danych, bez kolejnego odczytu D1. Zapis wyjaśnienia wymaga komunikacji z serwerem.',
+        'Administrator JJ może po potwierdzeniu wyczyścić wszystkie dane testowe Belleville. Nie jest to usuwanie pojedynczego PZ; operacja obejmuje także pozostałe dane testowe magazynu.'
+      ]}
+    ]
   }
 };
