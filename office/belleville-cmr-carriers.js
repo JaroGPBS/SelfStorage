@@ -10,9 +10,7 @@
   let active=()=>false;
   let onCount=()=>{};
   let busy=false;
-  let selectionVersion=0;
   let selectedId='';
-  let changedStamp=undefined;
   const $=id=>page?.querySelector('#'+id);
   async function request(method,payload){
     const response=await fetch('/api/cmr-belleville'+(method==='GET'?'?view=carriers':''),{
@@ -58,12 +56,8 @@
             '<input type="hidden" id="belCarrierId">',
             '<label>Nazwa przewoźnika<input id="belCarrierName" maxlength="120" required autocomplete="off" placeholder="Np. BERNIHOL"></label>',
             '<label>Adres i dane przewoźnika<textarea id="belCarrierAddress" rows="4" maxlength="1600" placeholder="Adres firmy"></textarea></label>',
-            '<label>Pieczątka PNG (opcjonalnie)<input type="file" id="belCarrierStamp" accept="image/png,.png"></label>',
-            '<div class="bel-carrier-stamp-preview">',
-              '<img id="belCarrierStampPreview" alt="Pieczątka przewoźnika" class="hidden">',
-              '<span id="belCarrierStampNone">Brak pieczątki</span>',
-              '<button type="button" id="belCarrierClearStamp" class="btn subtle">Usuń pieczątkę</button>',
-            '</div>',
+            '<label>Dane do pola 23 CMR (opcjonalnie)<textarea id="belCarrierCmrText" rows="6" maxlength="400" placeholder="Wklej dane firmy, po jednej pozycji w wierszu."></textarea></label>',
+            '<p>Tekst zostanie wydrukowany w polu 23 CMR. Pod nim pozostanie miejsce na podpis kierowcy.</p>',
             '<p id="belCarrierStatus" role="status"></p>',
             '<div class="bel-carrier-form-actions">',
               '<button type="button" id="belCarrierDelete" class="btn subtle">Usuń przewoźnika</button>',
@@ -75,44 +69,6 @@
     $('belCarrierNew').addEventListener('click',()=>{if(!busy)select('',true);});
     $('belCarrierForm').addEventListener('submit',save);
     $('belCarrierDelete').addEventListener('click',remove);
-    $('belCarrierClearStamp').addEventListener('click',()=>{
-      if(busy||!canManage)return;
-      ++selectionVersion;changedStamp='';$('belCarrierStamp').value='';showStamp('');
-    });
-    $('belCarrierStamp').addEventListener('change',async ev=>{
-      const file=ev.target.files?.[0];
-      if(!file||busy||!canManage)return;
-      const version=++selectionVersion,token=generation;
-      try{
-        if(file.size>2*1024*1024||file.type!=='image/png')
-          throw Error('Wybierz plik PNG, maksymalnie 2 MB.');
-        const url=URL.createObjectURL(file);
-        const img=new Image();
-        try{
-          await new Promise((resolve,reject)=>{
-            img.onload=resolve;img.onerror=()=>reject(Error('Niepoprawny PNG.'));img.src=url;
-          });
-          const ratio=Math.min(1,700/img.naturalWidth,230/img.naturalHeight);
-          const canvas=document.createElement('canvas');
-          canvas.width=Math.max(1,Math.round(img.naturalWidth*ratio));
-          canvas.height=Math.max(1,Math.round(img.naturalHeight*ratio));
-          const ctx=canvas.getContext('2d');if(!ctx)throw Error('Nie można wczytać PNG.');
-          ctx.drawImage(img,0,0,canvas.width,canvas.height);
-          const base64=canvas.toDataURL('image/png').split(',')[1];
-          if(base64.length>240000)throw Error('Pieczątka jest zbyt duża. Zapisz ją jako mniejszy PNG.');
-          if(token!==generation||version!==selectionVersion||!active())return;
-          changedStamp=base64;
-          showStamp(base64);
-          notice('');
-        }finally{URL.revokeObjectURL(url);}
-      }catch(err){if(token===generation&&version===selectionVersion&&active())notice(err.message,true);}
-    });
-  }
-  function showStamp(base64){
-    const img=$('belCarrierStampPreview'),none=$('belCarrierStampNone');
-    img.classList.toggle('hidden',!base64);
-    none.classList.toggle('hidden',!!base64);
-    if(base64)img.src='data:image/png;base64,'+base64;else img.removeAttribute('src');
   }
   function draw(){
     const box=$('belCarrierRows');box.replaceChildren();
@@ -127,16 +83,13 @@
     }
   }
   function select(id,focus=false){
-    ++selectionVersion;
     selectedId=id;
-    changedStamp=undefined;
     const selected=entries.find(x=>x.id===id);
     $('belCarrierDetailTitle').textContent=selected?'Dane przewoźnika: '+selected.name:'Nowy przewoźnik';
     $('belCarrierId').value=id;
     $('belCarrierName').value=selected?.name||'';
     $('belCarrierAddress').value=selected?.address||'';
-    $('belCarrierStamp').value='';
-    showStamp(canManage?selected?.stampBase64||'':'');
+    $('belCarrierCmrText').value=selected?.cmrText||'';
     $('belCarrierDelete').disabled=busy||!id;
     notice('');
     draw();
@@ -145,13 +98,12 @@
   }
   function applyPermissions(){
     for(const el of [
-      $('belCarrierNew'),$('belCarrierStamp').closest('label'),
-      $('belCarrierStampPreview').closest('.bel-carrier-stamp-preview'),
+      $('belCarrierNew'),
       $('belCarrierSave').closest('.bel-carrier-form-actions')
     ]){el.hidden=!canManage;el.style.display=canManage?'':'none';}
     $('belCarrierName').readOnly=!canManage;
     $('belCarrierAddress').readOnly=!canManage;
-    if(!canManage){changedStamp=undefined;$('belCarrierStamp').value='';showStamp('');}
+    $('belCarrierCmrText').readOnly=!canManage;
   }
   function setBusy(value){
     busy=value;
@@ -167,7 +119,7 @@
       const data=await request('POST',{
         action:'saveCarrier',id:$('belCarrierId').value,
         name:$('belCarrierName').value.trim(),address:$('belCarrierAddress').value.trim(),
-        ...(changedStamp===undefined?{}:{stampBase64:changedStamp})
+        cmrText:$('belCarrierCmrText').value.trim()
       });
       await list(true);
       if(token!==generation||!active())return;
@@ -201,7 +153,7 @@
     setBusy(true);
     $('belCarrierRows').replaceChildren();
     $('belCarrierName').value='';$('belCarrierAddress').value='';
-    $('belCarrierStamp').value='';showStamp('');
+    $('belCarrierCmrText').value='';
     $('belCarrierDetailTitle').textContent='Dane przewoźnika';
     notice('Wczytywanie...');
     try{
@@ -215,9 +167,9 @@
     }
   }
   function reset(){
-    ++generation;++selectionVersion;active=()=>false;onCount=()=>{};
+    ++generation;active=()=>false;onCount=()=>{};
     ++sessionVersion;canManage=false;
-    entries=[];loaded=false;selectedId='';changedStamp=undefined;
+    entries=[];loaded=false;selectedId='';
     if(page){page.remove();page=null;}
     busy=false;
   }
