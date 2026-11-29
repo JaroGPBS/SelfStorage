@@ -4,6 +4,28 @@ const QR_SRC='https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js';
 const OCR_SRC='https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';
 const loads=new Map();
 const el=id=>document.getElementById(id);
+// Local scanner feedback. Unlock audio during the user's QR button press.
+let qrAudio=null;
+function prepareQrAudio(){
+ try{
+  const Audio=window.AudioContext||window.webkitAudioContext;
+  if(!Audio)return;
+  if(!qrAudio||qrAudio.state==='closed')qrAudio=new Audio();
+  if(qrAudio.state==='suspended')void qrAudio.resume().catch(()=>{});
+ }catch{}
+}
+function playQrBeep(){
+ try{
+  const ctx=qrAudio;if(!ctx||ctx.state!=='running')return;
+  const now=ctx.currentTime,osc=ctx.createOscillator(),gain=ctx.createGain();
+  osc.type='sine';osc.frequency.setValueAtTime(1650,now);
+  gain.gain.setValueAtTime(0.001,now);gain.gain.exponentialRampToValueAtTime(0.22,now+0.006);
+  gain.gain.exponentialRampToValueAtTime(0.001,now+0.115);
+  osc.connect(gain);gain.connect(ctx.destination);
+  osc.onended=()=>{osc.disconnect();gain.disconnect();};
+  osc.start(now);osc.stop(now+0.12);
+ }catch{}
+}
 let generation=0,queue=Promise.resolve(),qr=null,stream=null,worker=null,ocrMode=null,busy=false;
 let orientationMode='auto',sensorAngle=0,ocrAngle=0,orientationWatching=false;
 let zoomBusy=false,zoomRevision=0,hardwareZoom=null;
@@ -118,6 +140,7 @@ export function stopModuleCapture(){
  return enqueue(stopQr);
 }
 export function startModuleCapture(mode,onResult,onStatus,options={}){
+ if(mode==='QR')prepareQrAudio();
  const token=++generation;ocrMode=null;busy=false;stopTracks();endWorker();hideCamera();
  const alive=()=>token===generation&&el('belModuleScanDialog').open;
  return enqueue(async()=>{
@@ -133,7 +156,7 @@ export function startModuleCapture(mode,onResult,onStatus,options={}){
     let locked=false;
     await instance.start({facingMode:'environment'},{fps:12,qrbox:(w,h)=>{const edge=Math.floor(Math.min(w,h)*.90);return {width:edge,height:edge};}},decoded=>{
      if(!alive()||locked||!String(decoded||'').trim())return;
-     locked=true;
+     locked=true;playQrBeep();
      // Queue the stop after start finishes, so start/stop cannot race.
      void stopModuleCapture().then(()=>{if(el('belModuleScanDialog').open&&generation===token+1)onResult(String(decoded));});
     },()=>{});
