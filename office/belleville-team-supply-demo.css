@@ -9,6 +9,7 @@
 .bel-service-demo-table{min-width:890px;width:100%}
 .bel-service-demo-table th,
 .bel-service-demo-table td{padding:11px 13px;white-space:nowrap;font-size:12px}
+.bel-service-demo-table>tbody>tr:not(.bel-service-expanded-row)>td{padding-top:6px;padding-bottom:6px}
 .bel-service-demo-table th{font-size:10px}
 .bel-service-demo-table td:last-child{padding-right:15px}
 .bel-service-demo-table .bel-service-time{color:#8c97a3;font-size:11px;padding-left:6px}
