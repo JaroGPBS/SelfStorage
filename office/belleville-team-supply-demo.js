@@ -54,17 +54,16 @@
       (explanation?'<small>'+esc([explanation.worker,explanation.date,explanation.time].filter(Boolean).join(' · '))+'</small>':'')+
       '</div></section>';
   }
-  function renderVisit(VISIT,search,expanded){
+  function matchesVisit(VISIT,search){
     const query=String(search||'').trim().toLocaleLowerCase('pl');
     const haystack=[VISIT.id,VISIT.date,formatDate(VISIT.date),VISIT.crew,VISIT.worker,
       VISIT.warehouse,VISIT.note,VISIT.discrepancyComment?.text,...(VISIT.discrepancies||[]).flatMap(x=>[x.name,x.sap,x.serial,x.type,x.reason]),...VISIT.lines.flatMap(line=>[line.sap,line.name])].join(' ')
       .toLocaleLowerCase('pl');
-    const visible=!query||haystack.includes(query);
+    return !query||haystack.includes(query);
+  }
+  const filteredVisits=search=>visits().filter(v=>matchesVisit(v,search));
+  function renderVisit(VISIT,expanded){
     const open=expanded===VISIT.id;
-    const head=VISIT.test?'':'<div class="bel-service-demo-banner">'+
-      '<strong>'+(VISIT.test?'D1 TEST · dane fikcyjne':'Wizyta pokazowa · dane fikcyjne')+'</strong>'+
-      '<span>'+(VISIT.test?'Zapis w wydzielonej bazie testowej.':'Nie wpływa na stany Belleville i nie zapisuje się do D1.')+'</span></div>';
-    if(!visible)return {html:head+'<div class="empty">Nie znaleziono wizyt.</div>',shown:0,total:1};
     const receivedPositions=countPositions(VISIT,'received');
     const issuedPositions=countPositions(VISIT,'issued');
     const comment=String(VISIT.note||'').trim();
@@ -99,8 +98,8 @@
     return {html:table,shown:1,total:1};
   }
   function render(search,expanded){
-    const entries=visits(),visible=entries.map(v=>renderVisit(v,search,expanded)).filter(r=>r.shown);
-    if(!visible.length)return {html:'<div class="empty">Brak zapisanych wizyt.</div>',shown:0,total:entries.length};
+    const entries=visits(),visible=filteredVisits(search).map(v=>renderVisit(v,expanded));
+    if(!visible.length)return {html:'<div class="empty">'+(entries.length?'Nie znaleziono wizyt.':'Brak zapisanych wizyt.')+'</div>',shown:0,total:entries.length};
     return {html:'<div class="bel-service-table-scroll"><table class="table bel-service-demo-table">'+
       '<thead><tr><th>Nr</th><th>Tydzień</th><th>Data</th><th>Ekipa</th>'+
       '<th>Przyjęto</th><th>Wydano</th><th>Obsługiwał</th><th></th></tr></thead>'+
@@ -156,5 +155,19 @@
         '</div>'+
       '</div></div>';
   }
-  window.GPBSBellevilleTeamSupplyDemo={render,printHtml,find,setTestVisits,id:EXAMPLE.id};
+  function exportRows(search){
+    return filteredVisits(search).flatMap(v=>{
+      const discrepancies=(v.discrepancies||[]).map(x=>x.kind==='PART'
+        ?[x.name,x.sap,'Stan przed wydaniem: '+x.stockBefore,'Wydano: '+x.issued,'Brak: '+x.shortage].filter(Boolean).join(' · ')
+        :[x.type,x.serial,x.reason||'Rozbieżność modułu'].filter(Boolean).join(' · ')).join('\n');
+      const explanation=v.discrepancyComment;
+      return (v.lines.length?v.lines:[{}]).map(line=>[
+        v.test?'D1 TEST':'DANE POKAZOWE',v.id,v.week,v.date,v.time,v.crew,v.warehouse,v.worker,
+        line.sap,line.name,line.received,line.issued,v.note||'',discrepancies,
+        explanation?.text||((v.discrepancies||[]).length?'Oczekuje na wyjaśnienie.':''),
+        explanation?.worker||'',explanation?.date||'',explanation?.time||''
+      ]);
+    });
+  }
+  window.GPBSBellevilleTeamSupplyDemo={render,printHtml,find,setTestVisits,exportRows,id:EXAMPLE.id};
 })();
