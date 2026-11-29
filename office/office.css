@@ -8498,9 +8498,9 @@
   #sidebar .office-welcome .welcome-line{column-gap:4px}
 }
 
-#sidebar .office-footer-bottom{position:relative;margin-top:8px;gap:4px;padding-right:42px}
-#sidebar .office-footer-bottom #logout.office-logout-button{width:min(132px,100%);min-width:0}
-#sidebar .office-release-version{position:absolute;right:0;bottom:2px;white-space:nowrap;color:#aab7c6;font-size:10px;line-height:1;font-variant-numeric:tabular-nums}
+#sidebar .office-footer-bottom{position:relative;margin-top:8px;gap:4px;padding-right:0;justify-content:center;--logout-width:min(132px,calc(100% - 76px))}
+#sidebar .office-footer-bottom #logout.office-logout-button{width:var(--logout-width);min-width:0;margin-inline:auto}
+#sidebar .office-release-version{position:absolute;left:calc(50% + min(66px,calc(50% - 38px)) + 4px);bottom:2px;white-space:nowrap;color:#aab7c6;font-size:10px;line-height:1;font-variant-numeric:tabular-nums}
 
 /* One page heading in the upper Office bar; no repeated titles in data toolbars.
    Keep functional tabs, search, filters, actions and data-status messages intact. */
