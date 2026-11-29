@@ -1,7 +1,7 @@
 // Shared Belleville acceptance testing for authorized warehouse staff. Never updates warehouse_stock, real plans or production documents.
 import {verifyWorkerSession,workerAuthReady,workerJson} from '../../lib/pl-worker-auth.js';
 import {verifyRememberSession} from '../../lib/pl-office-remember.js';
-import {projectTest,testKey} from '../../lib/belleville-test-ledger.js';
+import {projectTest,testKey,eventWarnings} from '../../lib/belleville-test-ledger.js';
 const fail=(message,status=400)=>workerJson({ok:false,error:message},status);
 const owner=u=>u?.role==='ADMIN'&&String(u.nickname||'').trim().toUpperCase()==='JJ'&&u.markets?.FR===true;
 async function allowed(db,u){
@@ -121,17 +121,17 @@ export async function onRequestPost({request,env}){
   const fingerprint=Array.from(new Uint8Array(bytes),n=>n.toString(16).padStart(2,'0')).join('');
   const rows=await read(env.DB,u);
   const old=rows.find(r=>r.owner===u.id&&r.request_id===id);
-  if(old)return JSON.parse(old.payload).fingerprint===fingerprint?workerJson({ok:true,replayed:true,warnings:projectTest(rows).documents.find(d=>d.id==='WZ-TEST-'+String(old.seq).padStart(4,'0'))?.discrepancies||[]}):fail('Ten zapis TEST już istnieje, lecz dane robocze się różnią. Sprawdź Office.',409);
+  if(old)return JSON.parse(old.payload).fingerprint===fingerprint?workerJson({ok:true,replayed:true,warnings:eventWarnings(projectTest(rows),old.seq)}):fail('Ten zapis TEST już istnieje, lecz dane robocze się różnią. Sprawdź Office.',409);
   if(rows.length>=2000)return fail('Limit danych TEST. Wyczyść testy w Office.',409);
   const e={...await normalize(env.DB,u,b.kind,b.draft),fingerprint};
   // Validate the entire event against the current isolated snapshot before a single atomic append.
   const last=rows.at(-1)?.seq||0;
   const preview=projectTest([...rows,{seq:last+1,payload:e}]);
-  const warnings=preview.documents.find(d=>d.id==='WZ-TEST-'+String(last+1).padStart(4,'0'))?.discrepancies||[];
+  const warnings=eventWarnings(preview,last+1);
   const result=await env.DB.prepare('INSERT OR IGNORE INTO belleville_acceptance_test(owner,request_id,payload) SELECT ?,?,? WHERE (SELECT COALESCE(MAX(seq),0) FROM belleville_acceptance_test)=?').bind(u.id,id,JSON.stringify(e),last).run();
   if(!result.meta?.changes){
-   const existing=await env.DB.prepare('SELECT payload FROM belleville_acceptance_test WHERE owner=? AND request_id=?').bind(u.id,id).first();
-   if(existing)return JSON.parse(existing.payload).fingerprint===fingerprint?workerJson({ok:true,replayed:true}):fail('Ten zapis TEST już istnieje, lecz dane robocze się różnią. Sprawdź Office.',409);
+   const existing=await env.DB.prepare('SELECT seq,payload FROM belleville_acceptance_test WHERE owner=? AND request_id=?').bind(u.id,id).first();
+   if(existing)return JSON.parse(existing.payload).fingerprint===fingerprint?workerJson({ok:true,replayed:true,warnings:eventWarnings(projectTest(await read(env.DB)),existing.seq)}):fail('Ten zapis TEST już istnieje, lecz dane robocze się różnią. Sprawdź Office.',409);
    return fail('Stan TEST zmienił się. Ponów zapis.',409);
   }
   return workerJson({ok:true,warnings});
