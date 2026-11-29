@@ -66,10 +66,7 @@
       '<td class="bel-service-qty bel-service-out">'+sum(VISIT,'issued')+'</td>'+
       '</tr></tfoot></table></div>'+commentPanel+'</div>'+
       '</div></td></tr>';
-    const table='<div class="bel-service-table-scroll"><table class="table bel-service-demo-table">'+
-      '<thead><tr><th>Nr</th><th>Tydzień</th><th>Data</th><th>Ekipa</th>'+
-      '<th>Przyjęto</th><th>Wydano</th><th>Obsługiwał</th><th></th></tr></thead>'+
-      '<tbody><tr>'+
+    const table='<tr>'+
       '<td><strong>'+esc(VISIT.id)+'</strong>'+commentMark+'</td>'+
       '<td>'+VISIT.week+'</td>'+
       '<td>'+formatDate(VISIT.date)+' <span class="bel-service-time">'+esc(VISIT.time)+'</span></td>'+
@@ -81,13 +78,16 @@
       '<button type="button" class="belleville-doc-toggle" data-bel-service-toggle="'+esc(VISIT.id)+'" aria-expanded="'+String(open)+'">'+
       (open?'Zwiń':'Szczegóły')+'</button> '+
       '<button type="button" class="belleville-doc-action" data-bel-service-print="'+esc(VISIT.id)+'">Drukuj</button>'+
-      '</td></tr>'+(open?details:'')+'</tbody></table></div>';
-    return {html:head+table,shown:1,total:1};
+      '</td></tr>'+(open?details:'');
+    return {html:table,shown:1,total:1};
   }
   function render(search,expanded){
     const entries=visits(),visible=entries.map(v=>renderVisit(v,search,expanded)).filter(r=>r.shown);
     if(!visible.length)return {html:'<div class="empty">Brak zapisanych wizyt.</div>',shown:0,total:entries.length};
-    return {html:visible.map(r=>r.html).join(''),shown:visible.length,total:entries.length};
+    return {html:'<div class="bel-service-table-scroll"><table class="table bel-service-demo-table">'+
+      '<thead><tr><th>Nr</th><th>Tydzień</th><th>Data</th><th>Ekipa</th>'+
+      '<th>Przyjęto</th><th>Wydano</th><th>Obsługiwał</th><th></th></tr></thead>'+
+      '<tbody>'+visible.map(r=>r.html).join('')+'</tbody></table></div>',shown:visible.length,total:entries.length};
   }
   function printHtml(id){
     const VISIT=find(id);if(!VISIT)return null;

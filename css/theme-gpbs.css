@@ -850,3 +850,16 @@ dialog[open][data-gpbs-keyboard-fit]{position:fixed!important;inset:auto!importa
 #screenBelleville #belEntryDialog #belEntrySearchStatus{font-size:13px}
 #screenBelleville #belEntryDialog .bel-supply-match:last-child{border-bottom:0}
 #screenBelleville #belEntryDialog #belEntryQty{min-height:48px}
+
+/* Parts inventory uses the established compact inventory workflow. */
+#screenBelleville:has(#belPartInventoryWork:not(.hidden))>.bel-main-head{display:none}
+body:has(#screenBelleville.active #belPartInventoryWork:not(.hidden)) .app-shell{display:flex;flex-direction:column}
+body:has(#screenBelleville.active #belPartInventoryWork:not(.hidden)) .app-header,body:has(#screenBelleville.active #belPartInventoryWork:not(.hidden)) .app-signature{display:none!important}
+body:has(#screenBelleville.active #belPartInventoryWork:not(.hidden)) .app-main{height:auto;flex:1;min-height:0;padding:4px 0 23px!important}
+#screenBelleville #belPartInventoryWork:not(.hidden){display:flex;flex-direction:column;flex:1;min-height:0;gap:6px;padding:0}
+#screenBelleville #belPartInvBack{flex:0 0 44px;width:44px;min-height:44px}
+#screenBelleville #belPartInvFinish{flex:1;min-width:0;font-size:clamp(13px,3.8vw,16px)}
+#screenBelleville #belPartInvRows{flex:1;min-height:0;overflow-y:auto}
+#screenBelleville #belPartInvMatches{max-height:36dvh}
+#screenBelleville #belMessageText{white-space:pre-line}
+#screenBelleville .bel-message-actions .btn{overflow-wrap:anywhere}
