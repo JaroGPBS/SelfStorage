@@ -184,7 +184,12 @@ function render(root,search=''){
    labelBusy=true;button.disabled=true;
    try{await setLabelPending([p.id],true);}catch(err){await window.GPBSDialogs.alert(err.message,'Błąd etykiet');return;}finally{labelBusy=false;button.disabled=false;}
    moduleQueue.add(p.id);selected.add(p.id);saveDemoQueue();
-   moduleMessage='Dodano do wydruku: '+p.serial;render(root,search);
+   moduleQuery='';
+   moduleMessage='Dodano do wydruku: '+p.serial;
+   if(root.contains(form)){
+    render(root,search);
+    root.querySelector('[data-bel-lab-find]')?.focus();
+   }
   };
   root.querySelector('[data-bel-lab-confirm]').onclick=async()=>{
    const ids=current().map(p=>p.id);if(!ids.length||labelBusy)return;
