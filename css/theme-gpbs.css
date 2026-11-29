@@ -835,3 +835,10 @@ body:has(#screenBelleville.active #bellevilleOperationView:not(.hidden)) .app-ma
 dialog[open][data-gpbs-keyboard-fit]{position:fixed!important;inset:auto!important;left:var(--gpbs-visible-center-x)!important;top:var(--gpbs-visible-center-y)!important;margin:0!important;transform:translate(-50%,-50%)!important;max-height:var(--gpbs-visible-dialog-height)!important;max-width:var(--gpbs-visible-dialog-width)!important;overflow-y:auto!important;overscroll-behavior:contain}
 .modal.show[data-gpbs-keyboard-fit]{top:var(--gpbs-visible-top)!important;bottom:auto!important;left:var(--gpbs-visible-left)!important;right:auto!important;width:var(--gpbs-visible-width)!important;height:var(--gpbs-visible-height)!important;align-items:center!important;padding:8px!important;box-sizing:border-box}
 .modal.show[data-gpbs-keyboard-fit]>.modal-card{max-height:var(--gpbs-visible-dialog-height)!important;overflow-y:auto!important;overscroll-behavior:contain}
+
+/* Preserve the dark transport form when the browser autofills a saved carrier. */
+#screenBelleville .belleville-transport-form #bellevilleCarrierInput{color-scheme:dark;caret-color:var(--text)}
+#screenBelleville .belleville-transport-form #bellevilleCarrierInput:autofill{box-shadow:0 0 0 1000px #13161b inset!important;color:var(--text)!important}
+#screenBelleville .belleville-transport-form #bellevilleCarrierInput:-webkit-autofill{-webkit-box-shadow:0 0 0 1000px #13161b inset!important;-webkit-text-fill-color:var(--text)!important;caret-color:var(--text)}
+#screenBelleville .belleville-transport-form #bellevilleCarrierInput:autofill:focus{box-shadow:0 0 0 1000px #13161b inset,0 0 0 3px rgba(255,45,45,.15)!important}
+#screenBelleville .belleville-transport-form #bellevilleCarrierInput:-webkit-autofill:focus{-webkit-box-shadow:0 0 0 1000px #13161b inset,0 0 0 3px rgba(255,45,45,.15)!important}
