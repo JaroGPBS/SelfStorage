@@ -10387,3 +10387,18 @@
 .office-info-button.has-note,.office-info-button.has-note:hover{background:#ffdf00;color:#292000;border-color:#e0b800;box-shadow:0 0 0 2px #ffdf0040}
 #officeHelpNoteFlag{display:inline-block;margin-top:8px;padding:5px 10px;border-radius:4px;background:#ffdf00;color:#332800;font-size:12px;font-weight:750}
 #officeHelpNoteFlag.hidden{display:none!important}
+
+/* Native password input remains the only editable and accessible PIN control. */
+.office-pin-field{position:relative}
+.office-pin-slots{display:none;pointer-events:none}
+.office-pin-field.is-ready #pin{color:transparent;-webkit-text-fill-color:transparent;caret-color:transparent}
+.office-pin-field.is-ready #pin::placeholder{color:transparent;-webkit-text-fill-color:transparent}
+.office-pin-field.is-ready .office-pin-slots{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;gap:21px}
+.office-pin-slots span{display:grid;place-items:center;width:22px;height:24px}
+.office-pin-slots span::before{content:"";width:18px;height:2px;border-radius:2px;background:#8593a1}
+.office-pin-slots span.is-filled::before{width:12px;height:12px;border-radius:50%;background:#f6f7f9}
+@media(forced-colors:active){
+ .office-pin-field.is-ready #pin{color:FieldText;-webkit-text-fill-color:FieldText;caret-color:auto}
+ .office-pin-field.is-ready #pin::placeholder{color:GrayText;-webkit-text-fill-color:GrayText}
+ .office-pin-field.is-ready .office-pin-slots{display:none}
+}
