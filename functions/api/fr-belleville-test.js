@@ -37,12 +37,17 @@ async function resetStamp(db){
 async function read(db){
  return (await db.prepare('SELECT seq,owner,request_id,payload FROM belleville_acceptance_test ORDER BY seq LIMIT 2001').all()).results||[];
 }
-function meta(user){
+function fullWorkerName(profile){
+ return [profile?.first_name,profile?.last_name].map(v=>String(v||'').trim()).filter(Boolean).join(' ');
+}
+async function meta(db,user){
+ const profile=await db.prepare('SELECT first_name,last_name FROM user_private_profiles WHERE user_id=?').bind(user.id).first();
+ const name=fullWorkerName(profile);
  const now=new Date(),date=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Paris',year:'numeric',month:'2-digit',day:'2-digit'}).format(now);
  const time=new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/Paris',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(now);
  const d=new Date(date+'T00:00:00Z');d.setUTCDate(d.getUTCDate()+4-(d.getUTCDay()||7));
  const week=Math.ceil(((d-Date.UTC(d.getUTCFullYear(),0,1))/86400000+1)/7);
- return {date,time,week,worker:user.nickname||'JJ'};
+ return {date,time,week,worker:name||user.nickname||'—',workerNameRecorded:Boolean(name)};
 }
 async function partResolver(db,allowZero=false){
  const rows=(await db.prepare('SELECT id,name,part_number,sap_number FROM parts').all()).results||[];
@@ -61,7 +66,7 @@ async function partResolver(db,allowZero=false){
 }
 async function normalize(db,user,kind,d){
  if(!d||typeof d!=='object')throw Error('Brak danych TEST.');
- const m=meta(user),features=user.features||{};
+ const m=await meta(db,user),features=user.features||{};
  if(kind==='VISIT'){
   const resolve=await partResolver(db),operations={};
   for(const dir of ['PZ','WZ']){
@@ -101,7 +106,17 @@ export async function onRequestGet({request,env}){
   await ensure(env.DB);
   if(mobile)return workerJson({ok:true,resetAtMs:await resetStamp(env.DB)});
   const rows=await read(env.DB,u);
-  return workerJson({ok:true,...projectTest(rows)});
+  // Old test events contain only the nickname; resolve their recorded owner
+  // without rewriting history or changing the stock projection.
+  const profiles=(await env.DB.prepare('SELECT user_id,first_name,last_name FROM user_private_profiles').all()).results||[];
+  const names=new Map(profiles.map(p=>[p.user_id,fullWorkerName(p)]));
+  const displayRows=rows.map(row=>{
+   const payload=JSON.parse(row.payload);
+   const name=names.get(row.owner);
+   if(name&&!payload.workerNameRecorded)payload.worker=name;
+   return {...row,payload};
+  });
+  return workerJson({ok:true,...projectTest(displayRows)});
  }catch(e){return fail('Nie udało się odczytać danych TEST.',503);}
 }
 export async function onRequestPost({request,env}){
@@ -140,7 +155,7 @@ export async function onRequestPost({request,env}){
    const ids=[...new Set(array(b.ids,1000).map(id=>str(id,240,true)))];
    if(!ids.length||typeof b.pending!=='boolean')return fail('Nieprawidłowa lista etykiet.');
    const rows=await read(env.DB),last=rows.at(-1)?.seq||0;
-   const e={...meta(u),kind:'LABELS',ids,pending:b.pending};
+   const e={...await meta(env.DB,u),kind:'LABELS',ids,pending:b.pending};
    projectTest([...rows,{seq:last+1,payload:e}]);
    const result=await env.DB.prepare('INSERT INTO belleville_acceptance_test(owner,request_id,payload) SELECT ?,?,? WHERE (SELECT COALESCE(MAX(seq),0) FROM belleville_acceptance_test)=?').bind(u.id,'LABELS:'+crypto.randomUUID(),JSON.stringify(e),last).run();
    if(!result.meta?.changes)return fail('Stan magazynu zmienił się. Odśwież etykiety.',409);
@@ -149,7 +164,7 @@ export async function onRequestPost({request,env}){
   if(b.kind==='COMMENT'){
    const documentId=str(b.documentId,80,true),comment=str(b.text,2000,true);
    const rows=await read(env.DB),last=rows.at(-1)?.seq||0;
-   const e={...meta(u),kind:'COMMENT',documentId,text:comment};
+   const e={...await meta(env.DB,u),kind:'COMMENT',documentId,text:comment};
    projectTest([...rows,{seq:last+1,payload:e}]);
    const result=await env.DB.prepare('INSERT OR IGNORE INTO belleville_acceptance_test(owner,request_id,payload) SELECT ?,?,? WHERE (SELECT COALESCE(MAX(seq),0) FROM belleville_acceptance_test)=?').bind(u.id,'COMMENT:'+documentId,JSON.stringify(e),last).run();
    if(!result.meta?.changes)return fail('Stan TEST zmienił się. Odśwież i spróbuj ponownie.',409);
