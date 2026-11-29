@@ -1497,12 +1497,11 @@ function setHead(title,kicker,desc){
   syncStockTabUI();
   $('sort').classList.toggle('hidden',!['stocks','aggregate'].includes(state.view));
   $('export').classList.toggle('hidden',state.view==='frMovements'||isBellevilleOrderDemo()||isBellevilleLabelsDemo());
-  $('search').closest('.search-wrap').classList.toggle('hidden',state.view==='vehicles');
+  $('search').closest('.search-wrap').classList.toggle('hidden',state.view==='vehicles'||isBellevilleLabelsDemo());
   $('search').placeholder=state.view==='frMovements'?'Szukaj: ekipa, data, rejestracja, część...':state.view==='stocks'||state.view==='aggregate'||state.view==='vehicles'||state.view==='nok'?'Szukaj po SAP lub nazwie części':state.view==='inventories'?'Szukaj inwentaryzacji...':'Szukaj: SAP, nazwa, dostawca, pracownik...';
   if(isBellevilleDemoDocuments())$('search').placeholder='Szukaj: dokument, trasa, S/N, przewoźnik, część...';
   if(isBellevilleTeamSupplyDemo())$('search').placeholder='Szukaj: numer, ekipa, SAP lub nazwa części...';
   if(isBellevilleOrderDemo())$('search').placeholder='Szukaj po SAP, nazwie lub statusie';
-  if(isBellevilleLabelsDemo())$('search').placeholder='Szukaj po S/N, typie lub nazwie części';
   $('search').value=state.search;$('sort').textContent=state.sortReverse?'Nazwa Z–A':'Nazwa A–Z';
   const name=realWarehouse(state.warehouse)?.name||'Magazyn';
   const stockView=state.view==='stocks';
@@ -1528,7 +1527,7 @@ function setHead(title,kicker,desc){
     realWarehouse(state.warehouse)?.country_code==='PL';
   $('vehicleDemoBanner').classList.toggle('hidden',!fictionalFleet);
   $('vehicleTopExportHost').classList.toggle('hidden',!vehicleView&&!isBovisOverview);
-  $('officeTableCard').querySelector('.table-toolbar').classList.toggle('hidden',vehicleView||isBellevilleCarriers());
+  $('officeTableCard').querySelector('.table-toolbar').classList.toggle('hidden',vehicleView||isBellevilleCarriers()||isBellevilleLabelsDemo());
   if(vehicleView)$('vehicleTopExportHost').append($('export'));
   else $('tableToolbarTools').append($('export'));
   $('receiptToolbarInfo').classList.toggle('hidden',!compactView||vehicleView);
@@ -4159,6 +4158,7 @@ async function closeOfficeHelp(){
 }
 function currentOfficeHelp(){
   if(isBellevilleCarriers())return window.GPBSOfficeHelp?.carriers;
+  if(isBellevilleLabelsDemo())return window.GPBSOfficeHelp?.bellevilleLabels;
   return null;
 }
 function openOfficeHelp(){
@@ -4501,7 +4501,7 @@ async function loadBellevilleLabelsDemo(){
 function drawBellevilleLabelsDemo(){
   if(!belLabelsLoaded)return;
   errorBanner('');
-  window.GPBSBellevilleLabelsDemo.render($('tableArea'),state.search);
+  window.GPBSBellevilleLabelsDemo.render($('tableArea'));
   $('tableFooter').textContent='Części: katalog Belleville · Moduły: przyjęcia magazynowe.';
   drawBellevilleTestPanel();
   $('searchNote').classList.add('hidden');
