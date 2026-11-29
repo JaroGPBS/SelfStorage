@@ -1,6 +1,6 @@
 import { loadState } from './storage.js';
 import './install.js?v=1';
-import {startModuleCapture,stopModuleCapture,captureModuleOcr,rotateModuleOcr,requestModuleTiltPermission,setModuleOcrZoom} from './belleville-module-scan.js?v=7';
+import {startModuleCapture,stopModuleCapture,captureModuleOcr,requestModuleTiltPermission} from './belleville-module-scan.js?v=8';
 
 function normalizeRoleLabel(value) {
   const role = String(value || '').trim().toUpperCase();
@@ -340,7 +340,14 @@ function renderBellevilleRows(){
  }
  renderBellevillePlan();
 }
-let transportModuleEdit=null;
+let transportModuleEdit=null,transportModuleStep='modes';
+function setTransportModuleStep(step){
+ transportModuleStep=step;
+ for(const [id,visible] of [['belModuleScanModes',step==='modes'],['belModuleReview',step==='review'],['belModuleStatusStep',step==='state']])bel(id).classList.toggle('hidden',!visible);
+ bel('belModuleSerial').disabled=step!=='review';bel('belModuleType').disabled=step!=='review';
+ bel('belModuleScanTitle').textContent=step==='state'?'Wybierz stan modułu':step==='review'?'Numer seryjny':step==='camera'?'Skanowanie modułu':'Wybierz sposób skanowania';
+ bel('belModuleScanStatus').textContent='';bel('belModuleScanDialog').scrollTop=0;
+}
 function transportSerialDisplay(value){
  const serial=moduleInvSerial(value),match=serial.match(/^(.*?)(\d{6,})([A-Z]*)$/);
  if(!match)return {leading:serial,emphasis:'',suffix:''};
@@ -366,7 +373,7 @@ function refreshTransportModuleTypes(preserve=true){
  if(!serial)bel('belModuleSerialPreview').textContent='—';
  const {matches,result}=transportModuleOptions(serial,previous&&transportModuleEdit?.originalSerial===serial?previous:'');
  select.replaceChildren(new Option('Wybierz typ modułu',''));
- for(const p of result)select.append(new Option(p.groupName?p.groupName+' · '+(p.typeName||p.moduleType):p.typeName||p.moduleType,p.moduleType));
+ for(const p of result)select.append(new Option(p.moduleType,p.moduleType));
  select.value=previous&&result.some(p=>p.moduleType===previous)?previous:matches.length===1?matches[0].moduleType:'';
  bel('belModuleTypeHint').textContent=matches.length>1?'Prefiks pasuje do kilku typów. Wybierz właściwy.':serial&&matches.length===0?'Nie rozpoznano prefiksu. Wybierz typ ręcznie.':'';
 }
@@ -376,14 +383,13 @@ function openTransportModule(scan=true,existingSerial=null){
  if(existingSerial&&!existing)return;
  transportModuleEdit={teamId:s.teamId,startedAt:s.startedAt,direction:belDirection,originalSerial:existing?.serial||null};
  bel('belModuleScanTitle').textContent=existing?'Edytuj moduł':scan?'Skanowanie modułu':'Dodaj moduł ręcznie';
- bel('belModuleScanModes').classList.toggle('hidden',!scan);
+ setTransportModuleStep(scan?'modes':'review');
  clearTransportOcrChoices();
  bel('belModuleSerial').value=existing?.serial||'';
  bel('belModuleType').replaceChildren(new Option('Wybierz typ modułu',''));
  if(existing)bel('belModuleType').append(new Option(existing.type,existing.type));
  bel('belModuleType').value=existing?.type||'';
- bel('belModuleState').value=existing?.status||'OK';
- bel('belModuleScanStatus').textContent=scan?'Wybierz OCR lub kod QR.':'Wpisz numer seryjny.';
+ bel('belModuleScanStatus').textContent='';
  bel('belModuleCapture').disabled=false;
  for(const b of document.querySelectorAll('[data-bel-module-mode]'))b.setAttribute('aria-pressed','false');
  refreshTransportModuleTypes();
@@ -396,17 +402,16 @@ function clearTransportOcrChoices(){
 }
 function acceptTransportSerial(value){
  const serial=moduleInvSerial(value);
- if(!moduleInvValidSerial(serial)||!/\d/.test(serial)){bel('belModuleScanStatus').textContent='Nieprawidłowy numer. Wpisz go ręcznie lub zeskanuj ponownie.';return;}
- if(supplyCatalog().some(p=>(p.kody||[]).some(k=>moduleInvSerial(k)===serial))){bel('belModuleScanStatus').textContent='To kod części, nie modułu.';return;}
+ if(!moduleInvValidSerial(serial)||!/\d/.test(serial)){setTransportModuleStep('review');bel('belModuleScanStatus').textContent='Nieprawidłowy numer. Wpisz go ręcznie.';return;}
+ if(supplyCatalog().some(p=>(p.kody||[]).some(k=>moduleInvSerial(k)===serial))){setTransportModuleStep('review');bel('belModuleScanStatus').textContent='To kod części, nie modułu.';return;}
  clearTransportOcrChoices();
- bel('belModuleSerial').value=serial;refreshTransportModuleTypes(false);
- bel('belModuleScanStatus').textContent='Sprawdź numer i zatwierdź.';
+ setTransportModuleStep('review');bel('belModuleSerial').value=serial;refreshTransportModuleTypes(false);
 }
 function showTransportOcrResults(values){
  const serials=[...new Set(values.map(moduleInvSerial))].filter(s=>moduleInvValidSerial(s)&&/\d/.test(s)&&!supplyCatalog().some(p=>(p.kody||[]).some(k=>moduleInvSerial(k)===s)));
  if(serials.length===1){acceptTransportSerial(serials[0]);return;}
- if(!serials.length){bel('belModuleScanStatus').textContent='Nie rozpoznano numeru seryjnego modułu. Wpisz go ręcznie lub ponów odczyt.';return;}
- clearTransportOcrChoices();
+ if(!serials.length){setTransportModuleStep('review');bel('belModuleScanStatus').textContent='Nie rozpoznano numeru. Wpisz go ręcznie.';return;}
+ clearTransportOcrChoices();setTransportModuleStep('review');
  bel('belModuleSerial').value='';refreshTransportModuleTypes(false);
  const root=bel('belModuleOcrCandidates');
  for(const serial of serials){
@@ -423,7 +428,7 @@ function showTransportOcrResults(values){
 function chooseTransportScanMode(mode){
  if(!transportModuleEdit||!bel('belModuleScanDialog').open)return;
  if(mode==='OCR')requestModuleTiltPermission();
- clearTransportOcrChoices();
+ setTransportModuleStep('camera');clearTransportOcrChoices();
  for(const b of document.querySelectorAll('[data-bel-module-mode]'))b.setAttribute('aria-pressed',String(b.dataset.belModuleMode===mode));
  bel('belModuleCapture').disabled=false;
  void startModuleCapture(mode,value=>{
@@ -431,15 +436,24 @@ function chooseTransportScanMode(mode){
   for(const b of document.querySelectorAll('[data-bel-module-mode]'))b.setAttribute('aria-pressed','false');
   if(Array.isArray(value))showTransportOcrResults(value);
   else acceptTransportSerial(value);
- },status=>{if(bel('belModuleScanDialog').open)bel('belModuleScanStatus').textContent=status;},{
+ },status=>{if(bel('belModuleScanDialog').open&&transportModuleStep==='camera'){if(!bel('belModuleScanDialog').classList.contains('ocr-active')&&!bel('belModuleScanDialog').classList.contains('qr-active')&&/Nie rozpoznano|OCR niedostępny|Nie udało się|niedostępny|odmów|permission|denied/i.test(status))setTransportModuleStep('review');bel('belModuleScanStatus').textContent=status;}},{
   prefixes:moduleInvPrefixes().map(p=>p.prefix),
   excluded:supplyCatalog().flatMap(p=>p.kody||[])
  });
 }
 function submitTransportModule(event){
- event.preventDefault();const s=getBellevilleSession(),edit=transportModuleEdit;
+ event.preventDefault();if(transportModuleStep!=='review')return;
+ const serial=moduleInvSerial(bel('belModuleSerial').value),type=bel('belModuleType').value;
+ if(!moduleInvValidSerial(serial)||!/\d/.test(serial)||!type){bel('belModuleScanStatus').textContent='Sprawdź numer seryjny i typ.';return;}
+ if(supplyCatalog().some(p=>(p.kody||[]).some(k=>moduleInvSerial(k)===serial))){bel('belModuleScanStatus').textContent='To kod części, nie modułu.';return;}
+ const s=getBellevilleSession(),edit=transportModuleEdit;if(!s||!edit)return;
+ if(s.operations[edit.direction].modules.some(x=>x.serial!==edit.originalSerial&&moduleInvSerial(x.serial)===serial)){bel('belModuleScanStatus').textContent='Ten moduł jest już na liście.';return;}
+ clearTransportOcrChoices();setTransportModuleStep('state');
+}
+function saveTransportModuleStatus(status){
+ if(transportModuleStep!=='state')return;const s=getBellevilleSession(),edit=transportModuleEdit;
  if(!edit||!s||bellevilleView!=='operation'||belDirection!==edit.direction||s.teamId!==edit.teamId||s.startedAt!==edit.startedAt||!canBellevilleOperation(edit.direction))return;
- const serial=moduleInvSerial(bel('belModuleSerial').value),type=bel('belModuleType').value,status=bel('belModuleState').value;
+ const serial=moduleInvSerial(bel('belModuleSerial').value),type=bel('belModuleType').value;
  if(!moduleInvValidSerial(serial)||!/\d/.test(serial)||!type||!['OK','NOK'].includes(status)){bel('belModuleScanStatus').textContent='Sprawdź numer seryjny, typ i stan.';return;}
  if(supplyCatalog().some(p=>(p.kody||[]).some(k=>moduleInvSerial(k)===serial))){bel('belModuleScanStatus').textContent='To kod części, nie modułu.';return;}
  const op=s.operations[edit.direction],index=edit.originalSerial?op.modules.findIndex(x=>x.serial===edit.originalSerial):-1;
@@ -1237,8 +1251,8 @@ document.addEventListener('DOMContentLoaded', () => {
   });});
   document.querySelectorAll('[data-bel-module-mode]').forEach(b=>b.addEventListener('click',()=>chooseTransportScanMode(b.dataset.belModuleMode)));
   bel('belModuleCapture').addEventListener('click',captureModuleOcr);
-  bel('belModuleRotate').addEventListener('click',rotateModuleOcr);
-  bel('belModuleZoom').querySelectorAll('button[data-zoom]').forEach(b=>b.addEventListener('click',()=>void setModuleOcrZoom(b.dataset.zoom)));
+  bel('belModuleChooseOK').addEventListener('click',()=>saveTransportModuleStatus('OK'));
+  bel('belModuleChooseNOK').addEventListener('click',()=>saveTransportModuleStatus('NOK'));
   bel('belModuleSerial').addEventListener('input',()=>{clearTransportOcrChoices();refreshTransportModuleTypes();});
   bel('belModuleScanForm').addEventListener('submit',submitTransportModule);
   bel('belModuleScanDialog').addEventListener('close',()=>{void stopModuleCapture();transportModuleEdit=null;});
