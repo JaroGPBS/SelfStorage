@@ -319,8 +319,8 @@ function renderBellevilleRows(){
  }
  const modules=belTab==='modules';
  bel('belScan').querySelector('span').textContent=modules?'Skanuj moduł':'Skanuj część';
- const header=bel('belListHead');header.classList.toggle('bel-modules-grid',modules);header.replaceChildren(...(modules?['Typ','Numer seryjny','Stan','']:['Nazwa / indeks części','Ilość','','']).map(v=>node('span',v)));
- const rows=bel('belRows');rows.classList.toggle('bel-modules-grid',modules);rows.replaceChildren();
+ const header=bel('belListHead');header.classList.toggle('bel-modules-grid',modules);header.classList.toggle('bel-wz-modules',modules&&!receipt);header.replaceChildren(...(modules?(receipt?['Typ','Numer seryjny','Stan','']:['Typ','Numer seryjny','']):['Nazwa / indeks części','Ilość','','']).map(v=>node('span',v)));
+ const rows=bel('belRows');rows.classList.toggle('bel-modules-grid',modules);rows.classList.toggle('bel-wz-modules',modules&&!receipt);rows.replaceChildren();
  if(!op[belTab].length)rows.append(node('p',modules?'Brak modułów. Dodaj ręcznie pozycje testowe.':'Brak części. Dodaj ręcznie pozycje testowe.','bel-empty'));
  for(const [i,row] of op[belTab].entries()){
   const line=node('div',null,'bel-row');
@@ -328,7 +328,7 @@ function renderBellevilleRows(){
    const edit=node('button',null,'bel-transport-serial');edit.type='button';edit.setAttribute('aria-label','Edytuj moduł '+row.serial);
    fillTransportSerial(edit,row.serial);edit.onclick=()=>openTransportModule(false,row.serial);
    const catalogue=loadState()?.startData?.moduleCatalogTypes||[],type=catalogue.find(t=>t.scannerLabel===row.type);
-   line.append(node('span',type?.name||row.type),edit,node('span',row.status,row.status.toLowerCase()));
+   line.append(node('span',type?.name||row.type),edit);if(receipt)line.append(node('span',row.status||'—',String(row.status||'').toLowerCase()));
   }
   else line.append(node('span',row.name),node('span',String(row.qty)),node('span',''));
   const remove=node('button','×');remove.type='button';remove.setAttribute('aria-label','Usuń pozycję');remove.onclick=async()=>{
@@ -448,18 +448,19 @@ function submitTransportModule(event){
  if(supplyCatalog().some(p=>(p.kody||[]).some(k=>moduleInvSerial(k)===serial))){bel('belModuleScanStatus').textContent='To kod części, nie modułu.';return;}
  const s=getBellevilleSession(),edit=transportModuleEdit;if(!s||!edit||bellevilleView!=='operation'||belDirection!==edit.direction||s.teamId!==edit.teamId||s.startedAt!==edit.startedAt||!canBellevilleOperation(edit.direction))return;
  if(s.operations[edit.direction].modules.some(x=>x.serial!==edit.originalSerial&&moduleInvSerial(x.serial)===serial)){bel('belModuleScanStatus').textContent='Ten moduł jest już na liście.';return;}
- clearTransportOcrChoices();setTransportModuleStep('state');
+ clearTransportOcrChoices();if(edit.direction==='WZ'){saveTransportModuleStatus(null);return;}setTransportModuleStep('state');
 }
 function saveTransportModuleStatus(status){
- if(transportModuleStep!=='state')return;const s=getBellevilleSession(),edit=transportModuleEdit;
+ const s=getBellevilleSession(),edit=transportModuleEdit;
+ if(!edit||transportModuleStep!==(edit.direction==='WZ'?'review':'state'))return;
  if(!edit||!s||bellevilleView!=='operation'||belDirection!==edit.direction||s.teamId!==edit.teamId||s.startedAt!==edit.startedAt||!canBellevilleOperation(edit.direction))return;
  const serial=moduleInvSerial(bel('belModuleSerial').value),type=bel('belModuleType').value;
- if(!moduleInvValidSerial(serial)||!/\d/.test(serial)||!type||!['OK','NOK'].includes(status)){bel('belModuleScanStatus').textContent='Sprawdź numer seryjny, typ i stan.';return;}
+ if(!moduleInvValidSerial(serial)||!/\d/.test(serial)||!type||(edit.direction==='PZ'&&!['OK','NOK'].includes(status))){bel('belModuleScanStatus').textContent=edit.direction==='PZ'?'Sprawdź numer seryjny, typ i stan.':'Sprawdź numer seryjny i typ.';return;}
  if(supplyCatalog().some(p=>(p.kody||[]).some(k=>moduleInvSerial(k)===serial))){bel('belModuleScanStatus').textContent='To kod części, nie modułu.';return;}
  const op=s.operations[edit.direction],index=edit.originalSerial?op.modules.findIndex(x=>x.serial===edit.originalSerial):-1;
  if(edit.originalSerial&&index<0)return;
  if(op.modules.some((x,i)=>i!==index&&moduleInvSerial(x.serial)===serial)){bel('belModuleScanStatus').textContent='Ten moduł jest już na liście.';return;}
- const row={serial,type,status};if(index>=0)op.modules[index]=row;else op.modules.push(row);
+ const row=edit.direction==='WZ'?{serial,type}:{serial,type,status};if(index>=0)op.modules[index]=row;else op.modules.push(row);
  op.done=false;
  if(saveBellevilleSession(s)){void stopModuleCapture();bel('belModuleScanDialog').close();transportModuleEdit=null;renderBellevilleRows();}
 }
