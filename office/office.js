@@ -2457,7 +2457,7 @@ function hideBelleReceiptTip(){
 }
 function belleSerialCell(m){
  if(!m)return '<td></td>';
- return '<td class="belle-serial-cell"><span class="belle-serial-receipt" data-receipt-date="'+escapeHtml(m.receiptDate||'')+'" data-receipt-route="'+escapeHtml(m.receiptRoute||'')+'">'+escapeHtml(m.serial)+'</span>'+(belTestOwner()?'<button type="button" class="bel-module-edit" data-bel-module-edit="'+escapeHtml(m.serial)+'" aria-label="Edytuj '+escapeHtml(m.serial)+'" title="Edytuj moduł">✎</button>':'')+'</td>';
+ return '<td class="belle-serial-cell"><span class="belle-serial-receipt" data-receipt-date="'+escapeHtml(m.receiptDate||'')+'" data-receipt-route="'+escapeHtml(m.receiptRoute||'')+'">'+escapeHtml(m.serial)+'</span>'+(m.manuallyAdded?'<span class="bel-manual-star" title="Moduł dodany ręcznie" aria-label="Dodany ręcznie">*</span>':'')+(belTestOwner()?'<button type="button" class="bel-module-edit" data-bel-module-edit="'+escapeHtml(m.serial)+'" aria-label="Edytuj '+escapeHtml(m.serial)+'" title="Edytuj moduł">✎</button>':'')+'</td>';
 }
 function showBelleReceiptTip(target){
  hideBelleReceiptTip();belleReceiptTarget=target;
@@ -2517,22 +2517,39 @@ function openBelCorrection(serial=null){
  select.value=before?.catalogueTypeId||'';
  $('belCorrectionStatus').value=before?.status||(state.bellevilleModuleStatus==='nok'?'NOK':'OK');
  $('belModuleCorrectionDelete').classList.toggle('hidden',!before);
+ $('belCorrectionCommentField').classList.toggle('hidden',!before);
+ $('belCorrectionComment').value='';
  $('belCorrectionError').textContent='';
  dialog.showModal();$('belCorrectionSerial').focus();
+}
+function gpbsOfficeConfirm(message,title='GPBS Storage'){
+ const dialog=$('gpbsOfficeConfirm');
+ if(dialog.open)return Promise.resolve(false);
+ $('gpbsOfficeConfirmTitle').textContent=title;
+ $('gpbsOfficeConfirmMessage').textContent=message;
+ dialog.returnValue='no';
+ return new Promise(resolve=>{
+  dialog.addEventListener('close',()=>resolve(dialog.returnValue==='yes'),{once:true});
+  dialog.showModal();
+ });
 }
 async function submitBelCorrection(action){
  const ctx=belCorrectionContext,dialog=$('belModuleCorrectionDialog');
  if(!ctx||ctx.user!==state.user||!belCanCorrect()||belCorrectionBusy||!dialog.open)return;
  const before=ctx.before;
- if(action==='DELETE'&&(!before||!window.confirm('Usunąć moduł '+before.serial+' ze stanu magazynowego?')))return;
+ if(action==='DELETE'){
+  if(!before||!await gpbsOfficeConfirm('Czy usunąć moduł '+before.serial+' ze stanu magazynowego?','Usunięcie modułu ze stanu magazynowego'))return;
+  if(ctx!==belCorrectionContext||ctx.user!==state.user||!belCanCorrect()||belCorrectionBusy||!dialog.open)return;
+ }
  const after=action==='DELETE'?null:{serial:$('belCorrectionSerial').value.trim().replace(/\s+/g,'').toUpperCase(),typeId:$('belCorrectionType').value,status:$('belCorrectionStatus').value};
  if(after&&(!/^[A-Z0-9][A-Z0-9._/-]*$/.test(after.serial)||!/\d/.test(after.serial)||!after.typeId||!['OK','NOK'].includes(after.status))){$('belCorrectionError').textContent='Sprawdź numer seryjny, typ i stan.';return;}
- const body={kind:'MODULE_CORRECTION',action,requestId:ctx.requestId,before,after};
+ const comment=before?$('belCorrectionComment').value.trim():'';
+ const body={kind:'MODULE_CORRECTION',action,requestId:ctx.requestId,before,after,comment};
  // Reuse request ID on a retry of the same operation, but not after changing input.
- const fingerprint=JSON.stringify([action,before,after]);
+ const fingerprint=JSON.stringify([action,before,after,...(comment?[comment]:[])]);
  if(ctx.fingerprint&&ctx.fingerprint!==fingerprint){ctx.requestId=crypto.randomUUID();body.requestId=ctx.requestId;}
  ctx.fingerprint=fingerprint;
- const controls=['belModuleCorrectionSave','belModuleCorrectionDelete','belModuleCorrectionClose','belCorrectionSerial','belCorrectionType','belCorrectionStatus'].map($);
+ const controls=['belModuleCorrectionSave','belModuleCorrectionDelete','belModuleCorrectionClose','belCorrectionSerial','belCorrectionType','belCorrectionStatus','belCorrectionComment'].map($);
  belCorrectionBusy=true;controls.forEach(b=>b.disabled=true);$('belCorrectionError').textContent='';
  try{
   const response=await fetch('/api/fr-belleville-test',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
@@ -2549,6 +2566,14 @@ async function submitBelCorrection(action){
  }catch(error){if(state.user===ctx.user&&dialog.open)$('belCorrectionError').textContent=error.message||'Nie udało się zapisać korekty.';}
  finally{belCorrectionBusy=false;controls.forEach(b=>b.disabled=false);}
 }
+function uppercaseBelCorrectionSerial(event){
+ if(event.isComposing)return;
+ const input=event.currentTarget,start=input.selectionStart,end=input.selectionEnd;
+ const upper=input.value.toUpperCase();
+ if(input.value!==upper){input.value=upper;if(start!==null&&end!==null)input.setSelectionRange(start,end);}
+}
+$('belCorrectionSerial').addEventListener('input',uppercaseBelCorrectionSerial);
+$('belCorrectionSerial').addEventListener('compositionend',uppercaseBelCorrectionSerial);
 $('belModuleAdd').addEventListener('click',()=>openBelCorrection());
 $('tableArea').addEventListener('click',e=>{const edit=e.target.closest('[data-bel-module-edit]');if(edit){e.preventDefault();openBelCorrection(edit.dataset.belModuleEdit);}});
 $('belModuleCorrectionClose').addEventListener('click',()=>{if(!belCorrectionBusy)$('belModuleCorrectionDialog').close();});
