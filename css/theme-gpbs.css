@@ -704,6 +704,11 @@ body:has(#screenBelleville.active #belSupplyWork:not(.hidden))::before{backgroun
 #screenBelleville #belSupplyForm .field-label,#screenBelleville #belSupplyQtyDialog .field-label{font-size:15px}
 #screenBelleville #belSupplyForm .text-input{font-size:17px}
 #screenBelleville #belSupplyQtyDialog .btn,#screenBelleville #belSupplyFinishDialog .btn,#screenBelleville #belSupplyFinishDialog p{font-size:15px}
+#screenBelleville #belCancelCountdownDialog{width:min(calc(100% - 32px),310px);background:#f8e9dc;color:#342321;border:2px solid #b72f36;text-align:center;color-scheme:light}
+#screenBelleville #belCancelCountdownDialog h3{font-size:19px;color:#74272b;margin:0 0 8px}
+#screenBelleville #belCancelCountdownDialog p{color:#342321;margin:8px 0}
+#screenBelleville #belCancelCountdownNumber{font-size:52px;font-weight:800;line-height:1.2;color:#b72f36;font-variant-numeric:tabular-nums;margin:8px 0}
+#screenBelleville #belCancelCountdownStop{background:#fff;color:#74272b;border:1px solid #b72f36;margin:8px 0 0}
 #screenBelleville .bel-message-dialog h3{font-size:20px;text-align:center}
 #screenBelleville .bel-message-dialog p{font-size:15px;text-align:center;margin:14px 0 16px}
 #screenBelleville .bel-message-actions{display:flex;gap:8px}
