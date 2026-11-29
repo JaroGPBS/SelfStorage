@@ -41,7 +41,7 @@ input::placeholder{color:#728092}
 .login-foot span{color:#e2e7ed}
 .login-error,.message{border:1px solid #ac5355;background:#58252b33;border-radius:10px;padding:12px 14px;color:#ffb4b6!important}
 .app{min-height:100dvh;display:flex}
-.sidebar{position:sticky;top:0;height:100dvh;min-height:650px;display:flex;flex-direction:column;flex:0 0 255px;padding:23px 14px;background:linear-gradient(180deg,#171c22,#12161c);border-right:1px solid var(--edge);z-index:30}
+.sidebar{position:sticky;top:0;height:100dvh;min-height:0;display:flex;flex-direction:column;flex:0 0 255px;padding:23px 14px;background:linear-gradient(180deg,#171c22,#12161c);border-right:1px solid var(--edge);z-index:30}
 .side-brand{height:76px;display:flex;gap:4px;align-items:center;margin:0 9px 30px;border-bottom:1px solid var(--edge);padding-bottom:15px}
 .side-brand img{width:89px;object-fit:contain}
 .side-brand strong{display:block;font:800 21px Manrope;letter-spacing:-.7px}
@@ -49,7 +49,12 @@ input::placeholder{color:#728092}
 .side-section{color:#788596;font-size:10px;font-weight:800;letter-spacing:1.3px;margin:10px 13px 13px}
 .side-section.administrative{margin-top:31px;padding-top:24px;border-top:1px solid var(--edge)}
 nav{display:grid;gap:6px}
-#mainNav{gap:2px}
+#mainNav{gap:2px;flex:1 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden;align-content:start;overscroll-behavior-y:contain;scrollbar-width:thin;scrollbar-color:#606b78 #1b2027;padding:3px 4px 5px 0}
+#mainNav::-webkit-scrollbar{width:7px}
+#mainNav::-webkit-scrollbar-track{background:#1b2027;border-radius:6px}
+#mainNav::-webkit-scrollbar-thumb{background:#606b78;border-radius:6px}
+#sidebar .side-brand,#sidebar .sidebar-footer{flex-shrink:0}
+#sidebar .sidebar-footer .panel-version{font-size:10px;color:#aab7c6;font-variant-numeric:tabular-nums}
 /* Subtle red-tinted glass navigation, inspired by the supplied rounded tab. */
 #mainNav .nav-item{
   position:relative;isolation:isolate;overflow:hidden;
