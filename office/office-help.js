@@ -119,5 +119,44 @@ window.GPBSOfficeHelp={
         'Wyszukiwanie, licznik, rozwijanie szczegółów i druk pracują na wczytanych danych lokalnie. Odczyt danych odbywa się przy wejściu do zakładki lub jej odświeżeniu; zapis wyjaśnienia jest odrębną operacją w D1 TEST.'
       ]}
     ]
+  },
+  bellevilleInventory:{
+    title:'Inwentaryzacje — Belleville',
+    sections:[
+      {title:'Do czego służy ta zakładka?',text:'Tutaj możesz przeglądać historię zapisanych inwentaryzacji części i modułów w magazynie Belleville. Jest to podgląd wyników, a nie formularz do przeprowadzenia nowej inwentaryzacji. Najnowsze zapisy znajdują się na górze listy.'},
+      {title:'Lista inwentaryzacji',items:[
+        'Numer — identyfikator inwentaryzacji. W aktualnej ewidencji testowej numery części zaczynają się od INV-PART-TEST-, a modułów od INV-TEST-.',
+        'Data i godzina — termin zapisania inwentaryzacji.',
+        'Typ — Części lub Moduły, zależnie od zakresu inwentaryzacji.',
+        'Wykonał — osoba, która wykonała i zapisała inwentaryzację.',
+        'Pozycje — liczba części (wierszy z indeksami) lub modułów (wierszy z numerami seryjnymi) uwzględnionych w inwentaryzacji. W przypadku części nie jest to suma sztuk.',
+        'Licznik na dole tabeli pokazuje liczbę inwentaryzacji pasujących do aktualnego wyszukiwania.'
+      ]},
+      {title:'Wyszukiwanie i szczegóły',items:[
+        'Wyszukiwarka pozwala znaleźć inwentaryzację według numeru, daty, osoby wykonującej lub danych zapisanych pozycji, np. indeksu SAP, nazwy części, typu modułu lub numeru seryjnego.',
+        'Kliknij „Szczegóły” przy wybranej inwentaryzacji, aby rozwinąć tabelę wyników. Kliknij „Zwiń”, aby ją zamknąć. Jednocześnie można rozwinąć jedną inwentaryzację.',
+        'Jeżeli wyszukiwanie nie znajduje pasujących zapisów lub historia jest pusta, tabela pokazuje komunikat „Brak inwentaryzacji”. Wyczyść pole wyszukiwania, aby ponownie zobaczyć całą wczytaną historię.'
+      ]},
+      {title:'Inwentaryzacja części',items:[
+        'Indeks SAP i Część — identyfikacja policzonej części.',
+        'Przed — ilość zapisana w ewidencji przed inwentaryzacją.',
+        'Policzono — ilość wpisana jako wynik liczenia.',
+        'Różnica — ilość policzona minus ilość zapisana przed inwentaryzacją. Przykład: przed 10 szt., policzono 8 szt., różnica −2 szt.',
+        'Wartość ujemna oznacza niedobór, dodatnia nadwyżkę, a zero zgodność policzonej ilości ze stanem zapisanym wcześniej.',
+        'Zapis inwentaryzacji aktualizuje stan wskazanych części w ewidencji testowej. Samo otwarcie szczegółów nie zmienia stanów.'
+      ]},
+      {title:'Inwentaryzacja modułów',items:[
+        'Tabela szczegółów pokazuje typ modułu, numer seryjny i stan OK lub NOK zapisany podczas inwentaryzacji.',
+        'Jeden wiersz odpowiada jednemu modułowi. Jest to lista modułów uwzględnionych w danej inwentaryzacji, a nie aktualny stan magazynu na dzień przeglądania historii.',
+        'Zapisana inwentaryzacja modułów zastępuje wcześniejszą listę modułów w ewidencji testowej Belleville. Otwarcie historii nie zmienia tej listy.',
+        'Obecny widok szczegółów modułów nie pokazuje oddzielnego porównania modułów dodanych i brakujących.'
+      ]},
+      {title:'Dane testowe i synchronizacja',items:[
+        'Historia w tej zakładce korzysta obecnie z wydzielonej ewidencji D1 TEST Belleville. Wyniki inwentaryzacji testowych nie zmieniają rzeczywistych stanów magazynowych.',
+        'Przycisk „Odśwież” w panelu danych testowych ponownie pobiera dane. Możesz również użyć synchronizacji Office.',
+        'Administrator JJ ma możliwość wyczyszczenia wszystkich danych testowych Belleville. Ta operacja usuwa nie tylko historię inwentaryzacji, lecz także pozostałe dane testowe magazynu. Wymaga potwierdzenia.',
+        'Wyszukiwanie i rozwijanie szczegółów odbywają się lokalnie, na wcześniej pobranych danych, bez kolejnego odczytu D1. Przeglądanie historii nie zapisuje danych.'
+      ]}
+    ]
   }
 };
