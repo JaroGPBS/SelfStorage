@@ -62,7 +62,7 @@ async function partResolver(db,allowZero=false){
   let row=id?byId.get(id):null;
   if(id&&!row)throw Error('Brak części w katalogu: '+name);
   if(!id){const found=byAlias.get(testKey(name));if(found?.size>1)throw Error('Niejednoznaczna część: '+name+'. Podaj indeks SAP.');if(found?.size===1)row=[...found.values()][0];}
-  return {key:row?'PART:'+row.id:'TEST:'+testKey(name),name:row?.name||name,sap:row?.sap_number||row?.part_number||'TEST',qty:amount};
+  return {key:row?'PART:'+row.id:'TEST:'+testKey(name),name:row?.name||name,sap:String(row?.sap_number??'').trim(),qty:amount};
  };
 }
 async function normalize(db,user,kind,d,catalogue){
