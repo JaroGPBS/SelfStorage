@@ -9082,7 +9082,8 @@
 .app.view-fr-empty .belleville-doc-subtable tbody tr:last-child td{border-bottom:0}
 .app.view-fr-empty .belleville-doc-subtable td.num{text-align:center;width:80px}
 .app.view-fr-empty .belleville-doc-parts td.num{width:110px}
-.app.view-fr-empty .belleville-doc-type{font-weight:700;white-space:nowrap;width:150px}
+.app.view-fr-empty .belleville-doc-type{font-weight:700;white-space:nowrap;width:80px}
+.app.view-fr-empty .belleville-doc-status-cell{white-space:nowrap;width:70px}
 .app.view-fr-empty .belleville-doc-subtable:not(.belleville-doc-parts) tbody td{padding-top:3px;padding-bottom:3px}
 .app.view-fr-empty .belleville-doc-serials{display:flex;flex-wrap:wrap;gap:2px 8px;align-items:baseline}
 .app.view-fr-empty .belleville-doc-serials .belleville-doc-serial+.belleville-doc-serial::before{content:"•";display:inline-block;margin-right:8px;color:#7a8491;font-weight:650}
@@ -9096,9 +9097,9 @@
   color:#c34454;
   font-weight:650;
 }
-.app.view-fr-empty .belleville-doc-status{display:inline-block;font-size:13px;margin-left:4px;font-weight:600;line-height:1.1}
+.app.view-fr-empty .belleville-doc-status{display:inline-block;font-size:13px;margin-left:0;font-weight:600;line-height:1.1}
 .app.view-fr-empty .belleville-doc-status-ok{color:#23804c}
-.app.view-fr-empty .belleville-doc-status-nok{color:#b23946}
+.app.view-fr-empty .belleville-doc-status-nok{color:#c21b28;font-weight:700}
 .app.view-fr-empty .belleville-doc-comment{
   margin:0;
   min-width:0;
