@@ -136,7 +136,7 @@
   <script defer src="./belleville-labels-demo.js?v=16"></script>
   <script defer src="./belleville-mail.js?v=5"></script>
   <script defer src="./office-help.js?v=13"></script>
-  <script defer src="./office.js?v=252"></script>
+  <script defer src="./office.js?v=253"></script>
   <script defer src="./belleville-loading-plans.js?v=6"></script>
   <script defer src="./pl-routes-export.js?v=5"></script>
   <script defer src="./pl-routes.js?v=67"></script>
@@ -208,7 +208,7 @@
           <p class="welcome-wish">Miłego dnia!</p>
           <div class="office-footer-bottom">
             <button type="button" id="logout" class="office-logout-button" title="Wyloguj" aria-label="Wyloguj">WYLOGUJ</button>
-            <div id="officeVersion" class="office-release-version">v.1.29</div>
+            <div id="officeVersion" class="office-release-version">v.1.30</div>
           </div>
         </div>
       </div>
@@ -873,12 +873,10 @@
   <div id="labelPrintRoot" class="label-print-root" aria-hidden="true"></div>
 <dialog id="belOpeningDialog" class="bel-correction-dialog" style="width:min(720px,94vw);max-height:90vh;overflow:auto;padding:20px">
  <h2>Import stanu początkowego Belleville</h2>
- <p>W arkuszu MagBelleville skopiuj zakres S/N OK A1:V110 i S/N NOK A1:S92. Wklej każdy z nich poniżej. Dwa wykluczone numery zostaną pominięte automatycznie.</p>
- <label>Moduły OK<textarea id="belOpeningOk" rows="3" style="display:block;width:100%" placeholder="Wklej z arkusza S/N OK"></textarea></label>
- <label>Moduły NOK<textarea id="belOpeningNok" rows="3" style="display:block;width:100%" placeholder="Wklej z arkusza S/N NOK"></textarea></label>
- <p id="belOpeningStatus" role="status"></p><div id="belOpeningMapping"></div>
+ <p>Wybierz gotowy plik Belleville_import_moduly.json. System sam sprawdzi wszystkie dane z arkusza MagBelleville i przypisze typy do katalogu. Zapis obejmie 183 OK i 260 NOK, bez dwóch wykluczonych modułów.</p>
+ <label>Plik importu <input id="belOpeningFile" type="file" accept=".json,application/json" style="display:block;width:100%;margin-top:8px"></label>
+ <p id="belOpeningStatus" role="status"></p><div id="belOpeningMapping" style="overflow:auto"></div>
  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
- <button class="btn subtle" id="belOpeningCheck" type="button">Sprawdź dane</button>
  <button class="btn dark" id="belOpeningSave" type="button" disabled>Zapisz stan początkowy</button>
  <button class="btn subtle" id="belOpeningCancel" type="button">Anuluj</button>
  </div>
