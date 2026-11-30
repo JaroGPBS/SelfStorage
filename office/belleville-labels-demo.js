@@ -1,62 +1,30 @@
-/* Belleville: fictional NOK deliveries and real read-only parts catalogue. No print history or stock writes. */
+/* Belleville production module label queue and parts labels. */
 (()=>{
 'use strict';
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
-const demoDeliveries=[
-{id:'m1',date:'26.11.2026',route:'DEMO-01',type:'FM',serial:'DEMO/26-FM-001',status:'NOK'},
-{id:'m2',date:'26.11.2026',route:'DEMO-01',type:'LQ',serial:'DEMO/26-LQ-002',status:'NOK'},
-{id:'m3',date:'26.11.2026',route:'DEMO-01',type:'RQ',serial:'DEMO/26-RQ-003',status:'NOK'},
-{id:'m4',date:'25.11.2026',route:'DEMO-02',type:'XS',serial:'DEMO/26-XS-004',status:'NOK'},
-{id:'m5',date:'25.11.2026',route:'DEMO-02',type:'DUO',serial:'DEMO/26-DUO-005',status:'NOK'},
-{id:'m6',date:'25.11.2026',type:'FM',serial:'DEMO/26-FM-006',status:'OK'},
-{id:'m7',date:'25.11.2026',type:'LQ',serial:'DEMO/26-LQ-007',status:'OK'},
-{id:'m8',date:'25.11.2026',type:'RQ',serial:'DEMO/26-RQ-008',status:'OK'},
-{id:'m9',date:'25.11.2026',type:'XS',serial:'DEMO/26-XS-009',status:'OK'}
-];
-// Only this demo catalogue is used until the actual Belleville module ledger
-// and receipt workflow exist. No fictional modules are written to D1.
-// Temporary OK samples for layout review, not a change to real receipt rules.
-let deliveries=demoDeliveries,testModules=false,labelBusy=false;
-const demoOkIds=['m6','m7','m8','m9'];
-const initialModuleQueue=()=>deliveries.filter(p=>p.status==='NOK'||demoOkIds.includes(p.id)).map(p=>p.id);
-let parts=[],partScope='',tab='modules',moduleQueue=new Set(initialModuleQueue()),
- selected=new Set(['m1','m2','m3']),queue=new Map(),printing=false,moduleQuery='',moduleMessage='';
-function restoreDemoQueue(scope){
- moduleQueue=new Set(initialModuleQueue());selected=new Set(['m1','m2','m3']);moduleQuery='';moduleMessage='';tab='modules';
- try{
-  const key='gpbs-bel-labels-demo-v1:'+scope;
-  const seedKey=key+':ok-four-samples';
-  const saved=JSON.parse(localStorage.getItem(key)||'null');
-  if(Array.isArray(saved)){moduleQueue=new Set(saved.filter(id=>deliveries.some(p=>p.id===id)));selected.clear();}
-  // Seed the four OK rows once, even in an existing browser queue.
-  // Once confirmed, they must not reappear after refreshing.
-  if(!localStorage.getItem(seedKey)){
-   demoOkIds.forEach(id=>moduleQueue.add(id));
-   localStorage.setItem(key,JSON.stringify([...moduleQueue]));
-   localStorage.setItem(seedKey,'1');
-  }
- }catch{}
+let deliveries=[],testModules=false,labelBusy=false;
+let parts=[],partScope='',tab='modules',moduleQueue=new Set(),
+ selected=new Set(),queue=new Map(),printing=false,moduleQuery='',moduleMessage='';
+function restoreDemoQueue(){
+ deliveries=[];moduleQueue.clear();selected.clear();testModules=false;moduleQuery='';moduleMessage='';tab='modules';
 }
 function setTestModules(rows){
  testModules=Array.isArray(rows);
- if(!testModules){deliveries=demoDeliveries;restoreDemoQueue(partScope);return;}
+ if(!testModules){restoreDemoQueue();return;}
  deliveries=rows.map(p=>({...p,date:String(p.date||'').replace(/^(\d{4})-(\d{2})-(\d{2})$/,'$3.$2.$1')}));
  moduleQueue=new Set(deliveries.filter(p=>p.pending).map(p=>p.id));
  selected=new Set([...selected].filter(id=>moduleQueue.has(id)));
  moduleMessage='';
 }
-function resetTestQueue(){setTestModules([]);selected.clear();queue.clear();moduleQuery='';}
+function resetTestQueue(){restoreDemoQueue();queue.clear();parts=[];partScope='';}
 async function setLabelPending(ids,pending){
- if(!testModules)return true;
- const response=await fetch('/api/fr-belleville-test',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({kind:'LABELS',ids,pending})});
+ if(!testModules)throw Error('Ewidencja etykiet niedostępna. Zsynchronizuj Office.');
+ const response=await fetch('/api/fr-belleville-operations',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({kind:'LABELS',ids,pending})});
  const data=await response.json().catch(()=>({}));
  if(!response.ok||!data.ok)throw Error(data.error||'Nie udało się zapisać kolejki etykiet.');
  return true;
 }
-function saveDemoQueue(){
- if(testModules)return;
- try{localStorage.setItem('gpbs-bel-labels-demo-v1:'+partScope,JSON.stringify([...moduleQueue]));}catch{}
-}
+function saveDemoQueue(){}
 const pendingModules=()=>deliveries.filter(p=>moduleQueue.has(p.id));
 const moduleMatches=()=>moduleQuery.trim()?deliveries.filter(p=>p.serial.toLocaleLowerCase('pl').includes(moduleQuery.trim().toLocaleLowerCase('pl'))):[];
 const moduleStatus=p=>'<span class="'+(p.status==='NOK'?'bel-lab-nok':'bel-lab-ok')+'">'+esc(p.status)+'</span>';
