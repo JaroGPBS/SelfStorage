@@ -2403,7 +2403,7 @@ function openBelOpeningImport(){
  if(!belTestOwner()||!isBellevilleStock()||!belTestData?.openingModulesAvailable)return;
  const dialog=$('belOpeningDialog');if(dialog.open)return;
  belOpeningContext={user:state.user,rows:null,mapping:null,mappingDigest:null,busy:false};
- $('belOpeningFile').value='';
+ $('belOpeningFile').value='';$('belOpeningFile').disabled=false;$('belOpeningCancel').disabled=false;
  $('belOpeningMapping').replaceChildren();$('belOpeningStatus').textContent='Wybierz przygotowany plik importu.';
  $('belOpeningSave').disabled=true;
  dialog.showModal();
@@ -2445,7 +2445,7 @@ $('belOpeningFile').addEventListener('change',async e=>{
 });
 $('belOpeningCancel').addEventListener('click',()=>{if(!belOpeningContext?.busy)$('belOpeningDialog').close();});
 $('belOpeningDialog').addEventListener('cancel',e=>{if(belOpeningContext?.busy)e.preventDefault();});
-$('belOpeningDialog').addEventListener('close',()=>{if(!belOpeningContext?.busy)belOpeningContext=null;$('belOpeningFile').value='';$('belOpeningMapping').replaceChildren();});
+$('belOpeningDialog').addEventListener('close',()=>{if($('belOpeningDialog').open)return;if(!belOpeningContext?.busy)belOpeningContext=null;$('belOpeningFile').value='';$('belOpeningMapping').replaceChildren();});
 $('belOpeningSave').addEventListener('click',async()=>{
  const c=belOpeningContext;if(!c?.rows||!c.mappingDigest||c.busy||c.user!==state.user||!belTestOwner())return;
  c.busy=true;
