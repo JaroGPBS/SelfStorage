@@ -1,7 +1,7 @@
 // Production Belleville operations. Never reads or deletes acceptance-test records.
 import {verifyWorkerSession,workerAuthReady,workerJson} from '../../lib/pl-worker-auth.js';
 import {verifyRememberSession} from '../../lib/pl-office-remember.js';
-import {projectBelleville,ledgerKey,eventWarnings} from '../../lib/belleville-ledger.js';
+import {projectBelleville,ledgerKey,eventWarnings,documentSap} from '../../lib/belleville-ledger.js';
 import {listModuleCatalog,resolveCatalogueModule} from '../../lib/module-catalog.js';
 const fail=(message,status=400)=>workerJson({ok:false,error:message},status);
 const owner=u=>u?.role==='ADMIN'&&String(u.nickname||'').trim().toUpperCase()==='JJ'&&u.markets?.FR===true;
@@ -267,6 +267,43 @@ async function prepareHistoryWz(raw){
  if(summary.positions!==60||summary.modules!==433||summary.okCount!==433||summary.nokCount!==0||summary.parts!==106||summary.partQty!==491)throw Error('Niezgodna suma WZ.');
  return {documents,digest,summary,mapping:documents.map(d=>({id:d.id,date:d.sourceDate,modules:d.modules.length,parts:d.parts.length})),mappingDigest:digest};
 }
+function historyZeAllowed(rows){
+ const kinds=rows.map(r=>(typeof r.payload==='string'?JSON.parse(r.payload):r.payload).kind);
+ return kinds[0]==='OPENING_MODULES'&&kinds.includes('OPENING_PARTS')&&kinds.filter(k=>k==='HISTORY_PZ').length===1&&kinds.filter(k=>k==='HISTORY_WZ').length===1&&!kinds.includes('HISTORY_ZE')&&(rows.at(-1)?.seq||0)>=65;
+}
+async function prepareHistoryZe(raw,ledger){
+ const source=array(raw,1000).map(row=>{
+  if(!Array.isArray(row)||row.length>47||row.some(v=>typeof v!=='string'||v.length>10000))throw Error('Nieprawidłowy wiersz Serwisy.');
+  return Array.from({length:47},(_,i)=>row[i]??'');
+ });
+ if(source.length!==209)throw Error('Oczekiwano 209 wierszy zakładki Serwisy.');
+ const digest=await openingHash(JSON.stringify(source));
+ if(digest!=='459e4e4677e4503b67c76f655f8b0089ee2463b6c29bf6bb730f4aefad29cc49')return {error:'Plik Serwisy różni się od sprawdzonego arkusza MagBelleville. Nic nie zapisano.'};
+ const opening=ledger.map(r=>typeof r.payload==='string'?JSON.parse(r.payload):r.payload).find(e=>e.kind==='OPENING_PARTS');
+ const indexMap=new Map((opening?.rows||[]).map(p=>[p.sourceIndex,p]));
+ const visits=[];
+ for(let col=2;col<47;col++){
+  const date=source[0][col],crew=source[1][col];
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||!crew)throw Error('Nieprawidłowe dane wizyty.');
+  const lines=[],sourceLines=[];
+  for(let i=3;i<source.length;i++){
+   const r=source[i],v=r[col];if(v==='')continue;
+   if(!r[0]||!r[1]||!/^[-+]?\d+$/.test(v)||!Number.isSafeInteger(Number(v))||Number(v)===0)throw Error('Nieprawidłowa pozycja w kolumnie '+(col+1));
+   const n=Number(v),part=indexMap.get(r[0]);
+   lines.push({sourceIndex:r[0],name:r[1],sap:documentSap(part?.sap),received:n>0?n:0,issued:n<0?-n:0});
+   sourceLines.push([i+1,r[0],r[1],v]);
+  }
+  if(!lines.length)continue;
+  const d=new Date(date+'T00:00:00Z');d.setUTCDate(d.getUTCDate()+4-(d.getUTCDay()||7));
+  const week=Math.ceil(((d-Date.UTC(d.getUTCFullYear(),0,1))/86400000+1)/7);
+  const id='ZE-'+String(visits.length+1).padStart(4,'0');
+  visits.push({id,date,week,time:'',worker:'',crew,warehouse:'Belleville',note:'',sourceColumn:col+1,sourceLines,lines,discrepancies:[],discrepancyComment:null});
+ }
+ const all=visits.flatMap(v=>v.lines),summary={positions:visits.length,issuedRows:all.filter(l=>l.issued>0).length,receivedRows:all.filter(l=>l.received>0).length,issuedQty:all.reduce((n,l)=>n+l.issued,0),receivedQty:all.reduce((n,l)=>n+l.received,0)};
+ if(summary.positions!==44||summary.issuedRows!==290||summary.receivedRows!==19||summary.issuedQty!==2391||summary.receivedQty!==103)throw Error('Niezgodna suma ZE.');
+ const mapping=visits.map(v=>({id:v.id,date:v.date,crew:v.crew,sourceColumn:v.sourceColumn,received:v.lines.reduce((n,l)=>n+l.received,0),issued:v.lines.reduce((n,l)=>n+l.issued,0)}));
+ return {visits,digest,summary,mapping,mappingDigest:await openingHash(JSON.stringify([digest,visits]))};
+}
 export async function onRequestGet({request,env}){
  try{
   if(!workerAuthReady(env)||!env.DB)return fail('D1 niedostępne.',503);
@@ -278,7 +315,7 @@ export async function onRequestGet({request,env}){
   const rows=await read(env.DB,u);
   const catalogue=await listModuleCatalog(env.DB);
   const projection=projectBelleville(rows);
-  return workerJson({ok:true,production:true,openingModulesAvailable:owner(u)&&rows.length===0,openingPartsAvailable:owner(u)&&openingPartsAllowed(rows),historyPzAvailable:owner(u)&&historyPzAllowed(rows),historyWzAvailable:owner(u)&&historyWzAllowed(rows),...projection,moduleCatalogue:{groups:catalogue.groups,types:catalogue.types},modules:projection.modules.map(m=>{const t=resolveCatalogueModule(catalogue,m);return {...m,catalogueTypeId:t?.id||null};})});
+  return workerJson({ok:true,production:true,openingModulesAvailable:owner(u)&&rows.length===0,openingPartsAvailable:owner(u)&&openingPartsAllowed(rows),historyPzAvailable:owner(u)&&historyPzAllowed(rows),historyWzAvailable:owner(u)&&historyWzAllowed(rows),historyZeAvailable:owner(u)&&historyZeAllowed(rows),...projection,moduleCatalogue:{groups:catalogue.groups,types:catalogue.types},modules:projection.modules.map(m=>{const t=resolveCatalogueModule(catalogue,m);return {...m,catalogueTypeId:t?.id||null};})});
  }catch(e){return fail('Nie udało się odczytać danych Belleville.',503);}
 }
 export async function onRequestPost({request,env}){
@@ -290,9 +327,27 @@ export async function onRequestPost({request,env}){
   const b=JSON.parse(raw);
   if(!b||typeof b!=='object')return fail('Nieprawidłowe dane.');
   if(b.kind==='RESET')return fail('Czyszczenie danych produkcyjnych jest niedozwolone.',403);
-  const u=await verifyWorkerSession(request,env)||(['COMMENT','LABELS','MODULE_CORRECTION','OPENING_MODULES','OPENING_MODULES_PREVIEW','OPENING_PARTS','OPENING_PARTS_PREVIEW','HISTORY_PZ','HISTORY_PZ_PREVIEW','HISTORY_WZ','HISTORY_WZ_PREVIEW'].includes(b.kind)?await verifyRememberSession(request,env):null);
-  if(!await allowed(env.DB,u)||!(['COMMENT','MODULE_CORRECTION','OPENING_MODULES','OPENING_MODULES_PREVIEW','OPENING_PARTS','OPENING_PARTS_PREVIEW','HISTORY_PZ','HISTORY_PZ_PREVIEW','HISTORY_WZ','HISTORY_WZ_PREVIEW'].includes(b.kind)?owner(u)&&u.apps?.office:b.kind==='LABELS'?u.apps?.office:u.apps?.mobile))return fail('Brak uprawnień do operacji Belleville.',403);
+  const u=await verifyWorkerSession(request,env)||(['COMMENT','LABELS','MODULE_CORRECTION','OPENING_MODULES','OPENING_MODULES_PREVIEW','OPENING_PARTS','OPENING_PARTS_PREVIEW','HISTORY_PZ','HISTORY_PZ_PREVIEW','HISTORY_WZ','HISTORY_WZ_PREVIEW','HISTORY_ZE','HISTORY_ZE_PREVIEW'].includes(b.kind)?await verifyRememberSession(request,env):null);
+  if(!await allowed(env.DB,u)||!(['COMMENT','MODULE_CORRECTION','OPENING_MODULES','OPENING_MODULES_PREVIEW','OPENING_PARTS','OPENING_PARTS_PREVIEW','HISTORY_PZ','HISTORY_PZ_PREVIEW','HISTORY_WZ','HISTORY_WZ_PREVIEW','HISTORY_ZE','HISTORY_ZE_PREVIEW'].includes(b.kind)?owner(u)&&u.apps?.office:b.kind==='LABELS'?u.apps?.office:u.apps?.mobile))return fail('Brak uprawnień do operacji Belleville.',403);
   await ensure(env.DB);
+  if(['HISTORY_ZE_PREVIEW','HISTORY_ZE'].includes(b.kind)){
+   const rows=await read(env.DB);
+   if(!historyZeAllowed(rows))return fail('Import ZE wymaga zakończenia importu PZ i WZ oraz braku wcześniejszego importu ZE.',409);
+   const p=await prepareHistoryZe(b.rows,rows);
+   if(p.error)return fail(p.error,409);
+   const {visits,digest,summary,mapping,mappingDigest}=p;
+   const before=projectBelleville(rows);
+   if(visits.some(v=>before.visits.some(x=>x.id===v.id)))return fail('Kolizja numeru ZE. Nic nie zapisano.',409);
+   if(b.kind==='HISTORY_ZE_PREVIEW')return workerJson({ok:true,...summary,mapping,mappingDigest});
+   if(b.mappingDigest!==mappingDigest)return fail('Plik lub mapowanie zmieniły się od weryfikacji.',409);
+   const last=rows.at(-1)?.seq||0,e={...await meta(env.DB,u),kind:'HISTORY_ZE',source:'MagBelleville/Serwisy',sourceDigest:digest,visits};
+   const after=projectBelleville([...rows,{seq:last+1,payload:e}]);
+   for(const key of ['modules','parts','labels','inventories','documents'])if(JSON.stringify(before[key])!==JSON.stringify(after[key]))throw Error('Historia ZE nie może zmieniać stanów lub dokumentów.');
+   if(JSON.stringify(before.visits)!==JSON.stringify(after.visits.filter(v=>!visits.some(x=>x.id===v.id))))throw Error('Historia ZE nie może zmieniać istniejących wizyt.');
+   const result=await env.DB.prepare("INSERT OR IGNORE INTO belleville_operations(seq,owner,request_id,payload) SELECT ?,?,?,? WHERE (SELECT COALESCE(MAX(seq),0) FROM belleville_operations)=?").bind(last+1,u.id,'HISTORY_ZE:MagBelleville:2026-11-30',JSON.stringify(e),last).run();
+   if(!result.meta?.changes)return fail('W międzyczasie zapisano dane. Import nie został wykonany.',409);
+   return workerJson({ok:true,...summary,mapping,mappingDigest});
+  }
   if(['HISTORY_WZ_PREVIEW','HISTORY_WZ'].includes(b.kind)){
    const rows=await read(env.DB);
    if(!historyWzAllowed(rows))return fail('Import WZ wymaga zakończenia importu PZ i braku wcześniejszego importu WZ.',409);
