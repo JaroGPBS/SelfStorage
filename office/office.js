@@ -2401,7 +2401,7 @@ function syncModuleCategoryButtons(belleville){
 // Temporary, owner-only opening stock import. Source grid is pasted locally, never stored in Git.
 let belOpeningContext=null;
 // RFC 4180 CSV, including quoted multiline comments and original whitespace.
-function parseBelHistoryCsv(raw,wz=false){
+function parseBelHistoryCsv(raw,wz=false,ze=false){
  const rows=[];let row=[],cell='',quoted=false,closed=false;
  const finishCell=()=>{row.push(cell);cell='';closed=false;};
  const finishRow=()=>{finishCell();rows.push(row);row=[];};
@@ -2416,6 +2416,10 @@ function parseBelHistoryCsv(raw,wz=false){
  }
  if(quoted)throw Error('Niezakończone pole CSV.');
  if(cell||row.length||closed)finishRow();
+ if(ze){
+  if(rows[0]?.[1]!=='Data'||rows[1]?.[1]!=='Ekipa \\ Trasa'||rows[2]?.[0]!=='Index'||rows[2]?.[1]!=='Nazwa')throw Error('Wybierz CSV zakładki Serwisy z MagBelleville.');
+  return rows.filter(r=>r.some(Boolean)).map(r=>{if(r.slice(47).some(Boolean))throw Error('Nieprawidłowy wiersz Serwisy.');return r.slice(0,47);});
+ }
  const header=rows.shift();
  const width=wz?110:109,dir=wz?'WZ':'PZ';
  if(!header||header[0]!==(wz?'Nr WZ':'Nr Pz')||header[width-2]!=='ID sesji'||header[width-1]!=='ID wysyłki')throw Error('Wybierz CSV zakładki '+dir+' z MagBelleville.');
@@ -2425,6 +2429,7 @@ function belOpeningMode(){
  if(!belTestOwner()||!belTestData)return null;
  if(isBellevilleDemoDocuments()&&state.view==='pz'&&belTestData.historyPzAvailable)return 'pz';
  if(isBellevilleDemoDocuments()&&state.view==='wz'&&belTestData.historyWzAvailable)return 'wz';
+ if(isBellevilleTeamSupplyDemo()&&belTestData.historyZeAvailable)return 'ze';
  if(!isBellevilleStock())return null;
  if(state.stockTab==='parts'&&belTestData.openingPartsAvailable)return 'parts';
  if(state.stockTab==='modules'&&belTestData.openingModulesAvailable)return 'modules';
@@ -2432,25 +2437,25 @@ function belOpeningMode(){
 }
 function openBelOpeningImport(){
  const mode=belOpeningMode();if(!mode)return;
- const parts=mode==='parts',wz=mode==='wz',pz=mode==='pz'||wz;
+ const parts=mode==='parts',wz=mode==='wz',ze=mode==='ze',pz=mode==='pz'||wz;
  const dialog=$('belOpeningDialog');if(dialog.open)return;
- belOpeningContext={user:state.user,parts,pz,wz,rows:null,mapping:null,mappingDigest:null,busy:false};
- $('belOpeningFile').accept=pz?'.csv,text/csv':'.json,application/json';
- $('belOpeningTitle').textContent=pz?'Import historii '+(wz?'WZ':'PZ'):parts?'Import stanu początkowego części':'Import stanu początkowego modułów';
- $('belOpeningDescription').textContent=pz?'Wybierz plik CSV zakładki '+(wz?'WZ':'PZ')+' z MagBelleville. Zapis obejmie '+(wz?'60':'62')+' dokumenty, bez zmian stanów i etykiet.':parts?'Wybierz plik Belleville_import_czesci.json. System sprawdzi indeksy, SAP i ilości: 114 dodatnich, 74 zerowe (w tym 9 skorygowanych), 10 nieustalonych.':'Wybierz plik Belleville_import_moduly.json. System sprawdzi numery seryjne, statusy i typy: 183 OK i 260 NOK.';
+ belOpeningContext={user:state.user,parts,pz,wz,ze,rows:null,mapping:null,mappingDigest:null,busy:false};
+ $('belOpeningFile').accept=pz||ze?'.csv,text/csv':'.json,application/json';
+ $('belOpeningTitle').textContent=ze?'Import historii ZE':pz?'Import historii '+(wz?'WZ':'PZ'):parts?'Import stanu początkowego części':'Import stanu początkowego modułów';
+ $('belOpeningDescription').textContent=ze?'Wybierz plik CSV zakładki Serwisy z MagBelleville. Zapis obejmie 44 wizyty, bez zmian stanów magazynowych. Trzy wpisy X1 zachowano zgodnie ze źródłem.':pz?'Wybierz plik CSV zakładki '+(wz?'WZ':'PZ')+' z MagBelleville. Zapis obejmie '+(wz?'60':'62')+' dokumenty, bez zmian stanów i etykiet.':parts?'Wybierz plik Belleville_import_czesci.json. System sprawdzi indeksy, SAP i ilości: 114 dodatnich, 74 zerowe (w tym 9 skorygowanych), 10 nieustalonych.':'Wybierz plik Belleville_import_moduly.json. System sprawdzi numery seryjne, statusy i typy: 183 OK i 260 NOK.';
  $('belOpeningFile').value='';$('belOpeningFile').disabled=false;$('belOpeningCancel').disabled=false;
  $('belOpeningMapping').replaceChildren();$('belOpeningStatus').textContent='Wybierz przygotowany plik importu.';
  $('belOpeningSave').disabled=true;
  dialog.showModal();
 }
-function showBelOpeningMapping(mapping,parts=false,pz=false){
+function showBelOpeningMapping(mapping,parts=false,pz=false,ze=false){
  const table=document.createElement('table');table.className='table';
  const head=table.createTHead().insertRow();
- for(const label of (pz?['Dokument','Data i godzina','Moduły','Części']:parts?['Indeks z arkusza','Nazwa w katalogu','Stan źródłowy','Stan do importu']:['Typ z arkusza','Typ w katalogu','OK','NOK'])){const th=document.createElement('th');th.textContent=label;head.append(th);}
+ for(const label of (ze?['Dokument','Data','Ekipa','Przyjęto (szt.)','Wydano (szt.)']:pz?['Dokument','Data i godzina','Moduły','Części']:parts?['Indeks z arkusza','Nazwa w katalogu','Stan źródłowy','Stan do importu']:['Typ z arkusza','Typ w katalogu','OK','NOK'])){const th=document.createElement('th');th.textContent=label;head.append(th);}
  const body=table.createTBody();
  for(const m of mapping){
   const row=body.insertRow();
-  for(const value of (pz?[m.id,m.date,m.modules,m.parts]:parts?[m.sourceIndex,m.name,m.sourceQty??'—',m.qty??'—']:[m.sourceType,m.group+' / '+m.name,m.ok,m.nok]))row.insertCell().textContent=String(value);
+  for(const value of (ze?[m.id,m.date,m.crew,m.received,m.issued]:pz?[m.id,m.date,m.modules,m.parts]:parts?[m.sourceIndex,m.name,m.sourceQty??'—',m.qty??'—']:[m.sourceType,m.group+' / '+m.name,m.ok,m.nok]))row.insertCell().textContent=String(value);
  }
  $('belOpeningMapping').replaceChildren(table);
 }
@@ -2467,18 +2472,18 @@ $('belOpeningFile').addEventListener('change',async e=>{
  try{
   if(file.size>100000)throw Error('Nieprawidłowy rozmiar pliku.');
   const raw=await file.text();let rows;
-  if(c.pz)rows=parseBelHistoryCsv(raw,c.wz);
+  if(c.pz||c.ze)rows=parseBelHistoryCsv(raw,c.wz,c.ze);
   else{
    const pack=JSON.parse(raw);
    const format=c.parts?'GPBS-BELLEVILLE-OPENING-PARTS-v1':'GPBS-BELLEVILLE-OPENING-MODULES-v1';
    if(pack?.format!==format||pack.source!=='MagBelleville'||!Array.isArray(pack.rows))throw Error('Wybierz właściwy przygotowany plik importu.');
    rows=pack.rows;
   }
-  const data=await requestBelOpening(c.pz?(c.wz?'HISTORY_WZ_PREVIEW':'HISTORY_PZ_PREVIEW'):c.parts?'OPENING_PARTS_PREVIEW':'OPENING_MODULES_PREVIEW',rows);
+  const data=await requestBelOpening(c.ze?'HISTORY_ZE_PREVIEW':c.pz?(c.wz?'HISTORY_WZ_PREVIEW':'HISTORY_PZ_PREVIEW'):c.parts?'OPENING_PARTS_PREVIEW':'OPENING_MODULES_PREVIEW',rows);
   if(c!==belOpeningContext||c.user!==state.user)return;
   c.rows=rows;c.mapping=data.mapping;c.mappingDigest=data.mappingDigest;
-  showBelOpeningMapping(data.mapping,c.parts,c.pz);
-  $('belOpeningStatus').textContent=c.pz?'Zgodność ze źródłem potwierdzona: '+data.positions+' '+(c.wz?'WZ':'PZ')+', '+data.modules+' modułów ('+data.okCount+' OK, '+data.nokCount+' NOK), '+data.parts+' pozycji części ('+data.partQty+' szt.).':c.parts?'Zgodność ze źródłem potwierdzona: '+data.positions+' pozycji, '+data.total+' szt., '+data.zero+' stanów zerowych, '+data.unknown+' nieustalonych. Skorygowano '+data.corrected+' ujemnych stanów.':'Zgodność ze źródłem potwierdzona: '+data.okCount+' OK + '+data.nokCount+' NOK = '+data.modules+'. Wszystkie typy dopasowane.';
+  showBelOpeningMapping(data.mapping,c.parts,c.pz,c.ze);
+  $('belOpeningStatus').textContent=c.ze?'Zgodność ze źródłem potwierdzona: '+data.positions+' ZE, wydano '+data.issuedQty+' szt. ('+data.issuedRows+' poz.), przyjęto '+data.receivedQty+' szt. ('+data.receivedRows+' poz.).':c.pz?'Zgodność ze źródłem potwierdzona: '+data.positions+' '+(c.wz?'WZ':'PZ')+', '+data.modules+' modułów ('+data.okCount+' OK, '+data.nokCount+' NOK), '+data.parts+' pozycji części ('+data.partQty+' szt.).':c.parts?'Zgodność ze źródłem potwierdzona: '+data.positions+' pozycji, '+data.total+' szt., '+data.zero+' stanów zerowych, '+data.unknown+' nieustalonych. Skorygowano '+data.corrected+' ujemnych stanów.':'Zgodność ze źródłem potwierdzona: '+data.okCount+' OK + '+data.nokCount+' NOK = '+data.modules+'. Wszystkie typy dopasowane.';
   $('belOpeningSave').disabled=false;
  }catch(error){if(c===belOpeningContext)$('belOpeningStatus').textContent=error.message||'Nie można odczytać pliku.';}
  finally{c.busy=false;if(c===belOpeningContext){$('belOpeningFile').disabled=false;$('belOpeningCancel').disabled=false;$('belOpeningFile').value='';}}
@@ -2492,14 +2497,15 @@ $('belOpeningSave').addEventListener('click',async()=>{
  const controls=[$('belOpeningSave'),$('belOpeningCancel'),$('belOpeningFile')];
  controls.forEach(x=>x.disabled=true);
  try{
-  if(!await window.GPBSDialogs.confirm(c.pz?'Zaimportować '+(c.wz?'60 historycznych WZ':'62 historyczne PZ')+' bez zmian stanów magazynowych?':c.parts?'Zapisać stan początkowy 198 części (12428 szt.)? 9 ujemnych stanów zmieni się na zero, 10 pozostanie nieustalonych.':'Zapisać 443 moduły jako stan początkowy? Operacja nie tworzy PZ ani etykiet.','Import stanu początkowego'))return;
+  if(!await window.GPBSDialogs.confirm(c.ze?'Zaimportować 44 historyczne ZE bez zmian stanów magazynowych? Trzy identyczne wpisy X1 pozostaną osobnymi dokumentami.':c.pz?'Zaimportować '+(c.wz?'60 historycznych WZ':'62 historyczne PZ')+' bez zmian stanów magazynowych?':c.parts?'Zapisać stan początkowy 198 części (12428 szt.)? 9 ujemnych stanów zmieni się na zero, 10 pozostanie nieustalonych.':'Zapisać 443 moduły jako stan początkowy? Operacja nie tworzy PZ ani etykiet.','Import stanu początkowego'))return;
   if(c.user!==state.user||!belTestOwner())return;
-  const data=await requestBelOpening(c.pz?(c.wz?'HISTORY_WZ':'HISTORY_PZ'):c.parts?'OPENING_PARTS':'OPENING_MODULES',c.rows,c.mappingDigest);
+  const data=await requestBelOpening(c.ze?'HISTORY_ZE':c.pz?(c.wz?'HISTORY_WZ':'HISTORY_PZ'):c.parts?'OPENING_PARTS':'OPENING_MODULES',c.rows,c.mappingDigest);
   if(c.user!==state.user||c!==belOpeningContext)return;
   const mapping=new Map(data.mapping.map(x=>[x.sourceType,x.typeId]));
-  const rows=c.pz?c.rows:c.rows.map(m=>({...m,typeId:mapping.get(m.sourceType)}));
+  const rows=c.pz||c.ze?c.rows:c.rows.map(m=>({...m,typeId:mapping.get(m.sourceType)}));
   $('belOpeningDialog').close();await render();
-  const verified=belTestData&&(c.pz?
+  const verified=belTestData&&(c.ze?
+    data.mapping.length===44&&data.mapping.every(m=>{const v=belTestData.visits.find(n=>n.id===m.id&&n.historical);const col=m.sourceColumn-1;const expected=rows.slice(3).flatMap((r,i)=>r[col]?[[i+4,r[0],r[1],r[col]]]:[]);return v&&v.sourceColumn===m.sourceColumn&&v.date===rows[0][col]&&v.crew===rows[1][col]&&JSON.stringify(v.sourceLines)===JSON.stringify(expected)&&v.lines.length===expected.length&&v.lines.every((l,i)=>l.sourceIndex===expected[i][1]&&l.name===expected[i][2]&&l.received===Math.max(0,Number(expected[i][3]))&&l.issued===Math.max(0,-Number(expected[i][3])));}):c.pz?
     rows.every((r,i)=>{const d=belTestData.documents.find(n=>n.id===(c.wz?'WZ-':'PZ-')+String(i+1).padStart(4,'0')&&n.historical);return d&&JSON.stringify(d.sourceRow)===JSON.stringify(Array.from({length:c.wz?110:109},(_,j)=>r[j]??''));}):c.parts?
     belTestData.parts.length===data.mapping.length&&data.mapping.every(m=>belTestData.parts.some(n=>n.key==='PART:'+m.partId&&n.quantity===m.qty)):
     belTestData.modules.length===rows.length&&rows.every(m=>belTestData.modules.some(n=>n.serial===m.serial&&n.status===m.status&&n.typeId===m.typeId&&n.sourceType===m.sourceType)));
@@ -2511,7 +2517,7 @@ $('belOpeningSave').addEventListener('click',async()=>{
 $('belOpeningImport').addEventListener('click',openBelOpeningImport);
 function syncBelOpeningImport(){
  const mode=belOpeningMode(),button=$('belOpeningImport');
- button.textContent=mode==='pz'||mode==='wz'?'Import historii '+mode.toUpperCase():'Import stanu początkowego';
+ button.textContent=mode==='pz'||mode==='wz'||mode==='ze'?'Import historii '+mode.toUpperCase():'Import stanu początkowego';
  button.classList.toggle('hidden',!mode);
 }
 let belleExportSelection=null;
