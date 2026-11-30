@@ -25,7 +25,8 @@
   const statusLabel=status=>'<span class="belleville-doc-status belleville-doc-status-'+
     (status==='NOK'?'nok':status==='OK'?'ok':'unknown')+'">'+escape(status)+'</span>';
   const moduleRows=doc=>groupModules(doc.modules).map(group=>
-    '<tr><td class="belleville-doc-type">'+escape(group.type)+' '+statusLabel(group.status)+'</td>'+
+    '<tr><td class="belleville-doc-type">'+escape(group.type)+'</td>'+
+    '<td class="belleville-doc-status-cell">'+statusLabel(group.status)+'</td>'+
     '<td class="num">'+group.serials.length+'</td>'+
     '<td><div class="belleville-doc-serials">'+group.serials.map(s=>
       '<span class="belleville-doc-serial'+
@@ -56,7 +57,7 @@
     const linked=related(doc);
     const modules=doc.modules.length
       ?'<div class="belleville-doc-subtable"><table><thead><tr>'+
-        '<th>Typ / status</th><th>Ilość</th><th>Numery seryjne</th></tr></thead>'+
+        '<th>Typ</th><th>Status</th><th>Ilość</th><th>Numery seryjne</th></tr></thead>'+
         '<tbody>'+moduleRows(doc)+'</tbody></table></div>'
       :'<p class="belleville-doc-muted">W tej operacji nie było modułów.</p>';
     const parts=doc.parts.length
