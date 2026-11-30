@@ -128,8 +128,8 @@ function canBellevilleOperation(operation,saved=loadState()){
   ['VISIT','EKIPY'].includes(operation)?(features.pz!==false||features.wz!==false):false;
 }
 // One persistent local draft per authenticated warehouse employee.
-const BELLEVILLE_LEGACY_SESSION_KEY='gpbs-belleville-transport-session-v1';
-const BELLEVILLE_DRAFT_PREFIX='gpbs-belleville-transport-draft-v2:';
+const BELLEVILLE_LEGACY_SESSION_KEY='gpbs-belleville-live-transport-session-v1';
+const BELLEVILLE_DRAFT_PREFIX='gpbs-belleville-live-transport-draft-v1:';
 const bel=id=>document.getElementById(id);
 let bellevilleView='menu',belDirection='PZ',belTab='modules',belPlan=null,belPlanOptions=[],belPlanState='',belPlanToken=0,belPlanLoading=false;
 // Authorization for the currently open inventory area, never persisted with the draft.
@@ -371,7 +371,7 @@ function renderBellevilleRows(){
  bel('belScan').querySelector('span').textContent=modules?'Skanuj moduł':'Skanuj część';
  const header=bel('belListHead');header.classList.toggle('bel-modules-grid',modules);header.classList.toggle('bel-wz-modules',modules&&!receipt);header.replaceChildren(...(modules?(receipt?['Typ','Numer seryjny','Stan','']:['Typ','Numer seryjny','']):['Nazwa / indeks części','Ilość','','']).map(v=>node('span',v)));
  const rows=bel('belRows');rows.classList.toggle('bel-modules-grid',modules);rows.classList.toggle('bel-wz-modules',modules&&!receipt);rows.replaceChildren();
- if(!op[belTab].length)rows.append(node('p',modules?'Brak modułów. Dodaj ręcznie pozycje testowe.':'Brak części. Dodaj ręcznie pozycje testowe.','bel-empty'));
+ if(!op[belTab].length)rows.append(node('p',modules?'Brak modułów. Dodaj pozycje.':'Brak części. Dodaj pozycje.','bel-empty'));
  for(const [i,row] of op[belTab].entries()){
   const line=node('div',null,'bel-row');
   if(modules){
@@ -599,10 +599,9 @@ async function saveBellevilleTest(kind,draft){
  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),20000);
  try{
   if(!navigator.onLine)throw Error('Brak internetu.');
-  const response=await fetch('/api/fr-belleville-test',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify({kind,draft}),signal:controller.signal});
+  const response=await fetch('/api/fr-belleville-operations',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify({kind,draft}),signal:controller.signal});
   const data=await response.json().catch(()=>({}));
   if(!response.ok||!data.ok){
-   if(data.resetAtMs&&clearResetBellevilleDrafts(Number(data.resetAtMs))){for(const dialog of document.querySelectorAll('#screenBelleville dialog[open]'))dialog.close();showBellevilleView('menu');belAlert('Dane testowe zostały wyczyszczone. Rozpocznij nową operację.');return false;}
    throw Error(data.error||'Nie udało się zapisać danych.');
   }
   return data;
@@ -717,7 +716,7 @@ async function loadBellevillePlan(){
  try{
   const {year,week}=weekOf(s.startedAt);
   const params=new URLSearchParams({mobile:'1',route:s.route,year:String(year),week:String(week),includeNext:'1'});
-  const res=await fetch('/api/fr-loading-plans?'+params,{credentials:'same-origin',cache:'no-store'});
+  const res=await fetch('/api/fr-belleville-loading-plans?'+params,{credentials:'same-origin',cache:'no-store'});
   const data=await res.json();if(token!==belPlanToken)return;
   if(!res.ok||!data.ok)throw Error(data.error||'Nie udało się pobrać listy.');
   const current=getBellevilleSession();if(!current||current.teamId!==s.teamId||current.startedAt!==s.startedAt)return;
@@ -775,28 +774,9 @@ function renderBellevillePlan(){
  }
  if(!remaining)root.append(node('p','Wszystkie pozycje zostały wydane.','bel-plan-complete'));
 }
-function clearResetBellevilleDrafts(cutoff){
- if(!Number.isFinite(cutoff)||cutoff<=0)return false;
- const teamId=String(loadState()?.team?.id||'');if(!teamId)return false;
- let removed=false;
- for(const [storage,key] of [[localStorage,belDraftKey(teamId)],[localStorage,supplyKey()],[localStorage,moduleInvKey()],[localStorage,partInvKey()],[sessionStorage,BELLEVILLE_LEGACY_SESSION_KEY]]){
-  if(!key)continue;
-  try{const d=JSON.parse(storage.getItem(key)||'null');
-   if(d&&(d.teamId===teamId||d.owner===teamId)&&Date.parse(d.startedAt)<cutoff){storage.removeItem(key);removed=true;}
-  }catch{}
- }
- if(removed){belPlanToken++;belPlan=null;belPlanOptions=[];belPlanState='';belPlanLoading=false;}
- return removed;
-}
 async function openBellevilleScreen(){
  const saved=loadState();if(!canBelleville(saved))return;
  const userId=saved.team.id;
- if(navigator.onLine){
-  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),3500);
-  try{const res=await fetch('/api/fr-belleville-test?mobile=1',{credentials:'same-origin',cache:'no-store',signal:controller.signal});
-   const data=await res.json();if(res.ok&&data.ok&&loadState()?.team?.id===userId)clearResetBellevilleDrafts(Number(data.resetAtMs));
-  }catch{}finally{clearTimeout(timer);}
- }
  if(loadState()?.team?.id!==userId||!canBelleville())return;
  document.querySelectorAll('#screenBelleville .belleville-option').forEach(button=>button.classList.toggle('hidden',!canBellevilleOperation(button.dataset.bellevilleOperation,saved)));
  document.querySelectorAll('.screen').forEach(screen=>screen.classList.toggle('active',screen.id==='screenBelleville'));
@@ -809,7 +789,7 @@ function closeBellevilleScreen(){
 }
 
 
-const SUPPLY_PREFIX='gpbs-belleville-supply-draft-v1:';
+const SUPPLY_PREFIX='gpbs-belleville-live-supply-draft-v1:';
 let supplySelection=null;
 function supplyKey(){const id=loadState()?.team?.id;return id?SUPPLY_PREFIX+encodeURIComponent(String(id)):null;}
 function getSupplyDraft(){
@@ -922,7 +902,7 @@ async function confirmSupply(){
 }
 
 
-const MODULE_INV_PREFIX='gpbs-belleville-module-inventory-v1:';
+const MODULE_INV_PREFIX='gpbs-belleville-live-module-inventory-v1:';
 const MODULE_INV_TYPES=['FM','LQ','RQ','XS','ODL','ODR','CU','DUO','HICU','HIDUO','HI UNO','CU RJ45','HICU RJ45','BQ CU','BQ DUO','BQ CU OUT','BQ DUO OUT','NEW GEN CU','NEW GEN DUO L','NEW GEN DUO R'];
 let invEdit=null;
 function moduleInvOwner(){return String(loadState()?.team?.id||'');}
@@ -1063,7 +1043,7 @@ async function finishModuleInventory(){
 }
 
 let partInvSelection=null;
-const PART_INV_PREFIX='gpbs-belleville-parts-inventory-v1:';
+const PART_INV_PREFIX='gpbs-belleville-live-parts-inventory-v1:';
 function partInvKey(){return PART_INV_PREFIX+encodeURIComponent(moduleInvOwner());}
 function getPartInventory(){
  if(!inventoryUnlocked()||!moduleInvOwner())return null;
