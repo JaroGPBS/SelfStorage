@@ -1,30 +1,12 @@
-/* FIKCYJNY PODGLĄD: jedna wizyta ekipy w Belleville, przyjęcia i wydania razem.
-   Bez API, bez zapisu w D1, bez korekt stanu magazynowego. */
+/* Belleville: history of team supply visits. */
 (()=>{
   'use strict';
-  const EXAMPLE={
-    id:'ZE-0001',
-    date:'2026-11-26',
-    time:'10:45',
-    week:48,
-    crew:'AA (DEMO)',
-    warehouse:'Belleville',
-    worker:'Magazynier DEMO',
-    note:'Wizyta przykładowa — ekipa zwróciła niewykorzystane części i pobrała zaopatrzenie.',
-    lines:[
-      {sap:'DEMO-101',name:'Karty SIM Orange',received:0,issued:5},
-      {sap:'DEMO-102',name:'Kotwy do betonu',received:2,issued:6},
-      {sap:'DEMO-103',name:'Separator INDOOR',received:4,issued:0},
-      {sap:'DEMO-104',name:'Płyta betonowa 2 m',received:1,issued:1},
-      {sap:'DEMO-105',name:'Linka górna OUTDOOR',received:0,issued:2}
-    ]
-  };
   const esc=value=>String(value??'').replace(/[&<>"']/g,char=>({
     '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'
   })[char]);
-  let testVisits=null;
-  const visits=()=>testVisits===null?[EXAMPLE]:testVisits;
-  const setTestVisits=items=>{testVisits=Array.isArray(items)?items:null;};
+  let storedVisits=[];
+  const visits=()=>storedVisits;
+  const setTestVisits=items=>{storedVisits=Array.isArray(items)?items:[];};
   const find=id=>visits().find(v=>v.id===id);
   const sum=(v,key)=>v.lines.reduce((total,line)=>total+line[key],0);
   const countPositions=(v,key)=>v.lines.filter(line=>line[key]>0).length;
@@ -131,7 +113,7 @@
           '<div class="bel-service-print-number">Nr '+esc(VISIT.id)+'</div>'+
         '</div>'+
       '</div>'+
-      '<div class="bel-service-print-demo-mark">WZÓR · DANE FIKCYJNE · NIE JEST DOKUMENTEM MAGAZYNOWYM</div>'+
+
       '<div class="doc-print-fields">'+
         field('Magazyn',VISIT.warehouse)+
         field('Tydzień',VISIT.week)+
@@ -162,12 +144,12 @@
         :[x.type,x.serial,x.reason||'Rozbieżność modułu'].filter(Boolean).join(' · ')).join('\n');
       const explanation=v.discrepancyComment;
       return (v.lines.length?v.lines:[{}]).map(line=>[
-        v.test?'D1 TEST':'DANE POKAZOWE',v.id,v.week,v.date,v.time,v.crew,v.warehouse,v.worker,
+        'Belleville',v.id,v.week,v.date,v.time,v.crew,v.warehouse,v.worker,
         line.sap,line.name,line.received,line.issued,v.note||'',discrepancies,
         explanation?.text||((v.discrepancies||[]).length?'Oczekuje na wyjaśnienie.':''),
         explanation?.worker||'',explanation?.date||'',explanation?.time||''
       ]);
     });
   }
-  window.GPBSBellevilleTeamSupplyDemo={render,printHtml,find,setTestVisits,exportRows,id:EXAMPLE.id};
+  window.GPBSBellevilleTeamSupplyDemo={render,printHtml,find,setTestVisits,exportRows};
 })();
