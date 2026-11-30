@@ -290,7 +290,7 @@ window.GPBSOfficeHelp={
           "Numer WZ, trasa, lista wydawanych modułów i części oraz liczba modułów są uzupełniane z dokumentu WZ. Data załadunku i wystawienia w nowym CMR przyjmują bieżącą datę — sprawdź jej zgodność z rzeczywistym załadunkiem.",
           "Wpisz odbiorcę (pole 2) i miejsce dostawy (pole 3). Możesz również wkleić dwie kolumny skopiowane z Excela i kliknąć „Wstaw adresy do CMR”.",
           "Wybierz przewoźnika z katalogu Belleville. Nazwa, adres, kierowca oraz rejestracje pojazdu i naczepy składają się na pole 16. Osobne dane tekstowe zapisane w katalogu przewoźników trafiają do pola 23; pozostaje miejsce na odręczny podpis.",
-          "Możesz poprawić treść pola 16, wykaz modułów i części oraz wagę brutto. Waga jest obliczana na podstawie dostępnych wag katalogowych modułów i części. Jeżeli brakuje choć jednej wagi katalogowej, system nie wpisuje niepełnej sumy i pokazuje ostrzeżenie. Wprowadź pełną wagę ręcznie. Zawsze zweryfikuj wagę przed wydrukiem.",
+          "Możesz poprawić treść pola 16, wykaz modułów i części oraz wagę brutto. Waga jest obliczana na podstawie dostępnych wag katalogowych modułów i części. Pozycje bez wagi katalogowej są pomijane. System wpisuje sumę dostępnych wag wydawanych modułów i części, uwzględniając liczbę sztuk części. Możesz ręcznie uzupełnić oszacowaną wagę pozostałych pozycji. Zawsze zweryfikuj całkowitą wagę brutto przed wydrukiem.",
           "Sprawdź cały podgląd, odbiorcę, adres dostawy, numery seryjne, ilości, wagę, daty i dane przewoźnika. Jeżeli tekst nie mieści się w polu, system blokuje wydruk i wskazuje pola do poprawy."
         ]
       },
