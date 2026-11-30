@@ -1624,6 +1624,7 @@ function syncStockTabUI(){
   const sampleExport=isBovisParisModuleExample()&&!process;
   const belleExport=belleville&&modules;
   $('belModuleAdd').classList.toggle('hidden',!(belleExport&&belTestOwner()));
+  syncBelOpeningImport();
   $('export').disabled=!(sampleExport||belleExport);
   $('export').title=belleExport?'Eksport aktualnych stanów modułów Belleville':sampleExport?'Przykładowy eksport modułów Bovis Paryż (dane fikcyjne)':'Eksport będzie dostępny później';
   $('newPart').textContent=modules?'+ Dodaj moduł':'+ Dodaj część';
@@ -2391,6 +2392,93 @@ function syncModuleCategoryButtons(belleville){
   const selected=b.dataset.moduleCategory===state.moduleCategory;
   b.classList.toggle('active',selected);b.setAttribute('aria-pressed',String(selected));
  }
+}
+// Temporary, owner-only opening stock import. Source grid is pasted locally, never stored in Git.
+let belOpeningContext=null;
+function belOpeningParse(raw,status){
+ const rows=raw.replace(/\r/g,'').split('\n').map(l=>l.split('\t'));
+ const headers=rows[0]||[],end=headers.indexOf('SUMA');
+ if(end<1)throw Error('Wklej zakres z pierwszym wierszem nazw typów oraz kolumną SUMA.');
+ const excluded=new Set(['22/5027251PL','25/LSX35052980EU']);
+ const items=[];let skipped=0;
+ for(let i=2;i<rows.length;i++)for(let j=0;j<end;j++){
+  const serial=rows[i][j]||'';
+  if(!serial)continue;
+  if(excluded.has(serial)){skipped++;continue;}
+  if(!/^[A-Z0-9][A-Z0-9._/-]*$/.test(serial)||!headers[j])throw Error('Nieprawidłowa komórka '+status+' '+String.fromCharCode(65+j)+(i+1)+': '+serial);
+  items.push({serial,sourceType:headers[j],status});
+ }
+ if(items.length!==(status==='OK'?183:260)||skipped!==2)throw Error('Niezgodny zakres '+status+': '+items.length+' modułów, wykluczone '+skipped+'.');
+ return items;
+}
+function belOpeningCandidate(type,types){
+ const norm=v=>String(v||'').trim().toUpperCase().replace(/[\s._-]/g,'');
+ const key=norm(type);
+ const matches=types.filter(t=>norm(t.name)===key||norm(t.scannerLabel)===key);
+ return matches.length===1?matches[0].id:'';
+}
+function openBelOpeningImport(){
+ if(!belTestOwner()||!isBellevilleStock()||!belTestData?.openingModulesAvailable)return;
+ const dialog=$('belOpeningDialog');if(dialog.open)return;
+ belOpeningContext={user:state.user,catalogue:belTestData.moduleCatalogue,rows:null,busy:false};
+ $('belOpeningOk').value='';$('belOpeningNok').value='';
+ $('belOpeningMapping').replaceChildren();$('belOpeningStatus').textContent='';
+ $('belOpeningSave').disabled=true;$('belOpeningCheck').disabled=false;
+ dialog.showModal();
+}
+function checkBelOpeningImport(){
+ const c=belOpeningContext;if(!c||c.busy||c.user!==state.user)return;
+ const root=$('belOpeningMapping'),status=$('belOpeningStatus');
+ c.rows=null;root.replaceChildren();$('belOpeningSave').disabled=true;
+ try{
+  const rows=[...belOpeningParse($('belOpeningOk').value,'OK'),...belOpeningParse($('belOpeningNok').value,'NOK')];
+  if(new Set(rows.map(m=>m.serial)).size!==rows.length)throw Error('Powtórzony numer seryjny.');
+  const types=c.catalogue.types.filter(t=>Number(t.active)),groups=c.catalogue.groups;
+  for(const name of [...new Set(rows.map(m=>m.sourceType))]){
+   const line=document.createElement('label');line.style.cssText='display:grid;grid-template-columns:120px 1fr;gap:8px;align-items:center;margin:5px 0';
+   const label=document.createElement('span');label.textContent=name+' ('+rows.filter(m=>m.sourceType===name).length+')';
+   const select=document.createElement('select');select.dataset.sourceType=name;select.append(new Option('Wybierz typ z katalogu',''));
+   for(const g of groups){const opt=document.createElement('optgroup');opt.label=g.name;for(const t of types.filter(t=>t.groupId===g.id))opt.append(new Option(t.name,t.id));if(opt.children.length)select.append(opt);}
+   select.value=belOpeningCandidate(name,types);
+   select.addEventListener('change',()=>{$('belOpeningSave').disabled=Array.from(root.querySelectorAll('select')).some(x=>!x.value);});
+   line.append(label,select);root.append(line);
+  }
+  c.rows=rows;status.textContent='Zweryfikowano: 183 OK + 260 NOK = 443. Sprawdź przypisania wszystkich typów.';
+  $('belOpeningSave').disabled=Array.from(root.querySelectorAll('select')).some(x=>!x.value);
+ }catch(e){status.textContent=e.message;}
+}
+for(const id of ['belOpeningOk','belOpeningNok'])$(id).addEventListener('input',()=>{
+ if(belOpeningContext)belOpeningContext.rows=null;
+ $('belOpeningSave').disabled=true;$('belOpeningMapping').replaceChildren();$('belOpeningStatus').textContent='';
+});
+$('belOpeningCheck').addEventListener('click',checkBelOpeningImport);
+$('belOpeningCancel').addEventListener('click',()=>{if(!belOpeningContext?.busy)$('belOpeningDialog').close();});
+$('belOpeningDialog').addEventListener('cancel',e=>{if(belOpeningContext?.busy)e.preventDefault();});
+$('belOpeningSave').addEventListener('click',async()=>{
+ const c=belOpeningContext;if(!c?.rows||c.busy||c.user!==state.user||!belTestOwner())return;
+ const selects=Array.from($('belOpeningMapping').querySelectorAll('select'));
+ if(selects.some(x=>!x.value))return;
+ const map=new Map(selects.map(x=>[x.dataset.sourceType,x.value]));
+ const rows=c.rows.map(m=>({...m,type:m.sourceType,typeId:map.get(m.sourceType)}));
+ c.busy=true;
+ const controls=[$('belOpeningCheck'),$('belOpeningSave'),$('belOpeningCancel'),$('belOpeningOk'),$('belOpeningNok'),...selects];
+ controls.forEach(x=>x.disabled=true);
+ try{
+  if(!await window.GPBSDialogs.confirm('Zapisać 443 moduły jako stan początkowy? Operacja nie tworzy PZ ani etykiet.','Import stanu początkowego'))return;
+  if(c.user!==state.user||!belTestOwner())return;
+  const response=await fetch('/api/fr-belleville-operations',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({kind:'OPENING_MODULES',rows})});
+  const data=await response.json().catch(()=>({}));if(!response.ok||!data.ok)throw Error(data.error||'Nie potwierdzono zapisu. Zsynchronizuj przed ponowną próbą.');
+  if(c.user!==state.user)return;
+  $('belOpeningDialog').close();await render();
+  if(!belTestData||!rows.every(m=>belTestData.modules.some(n=>n.serial===m.serial&&n.status===m.status&&n.typeId===m.typeId))){
+   errorBanner('Zapis potwierdzony, ale odczyt kontrolny wymaga ponownej synchronizacji.');
+  }else errorBanner('');
+ }catch(e){if(c.user===state.user)$('belOpeningStatus').textContent=e.message;}
+ finally{c.busy=false;controls.forEach(x=>x.disabled=false);}
+});
+$('belOpeningImport').addEventListener('click',openBelOpeningImport);
+function syncBelOpeningImport(){
+ $('belOpeningImport').classList.toggle('hidden',!(belTestOwner()&&isBellevilleStock()&&state.stockTab==='modules'&&belTestData?.openingModulesAvailable));
 }
 let belleExportSelection=null;
 function openBellevilleModuleExport(){
@@ -4470,6 +4558,7 @@ function openBellevilleDiscrepancy(id){
  dialog.showModal();$('belDiscrepancyComment').focus();
 }
 function drawBellevilleTestPanel(){
+ syncBelOpeningImport();
  if(!belTestAccess()||!belTestScreen()){clearBellevilleTestNotices();return;}
  const root=$('belTestNotices');root.replaceChildren();root.classList.add('hidden');
  const esc=escapeHtml,d=belTestData;
