@@ -154,6 +154,7 @@ export async function onRequestPost({request,env}){
     mapped.set(sourceType,t.id);seen.add(m.serial);
     return {...m,type:t.scannerLabel,typeId:t.id,sourceType};
    });
+   if(new Set(mapped.values()).size!==mapped.size)throw Error('Różne typy źródłowe nie mogą wskazywać tego samego typu katalogowego.');
    if(opening.length!==443||opening.filter(m=>m.status==='OK').length!==183||opening.filter(m=>m.status==='NOK').length!==260)throw Error('Niezgodna liczba modułów: oczekiwano 183 OK i 260 NOK.');
    const canonical=JSON.stringify(opening.map(m=>[m.status,m.sourceType,m.serial]).sort((a,b)=>a.join('\t')<b.join('\t')?-1:a.join('\t')>b.join('\t')?1:0));
    const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(canonical))),x=>x.toString(16).padStart(2,'0')).join('');
