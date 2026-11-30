@@ -327,8 +327,8 @@ export async function onRequestPost({request,env}){
   const b=JSON.parse(raw);
   if(!b||typeof b!=='object')return fail('Nieprawidłowe dane.');
   if(b.kind==='RESET')return fail('Czyszczenie danych produkcyjnych jest niedozwolone.',403);
-  const u=await verifyWorkerSession(request,env)||(['COMMENT','LABELS','MODULE_CORRECTION','OPENING_MODULES','OPENING_MODULES_PREVIEW','OPENING_PARTS','OPENING_PARTS_PREVIEW','HISTORY_PZ','HISTORY_PZ_PREVIEW','HISTORY_WZ','HISTORY_WZ_PREVIEW','HISTORY_ZE','HISTORY_ZE_PREVIEW'].includes(b.kind)?await verifyRememberSession(request,env):null);
-  if(!await allowed(env.DB,u)||!(['COMMENT','MODULE_CORRECTION','OPENING_MODULES','OPENING_MODULES_PREVIEW','OPENING_PARTS','OPENING_PARTS_PREVIEW','HISTORY_PZ','HISTORY_PZ_PREVIEW','HISTORY_WZ','HISTORY_WZ_PREVIEW','HISTORY_ZE','HISTORY_ZE_PREVIEW'].includes(b.kind)?owner(u)&&u.apps?.office:b.kind==='LABELS'?u.apps?.office:u.apps?.mobile))return fail('Brak uprawnień do operacji Belleville.',403);
+  const u=await verifyWorkerSession(request,env)||(['COMMENT','LABELS','MODULE_CORRECTION','PART_CORRECTION','OPENING_MODULES','OPENING_MODULES_PREVIEW','OPENING_PARTS','OPENING_PARTS_PREVIEW','HISTORY_PZ','HISTORY_PZ_PREVIEW','HISTORY_WZ','HISTORY_WZ_PREVIEW','HISTORY_ZE','HISTORY_ZE_PREVIEW'].includes(b.kind)?await verifyRememberSession(request,env):null);
+  if(!await allowed(env.DB,u)||!(['COMMENT','MODULE_CORRECTION','PART_CORRECTION','OPENING_MODULES','OPENING_MODULES_PREVIEW','OPENING_PARTS','OPENING_PARTS_PREVIEW','HISTORY_PZ','HISTORY_PZ_PREVIEW','HISTORY_WZ','HISTORY_WZ_PREVIEW','HISTORY_ZE','HISTORY_ZE_PREVIEW'].includes(b.kind)?owner(u)&&u.apps?.office:b.kind==='LABELS'?u.apps?.office:u.apps?.mobile))return fail('Brak uprawnień do operacji Belleville.',403);
   await ensure(env.DB);
   if(['HISTORY_ZE_PREVIEW','HISTORY_ZE'].includes(b.kind)){
    const rows=await read(env.DB);
@@ -411,6 +411,27 @@ export async function onRequestPost({request,env}){
    const result=await env.DB.prepare("INSERT OR IGNORE INTO belleville_operations(owner,request_id,payload) SELECT ?,?,? WHERE NOT EXISTS (SELECT 1 FROM belleville_operations)").bind(u.id,'OPENING_MODULES:MagBelleville:2026-11-30',JSON.stringify(e)).run();
    if(!result.meta?.changes)return fail('W międzyczasie zapisano dane. Import nie został wykonany.',409);
    return workerJson({ok:true,modules:opening.length,okCount:183,nokCount:260,mapping,mappingDigest});
+  }
+  if(b.kind==='PART_CORRECTION'){
+   const partId=str(b.partId,120,true),requestId=str(b.requestId,80,true),comment=str(b.comment,2000);
+   if(!/^[-a-zA-Z0-9]{16,80}$/.test(requestId)||!(b.before===null||Number.isSafeInteger(b.before)&&b.before>=0)||!Number.isSafeInteger(b.after)||b.after<0||b.after>100000000)return fail('Nieprawidłowa korekta stanu części.');
+   const rows=await read(env.DB),last=rows.at(-1)?.seq||0,stock=projectBelleville(rows),id='PART_CORRECTION:'+requestId;
+   const fingerprint=JSON.stringify([partId,b.before,b.after,comment]);
+   const output=projection=>workerJson({ok:true,production:true,parts:projection.parts});
+   const replay=rows.find(r=>r.owner===u.id&&r.request_id===id);
+   if(replay)return JSON.parse(replay.payload).fingerprint===fingerprint?output(stock):fail('Ten identyfikator korekty został już użyty.',409);
+   if(!rows.some(r=>(typeof r.payload==='string'?JSON.parse(r.payload):r.payload).kind==='HISTORY_PZ'))return fail('Najpierw zakończ import stanów i historii PZ.',409);
+   const key='PART:'+partId,current=stock.parts.find(p=>p.key===key),before=current?current.quantity:0;
+   if(before!==b.before)return fail('Stan części zmienił się. Odśwież stany i ponów korektę.',409);
+   if(before===b.after)return output(stock);
+   const cataloguePart=await env.DB.prepare('SELECT id,name,sap_number FROM parts WHERE id=?').bind(partId).first();
+   if(!cataloguePart)return fail('Nie znaleziono części w katalogu.',404);
+   const part={key,name:cataloguePart.name,sap:String(cataloguePart.sap_number??'').trim()};
+   const e={...await meta(env.DB,u),kind:'PART_CORRECTION',part,before,after:b.after,comment,fingerprint};
+   const projection=projectBelleville([...rows,{seq:last+1,payload:e}]);
+   const result=await env.DB.prepare('INSERT OR IGNORE INTO belleville_operations(owner,request_id,payload) SELECT ?,?,? WHERE (SELECT COALESCE(MAX(seq),0) FROM belleville_operations)=?').bind(u.id,id,JSON.stringify(e),last).run();
+   if(!result.meta?.changes)return fail('Stan magazynu zmienił się. Odśwież stany i ponów korektę.',409);
+   return output(projection);
   }
   if(b.kind==='MODULE_CORRECTION'){
    const action=str(b.action,10,true),requestId=str(b.requestId,80,true);
