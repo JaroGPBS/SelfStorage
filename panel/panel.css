@@ -88,9 +88,10 @@ nav{display:grid;gap:6px}
   box-shadow:inset 0 1px rgba(255,255,255,.26),0 0 22px rgba(229,42,62,.2),0 7px 19px rgba(0,0,0,.22);
 }
 #mainNav .nav-symbol{
-  font-family:system-ui;width:18px;flex:0 0 18px;text-align:center;
-  font-size:21px;line-height:1;color:#b3bec9;transition:color .2s ease;
+  display:block;width:18px;height:18px;flex:0 0 18px;
+  color:#b3bec9;transition:color .2s ease;
 }
+.icon-button .nav-action-icon{display:block;width:18px;height:18px;margin:auto;}
 #mainNav .nav-item:is(:hover,.active) .nav-symbol{color:#ff8c91}
 @media(prefers-reduced-motion:reduce){
   #mainNav .nav-item,#mainNav .nav-item::before,#mainNav .nav-symbol{transition:none}
