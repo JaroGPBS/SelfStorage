@@ -197,6 +197,42 @@ async function prepareOpeningParts(db,raw){
  if(summary.positions!==198||summary.positive!==114||summary.zero!==74||summary.unknown!==10||summary.corrected!==9||summary.total!==12428)throw Error('Niezgodne podsumowanie importu.');
  return {opening,digest,mapping,mappingDigest:await openingHash(JSON.stringify(mapping)),summary};
 }
+function historyPzAllowed(rows){
+ const kinds=rows.map(r=>(typeof r.payload==='string'?JSON.parse(r.payload):r.payload).kind);
+ return kinds[0]==='OPENING_MODULES'&&kinds.includes('OPENING_PARTS')&&kinds.filter(k=>k==='OPENING_PARTS').length===1&&kinds.slice(1).every(k=>k==='OPENING_PARTS'||k==='MODULE_CORRECTION')&&(rows.at(-1)?.seq||0)<64;
+}
+async function prepareHistoryPz(raw){
+ const source=array(raw,1000).map(row=>{
+  if(!Array.isArray(row)||row.length>110||row.some(v=>typeof v!=='string'||v.length>10000)||row.slice(109).some(Boolean))throw Error('Nieprawidłowy wiersz PZ.');
+  return Array.from({length:109},(_,i)=>row[i]??'');
+ });
+ if(source.length!==62)throw Error('Oczekiwano 62 dokumentów PZ.');
+ const digest=await openingHash(JSON.stringify(source));
+ if(digest!=='6027e2e58447304aac73d97d5d4c45b5ef0e077e4afec0b85ab2429e6132b971')return {error:'Plik PZ różni się od sprawdzonego arkusza MagBelleville. Nic nie zapisano.'};
+ const documents=source.map((r,i)=>{
+  const id='PZ-'+String(i+1).padStart(4,'0');
+  if(r[0]!=='PZ - '+id.slice(3))throw Error('Niezgodna numeracja PZ.');
+  let date='',time='';
+  const iso=/^(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}(?::\d{2})?)$/.exec(r[2]);
+  const pl=/^(\d{2})\.(\d{2})\.(\d{4}) (\d{2}:\d{2}(?::\d{2})?)$/.exec(r[2]);
+  if(iso){date=iso[1];time=iso[2];}else if(pl){date=pl[3]+'-'+pl[2]+'-'+pl[1];time=pl[4];}else if(r[2]!=='?')throw Error('Nierozpoznana data '+id);
+  const modules=r.slice(7,107).filter(Boolean).map(value=>{
+   const pieces=value.split(' - ');
+   if(pieces.length!==2&&!(pieces.length===3&&pieces[2]==='NOK'))throw Error('Nierozpoznana pozycja '+id);
+   return {type:pieces[0],serial:pieces[1],status:pieces.length===3?'NOK':'OK'};
+  });
+  const parts=[],marker='CZĘŚCI:\n',at=r[6].indexOf(marker);
+  if(at>=0)for(const line of r[6].slice(at+marker.length).split('\n').filter(Boolean)){
+   const match=/^(.+): (\d+)$/.exec(line);if(!match)throw Error('Nieprawidłowa pozycja części '+id);
+   parts.push({name:match[1],qty:Number(match[2]),sap:''});
+  }
+  const routeLines=r[4].split('\n'),vehicles=r[5].split(' / ');
+  return {id,direction:'PZ',week:r[1],date,time,worker:r[3],route:routeLines[0],carrier:routeLines.slice(1).join('\n'),driver:'',truck:vehicles[0],trailer:vehicles.slice(1).join(' / '),comment:r[6],visit:r[107]?'LEGACY:'+r[107]:'',sourceNumber:r[0],sourceDate:r[2],sourceRoute:r[4],sourceVehicle:r[5],sourceSessionId:r[107],sourceShipmentId:r[108],sourceRow:r,modules,parts,discrepancies:[],discrepancyComment:null};
+ });
+ const summary={positions:documents.length,modules:documents.reduce((n,d)=>n+d.modules.length,0),okCount:documents.reduce((n,d)=>n+d.modules.filter(m=>m.status==='OK').length,0),nokCount:documents.reduce((n,d)=>n+d.modules.filter(m=>m.status==='NOK').length,0),parts:documents.reduce((n,d)=>n+d.parts.length,0),partQty:documents.reduce((n,d)=>n+d.parts.reduce((a,p)=>a+p.qty,0),0)};
+ if(summary.positions!==62||summary.modules!==524||summary.okCount!==365||summary.nokCount!==159||summary.parts!==15||summary.partQty!==77)throw Error('Niezgodna suma PZ.');
+ return {documents,digest,summary,mapping:documents.map(d=>({id:d.id,date:d.sourceDate,modules:d.modules.length,parts:d.parts.length})),mappingDigest:digest};
+}
 export async function onRequestGet({request,env}){
  try{
   if(!workerAuthReady(env)||!env.DB)return fail('D1 niedostępne.',503);
@@ -208,7 +244,7 @@ export async function onRequestGet({request,env}){
   const rows=await read(env.DB,u);
   const catalogue=await listModuleCatalog(env.DB);
   const projection=projectBelleville(rows);
-  return workerJson({ok:true,production:true,openingModulesAvailable:owner(u)&&rows.length===0,openingPartsAvailable:owner(u)&&openingPartsAllowed(rows),...projection,moduleCatalogue:{groups:catalogue.groups,types:catalogue.types},modules:projection.modules.map(m=>{const t=resolveCatalogueModule(catalogue,m);return {...m,catalogueTypeId:t?.id||null};})});
+  return workerJson({ok:true,production:true,openingModulesAvailable:owner(u)&&rows.length===0,openingPartsAvailable:owner(u)&&openingPartsAllowed(rows),historyPzAvailable:owner(u)&&historyPzAllowed(rows),...projection,moduleCatalogue:{groups:catalogue.groups,types:catalogue.types},modules:projection.modules.map(m=>{const t=resolveCatalogueModule(catalogue,m);return {...m,catalogueTypeId:t?.id||null};})});
  }catch(e){return fail('Nie udało się odczytać danych Belleville.',503);}
 }
 export async function onRequestPost({request,env}){
@@ -220,9 +256,25 @@ export async function onRequestPost({request,env}){
   const b=JSON.parse(raw);
   if(!b||typeof b!=='object')return fail('Nieprawidłowe dane.');
   if(b.kind==='RESET')return fail('Czyszczenie danych produkcyjnych jest niedozwolone.',403);
-  const u=await verifyWorkerSession(request,env)||(['COMMENT','LABELS','MODULE_CORRECTION','OPENING_MODULES','OPENING_MODULES_PREVIEW','OPENING_PARTS','OPENING_PARTS_PREVIEW'].includes(b.kind)?await verifyRememberSession(request,env):null);
-  if(!await allowed(env.DB,u)||!(['COMMENT','MODULE_CORRECTION','OPENING_MODULES','OPENING_MODULES_PREVIEW','OPENING_PARTS','OPENING_PARTS_PREVIEW'].includes(b.kind)?owner(u)&&u.apps?.office:b.kind==='LABELS'?u.apps?.office:u.apps?.mobile))return fail('Brak uprawnień do operacji Belleville.',403);
+  const u=await verifyWorkerSession(request,env)||(['COMMENT','LABELS','MODULE_CORRECTION','OPENING_MODULES','OPENING_MODULES_PREVIEW','OPENING_PARTS','OPENING_PARTS_PREVIEW','HISTORY_PZ','HISTORY_PZ_PREVIEW'].includes(b.kind)?await verifyRememberSession(request,env):null);
+  if(!await allowed(env.DB,u)||!(['COMMENT','MODULE_CORRECTION','OPENING_MODULES','OPENING_MODULES_PREVIEW','OPENING_PARTS','OPENING_PARTS_PREVIEW','HISTORY_PZ','HISTORY_PZ_PREVIEW'].includes(b.kind)?owner(u)&&u.apps?.office:b.kind==='LABELS'?u.apps?.office:u.apps?.mobile))return fail('Brak uprawnień do operacji Belleville.',403);
   await ensure(env.DB);
+  if(['HISTORY_PZ_PREVIEW','HISTORY_PZ'].includes(b.kind)){
+   const rows=await read(env.DB);
+   if(!historyPzAllowed(rows))return fail('Import PZ wymaga zakończenia importu stanów i braku kolidujących operacji.',409);
+   const p=await prepareHistoryPz(b.rows);
+   if(p.error)return fail(p.error,409);
+   const {documents,digest,summary,mapping,mappingDigest}=p;
+   if(b.kind==='HISTORY_PZ_PREVIEW')return workerJson({ok:true,...summary,mapping,mappingDigest});
+   if(b.mappingDigest!==mappingDigest)return fail('Plik zmienił się od weryfikacji.',409);
+   const last=rows.at(-1)?.seq||0,e={...await meta(env.DB,u),kind:'HISTORY_PZ',source:'MagBelleville',sourceDigest:digest,documents};
+   const before=projectBelleville(rows),after=projectBelleville([...rows,{seq:64,payload:e}]);
+   for(const key of ['modules','parts','labels','inventories','visits'])if(JSON.stringify(before[key])!==JSON.stringify(after[key]))throw Error('Historia nie może zmieniać stanów.');
+   // Reserve all original PZ and WZ numbers up to 0064; normal events continue above this range.
+   const result=await env.DB.prepare("INSERT OR IGNORE INTO belleville_operations(seq,owner,request_id,payload) SELECT 64,?,?,? WHERE (SELECT COALESCE(MAX(seq),0) FROM belleville_operations)=?").bind(u.id,'HISTORY_PZ:MagBelleville:2026-11-30',JSON.stringify(e),last).run();
+   if(!result.meta?.changes)return fail('W międzyczasie zapisano dane. Import nie został wykonany.',409);
+   return workerJson({ok:true,...summary,mapping,mappingDigest});
+  }
   if(['OPENING_PARTS_PREVIEW','OPENING_PARTS'].includes(b.kind)){
    const rows=await read(env.DB);
    if(!openingPartsAllowed(rows))return fail('Import części wymaga zakończonego importu modułów i braku późniejszych operacji magazynowych.',409);
