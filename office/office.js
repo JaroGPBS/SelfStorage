@@ -695,13 +695,12 @@ function showLogin(message=''){
   window.GPBSBellevilleCmrCarriers?.reset();
   window.GPBSBellevilleCmrPdfDemo?.reset();
   window.GPBSBellevilleDocsDemo?.clearLocal();
+  window.GPBSBellevilleLabelsDemo?.resetTestQueue?.();
   window.GPBSBellevilleTeamSupplyDemo?.setTestVisits(null);belTestData=null;belTestError='';belTestSeq++;
   clearBellevilleTestNotices();
   if($('belDiscrepancyDialog')?.open)$('belDiscrepancyDialog').close();
-  if($('docPrintSheet')?.dataset.localPz==='1'){
-    $('docPrintSheet').replaceChildren();delete $('docPrintSheet').dataset.localPz;
-    $('docPrintModal').classList.add('hidden');
-  }
+  $('docPrintSheet')?.replaceChildren();
+  $('docPrintModal')?.classList.add('hidden');
   invalidateOfficeReadCache();
   state.user=null;
   syncOfficeHelpAccess();
@@ -2554,7 +2553,7 @@ async function submitBelCorrection(action){
  const controls=['belModuleCorrectionSave','belModuleCorrectionDelete','belModuleCorrectionClose','belCorrectionSerial','belCorrectionType','belCorrectionStatus','belCorrectionComment'].map($);
  belCorrectionBusy=true;controls.forEach(b=>b.disabled=true);$('belCorrectionError').textContent='';
  try{
-  const response=await fetch('/api/fr-belleville-test',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+  const response=await fetch('/api/fr-belleville-operations',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
   const data=await response.json().catch(()=>({}));
   if(!response.ok||!data.ok)throw Error(data.error||'Nie udało się zapisać korekty.');
   if(state.user!==ctx.user)return;
@@ -4376,7 +4375,7 @@ async function loadBellevilleOrderDemo(silent=false){
       parts=data.parts||[];
     }
     if(ticket!==state.requestId||!isBellevilleOrderDemo())return;
-    window.GPBSBellevilleOrderDemo.setParts(belTestAccess()?belleStockParts(parts||[]):parts||[],minimums,scope,editable);
+    window.GPBSBellevilleOrderDemo.setParts(belleStockParts(parts||[]),minimums,scope,editable);
     belOrderLoaded=true;
     drawBellevilleOrderDemo();
   }catch(e){
@@ -4431,16 +4430,16 @@ async function loadBellevilleTest(){
  const user=state.user,ticket=++belTestSeq;
  if(!belTestAccess())return true;
  try{
-  const response=await fetch('/api/fr-belleville-test',{credentials:'same-origin',cache:'no-store'});
+  const response=await fetch('/api/fr-belleville-operations',{credentials:'same-origin',cache:'no-store'});
   const data=await response.json().catch(()=>({}));
   if(ticket!==belTestSeq||state.user!==user)return false;
-  if(!response.ok||!data.ok)throw Error(data.error||'Nie udało się odczytać D1 TEST.');
+  if(!response.ok||!data.ok||data.production!==true)throw Error(data.error||'Nie udało się odczytać stanów Belleville. Odśwież Office.');
   belTestData=data;belTestError='';
   window.GPBSBellevilleDocsDemo?.setTestDocuments(data.documents);
   window.GPBSBellevilleTeamSupplyDemo?.setTestVisits(data.visits);
  }catch(e){
   if(ticket!==belTestSeq||state.user!==user)return false;
-  belTestData=null;belTestError=e.message||'D1 TEST niedostępne.';
+  belTestData=null;belTestError=e.message||'Ewidencja Belleville niedostępna.';
   window.GPBSBellevilleDocsDemo?.setTestDocuments([]);
   window.GPBSBellevilleTeamSupplyDemo?.setTestVisits([]);
  }
@@ -4477,13 +4476,14 @@ function openBellevilleDiscrepancy(id){
 }
 function drawBellevilleTestPanel(){
  if(!belTestAccess()||!belTestScreen()){clearBellevilleTestNotices();return;}
- const root=$('belTestNotices');root.replaceChildren();root.classList.remove('hidden');
+ const root=$('belTestNotices');root.replaceChildren();root.classList.add('hidden');
  const esc=escapeHtml,d=belTestData;
- const actions='<button type="button" class="belleville-doc-action" data-bel-test-refresh>Odśwież</button>'+(belTestOwner()?' <button type="button" class="belleville-doc-action" data-bel-test-reset>Wyczyść dane testowe</button>':'');
- const panel=document.createElement('div');panel.className='bel-test-summary';panel.innerHTML='<strong>Dane testowe</strong> '+actions+(d?'':'<p>'+esc(belTestError||'Wczytywanie danych…')+'</p>');root.append(panel);
- if(!d)return;
+ if(!d){
+   if(belTestError){const panel=document.createElement('div');panel.className='bel-test-summary';panel.innerHTML='<p>'+esc(belTestError)+'</p><button type="button" class="belleville-doc-action" data-bel-test-refresh>Odśwież</button>';root.append(panel);root.classList.remove('hidden');}
+   return;
+ }
  const alerts=belPendingDiscrepancies(d).map(doc=>'<div class="bel-discrepancy-row"><span>'+esc(belDiscrepancyLabel(doc))+'</span><button type="button" class="bel-discrepancy-explain" data-bel-test-explain="'+esc(doc.id)+'">Wyjaśnij</button></div>').join('');
- if(alerts&&belTestOwner()){const list=document.createElement('div');list.className='bel-discrepancy-list';list.innerHTML=alerts;root.prepend(list);}
+ if(alerts&&belTestOwner()){const list=document.createElement('div');list.className='bel-discrepancy-list';list.innerHTML=alerts;root.prepend(list);root.classList.remove('hidden');}
 }
 document.addEventListener('click',e=>{
  const trigger=e.target.closest('[data-bel-test-explain]');
@@ -4500,7 +4500,7 @@ $('belDiscrepancyForm').addEventListener('submit',async e=>{
  const controls=['belDiscrepancySave','belDiscrepancyClose','belDiscrepancyCancel'].map($);
  controls.forEach(b=>b.disabled=true);input.readOnly=true;$('belDiscrepancyError').textContent='';
  try{
-  const response=await fetch('/api/fr-belleville-test',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({kind:'COMMENT',documentId:id,text})});
+  const response=await fetch('/api/fr-belleville-operations',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({kind:'COMMENT',documentId:id,text})});
   const data=await response.json().catch(()=>({}));if(!response.ok||!data.ok)throw Error(data.error||'Nie zapisano komentarza.');
   if(user!==state.user)return;
   // Remove only the confirmed alert immediately; reload the authoritative document and comment.
@@ -4509,20 +4509,9 @@ $('belDiscrepancyForm').addEventListener('submit',async e=>{
  }catch(error){if(user===state.user&&dialog.open)$('belDiscrepancyError').textContent=error.message||'Nie udało się zapisać wyjaśnienia.';}
  finally{belDiscrepancyBusy=false;controls.forEach(b=>b.disabled=false);input.readOnly=false;}
 });
-async function refreshBellevilleTestView(reset=false){
- if(!belTestAccess()||reset&&!belTestOwner())return;
- const user=state.user;
- if(reset&&!await window.GPBSDialogs.confirm('Wyczyścić wszystkie dane testowe Belleville: PZ, WZ, ZE, stany, inwentaryzacje, etykiety, komentarze i zapisane CMR? Rzeczywiste dane pozostaną bez zmian.','Czyszczenie danych testowych'))return;
- if(user!==state.user||!belTestAccess()||reset&&!belTestOwner())return;
- try{
-  if(reset){
-   const response=await fetch('/api/fr-belleville-test',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({kind:'RESET',confirm:'BELLEVILLE-TEST'})});
-   const data=await response.json().catch(()=>({}));
-   if(!response.ok||!data.ok)throw Error(data.error||'Nie udało się wyczyścić TEST.');
-   if(user!==state.user)return;state.expanded=null;window.GPBSBellevilleCmrPdfDemo?.reset();window.GPBSBellevilleDocsDemo?.clearLocal();window.GPBSBellevilleLabelsDemo?.resetTestQueue?.();
-  }
-  await render();
- }catch(e){if(user===state.user)errorBanner(e.message||'Błąd TEST.');}
+async function refreshBellevilleTestView(){
+ if(!belTestAccess())return;
+ await render();
 }
 function isBellevilleTeamSupplyDemo(){
   return Boolean(window.GPBSBellevilleTeamSupplyDemo&&
@@ -4542,7 +4531,7 @@ function drawBellevilleTeamSupplyDemo(){
   drawBellevilleTestPanel();
   $('searchNote').classList.toggle('hidden',!state.search.trim());
   $('searchNote').textContent=state.search.trim()
-    ?'Znaleziono '+result.shown+' z '+result.total+' przykładowych wizyt.':'';
+    ?'Znaleziono '+result.shown+' z '+result.total+' wizyt.':'';
   $('vehicleTopScroll').classList.add('hidden');
 }
 function downloadBellevilleSupplyCsv(){
@@ -4555,7 +4544,7 @@ function downloadBellevilleSupplyCsv(){
   let url,a;
   try{
     url=URL.createObjectURL(new Blob(['\uFEFF'+csv],{type:'text/csv;charset=utf-8;'}));
-    a=document.createElement('a');a.href=url;a.download='Belleville_ZE_DANE_TESTOWE_'+new Date().toISOString().slice(0,10)+'.csv';document.body.append(a);a.click();
+    a=document.createElement('a');a.href=url;a.download='Belleville_ZE_'+new Date().toISOString().slice(0,10)+'.csv';document.body.append(a);a.click();
   }catch{errorBanner('Nie udało się rozpocząć eksportu wizyt.');}
   finally{a?.remove();if(url)setTimeout(()=>URL.revokeObjectURL(url),1000);}
 }
@@ -4563,7 +4552,8 @@ function openBellevilleTeamSupplyDemoPrint(id){
   if(!isBellevilleTeamSupplyDemo())return;
   const html=window.GPBSBellevilleTeamSupplyDemo.printHtml(id);
   if(!html)return;
-  $('docPrintTitle').textContent='Zaopatrzenie ekipy · podgląd wydruku · DANE FIKCYJNE';
+  $('docPrintTitle').textContent='Zaopatrzenie ekipy · podgląd wydruku';
+  $('docPrintEmail').classList.add('hidden');$('docPrintEmail').disabled=true;
   $('docPrintSheet').innerHTML=html;
   $('docPrintModal').classList.remove('hidden');
   $('docPrintClose').focus();
@@ -4585,7 +4575,7 @@ function drawBellevilleDemoDocuments(){
   drawBellevilleTestPanel();
   $('searchNote').classList.toggle('hidden',!state.search.trim());
   $('searchNote').textContent=state.search.trim()
-    ?'Znaleziono '+result.shown+' z '+result.total+' przykładów.':'';
+    ?'Znaleziono '+result.shown+' z '+result.total+' dokumentów.':'';
   $('vehicleTopScroll').classList.add('hidden');
 }
 function openBellevilleDemoDocumentPrint(id){
@@ -4612,15 +4602,8 @@ function openBellevilleDemoCmrPrint(id){
       errorBanner(error.message||'Nie udało się otworzyć podglądu PDF CMR.'));
     return true;
   }
-  const sheet=window.GPBSBellevilleDocsDemo.cmrHtml(id);
-  if(!sheet||sheet.direction!=='CMR')return false;
-  $('docPrintTitle').textContent='Podgląd CMR · '+sheet.sourceWz+' · DANE FIKCYJNE';
-  $('docPrintSheet').innerHTML=(window.GPBSBellevilleDocsDemo.find(id)?.test?'<p style="font-weight:bold;text-align:center">TEST — DANE FIKCYJNE — NIE DO TRANSPORTU</p>':'')+sheet.html;
-  $('docPrintEmail').classList.add('hidden');
-  $('docPrintEmail').disabled=true;
-  $('docPrintModal').classList.remove('hidden');
-  $('docPrintClose').focus();
-  return true;
+  errorBanner('Podgląd CMR jest niedostępny. Odśwież Office.');
+  return false;
 }
 
 function isBellevilleLabelsDemo(){
@@ -4652,7 +4635,7 @@ async function loadBellevilleLabelsDemo(){
     }
     if(ticket!==state.requestId||!isBellevilleLabelsDemo())return;
     window.GPBSBellevilleLabelsDemo.setParts(parts||[],warehouse?.id||'',scope);
-    window.GPBSBellevilleLabelsDemo.setTestModules?.(belTestAccess()?belTestData?.labels||[]:null);
+    window.GPBSBellevilleLabelsDemo.setTestModules?.(belTestAccess()&&belTestData?belTestData.labels:null);
     belLabelsLoaded=true;
     drawBellevilleLabelsDemo();
   }catch(e){
@@ -4866,10 +4849,17 @@ async function render({silent=false}={}){
         sharedParts=state.partsCache.get(cacheKey)||[];
       }
       const loaded=await Promise.all(columns.map(async col=>({
-        id:col.id,name:col.name,parts:col.source?await loadStocks(col.id):sharedParts,
+        id:col.id,name:col.name,parts:col.source?await loadStocks(col.id):sharedParts.map(p=>({...p,quantity:null})),
         preview:!col.source
       })));
       if(ticket!==state.requestId)return;
+      const belle=loaded.find(store=>store.id==='FR-BELLEVILLE'||isBellevilleWarehouse(store.id)||/belleville/i.test(store.name));
+      if(belle&&state.aggregateTab==='parts'){
+        if(belTestAccess()){
+          if(!await loadBellevilleTest()||ticket!==state.requestId)return;
+          belle.parts=belleStockParts(belle.parts);
+        }else belle.parts=belle.parts.map(p=>({...p,quantity:null}));
+      }
       state.frAggregateSets=loaded;
       if(state.aggregateTab==='modules')drawAggregateModules(loaded);
       else drawAggregate(loaded);
@@ -5089,24 +5079,8 @@ function closeModal(){
   bovisParisExportSelection=null;belleExportSelection=null;
   $('modalBody').innerHTML='';
 }
-document.addEventListener('change',async e=>{
-  if(!e.target.matches('[data-belleville-import-file]')||!isBellevilleDemoDocuments()||state.view!=='pz'||!state.user)return;
-  const file=e.target.files?.[0],user=state.user;
-  if(!file)return;
-  try{
-    if(file.size>500000)throw Error('Plik PZ jest zbyt duży.');
-    const raw=await file.text();
-    if(state.user!==user||!isBellevilleDemoDocuments()||state.view!=='pz')return;
-    const id=window.GPBSBellevilleDocsDemo.importPz(raw);
-    state.expanded=id;
-    state.search='';drawBellevilleDemoDocuments();
-    openBellevilleDemoDocumentPrint(id);
-  }catch(ex){errorBanner(ex.message||'Nie udało się wczytać PZ.');}
-  finally{e.target.value='';}
-});
 document.addEventListener('click',async e=>{
   if(e.target.closest('[data-bel-test-refresh]')){void refreshBellevilleTestView();return;}
-  if(e.target.closest('[data-bel-test-reset]')){void refreshBellevilleTestView(true);return;}
   const supplyToggle=e.target.closest('[data-bel-service-toggle]');
   if(supplyToggle&&isBellevilleTeamSupplyDemo()){
     const id=supplyToggle.dataset.belServiceToggle;
@@ -5119,9 +5093,6 @@ document.addEventListener('click',async e=>{
   if(supplyPrint&&isBellevilleTeamSupplyDemo()){
     openBellevilleTeamSupplyDemoPrint(supplyPrint.dataset.belServicePrint);
     return;
-  }
-  if(e.target.closest('[data-belleville-import-pz]')&&isBellevilleDemoDocuments()&&state.view==='pz'){
-    $('tableArea').querySelector('[data-belleville-import-file]')?.click();return;
   }
   const demoToggle=e.target.closest('[data-belleville-demo-toggle]');
   if(demoToggle&&isBellevilleDemoDocuments()){
