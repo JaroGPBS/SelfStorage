@@ -151,7 +151,7 @@
   }
   function preparedDoc(id){
     const doc=window.GPBSBellevilleDocsDemo?.find(id);
-    if(!doc||doc.direction!=='WZ')return null;
+    if(!doc||doc.direction!=='WZ'||!/^WZ-\d{4,15}$/.test(id)||doc.test)return null;
     const date=currentCmrDate();
     const modules=doc.modules.map(x=>x.type+' - '+x.serial);
     const parts=doc.parts.map(x=>x.name+': '+x.qty);
@@ -522,7 +522,7 @@
       '<div class="cmr-pdf-demo-backdrop" data-cmr-close></div>',
       '<div class="cmr-pdf-demo-panel">',
         '<div class="cmr-pdf-demo-head">',
-          '<div><div class="cmr-pdf-demo-kicker">BELLEVILLE · DANE POKAZOWE</div>',
+          '<div><div class="cmr-pdf-demo-kicker">BELLEVILLE</div>',
             '<h2 id="cmrPdfDemoTitle">Podgląd CMR</h2></div>',
           '<div class="cmr-pdf-demo-actions">',
             '<button type="button" id="cmrPdfDemoEmail" class="btn subtle" disabled>Wyślij e-mail</button>',
@@ -755,7 +755,6 @@
       };
       if(sequence!==renderCounter)return;
       const page=pdf.getPages()[0];
-      if(docId.startsWith('WZ-TEST-'))page.drawText('TEST - NIE DO TRANSPORTU',{x:78,y:400,size:26,font:fonts.bold,color:lib.rgb(.8,.1,.1),opacity:.32,rotate:lib.degrees(35)});
       // Center the value in physical CMR column 7, vertically alongside
       // the module serial list in column 6 (not next to the parts list).
       const moduleCount=Number(snapshot.moduleCount)||0;
@@ -887,7 +886,7 @@
     $('cmrPdfDemoUpload').classList.add('hidden');
     $('cmrPdfDemoModal').classList.remove('hidden');
     $('cmrPdfDemoTitle').textContent='Podgląd CMR · '+id;
-    $('cmrPdfDemoModal').querySelector('.cmr-pdf-demo-kicker').textContent=id.startsWith('WZ-TEST-')?'BELLEVILLE · DANE TESTOWE':'BELLEVILLE';
+    $('cmrPdfDemoModal').querySelector('.cmr-pdf-demo-kicker').textContent='BELLEVILLE';
     $('cmrPdfDemoPrint').disabled=true;
     showError('');
     setHint('');
