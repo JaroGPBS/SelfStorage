@@ -21,8 +21,7 @@
     return [...groups.values()].sort((a,b)=>a.type.localeCompare(b.type,'pl')||
       (a.status==='OK'?-1:1));
   };
-  const formatDate=doc=>doc.date.slice(8,10)+'.'+doc.date.slice(5,7)+'.'+
-    doc.date.slice(0,4);
+  const formatDate=doc=>doc.date?doc.date.slice(8,10)+'.'+doc.date.slice(5,7)+'.'+doc.date.slice(0,4):doc.sourceDate||'—';
   const statusLabel=status=>'<span class="belleville-doc-status belleville-doc-status-'+
     (status==='NOK'?'nok':status==='OK'?'ok':'unknown')+'">'+escape(status)+'</span>';
   const moduleRows=doc=>groupModules(doc.modules).map(group=>
@@ -111,7 +110,7 @@
       .sort((a,b)=>b.date.localeCompare(a.date)||b.time.localeCompare(a.time));
     const rows=list.map(doc=>{
       const isExpanded=expanded===doc.id;
-      const comment=doc.comment
+      const comment=doc.comment&&doc.comment!=='-'
         ?'<span class="belleville-doc-comment-mark" title="Dodatkowe informacje">✎</span>':'';
       return '<tr class="belleville-doc-main-row">'+
         '<td><strong>'+escape(doc.id)+'</strong>'+comment+'</td>'+
