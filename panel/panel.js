@@ -945,8 +945,39 @@
     }
   }
 
+  let partPhotoRemoving=false;
+  async function removePartEditorPhoto(){
+    const dialog=$('partEditDialog'),id=$('partEditId').value;
+    if(!dialog.open||!id||partPhotoRemoving||$('partEditSave').disabled||$('partEditPhotoBox').hidden)return;
+    const accepted=await confirmAction({title:'Usunąć zdjęcie części?',description:'Zdjęcie zostanie trwale usunięte. Część, jej stany magazynowe i pozostałe dane nie zmienią się.',confirmLabel:'Usuń zdjęcie',danger:true});
+    if(!accepted||!dialog.open||$('partEditId').value!==id||partPhotoRemoving||$('partEditSave').disabled)return;
+    const controls=['partEditSave','partEditCancel','partEditDelete','partEditRemovePhoto','partEditReplacementPhoto','partEditClearSelectedPhoto'].map($);
+    partPhotoRemoving=true;controls.forEach(b=>b.disabled=true);
+    $('partEditError').classList.add('hidden');
+    try{
+      const result=await post({action:'deletePartPhoto',partId:id});
+      for(const p of state.records)if(p.id===id){p.has_photo=0;p.photo_count=0;}
+      if(dialog.open&&$('partEditId').value===id){
+        $('partEditPhotoBox').hidden=true;
+        $('partEditPhoto').removeAttribute('src');
+        $('partEditPhotoLink').removeAttribute('href');
+        $('partEditError').textContent='';
+        $('partEditError').classList.add('hidden');
+      }
+      if(['parts','newParts','vehicleParts'].includes(state.view))renderList();
+      message(result.message||'Zdjęcie usunięto.','success');
+    }catch(error){
+      if(dialog.open&&$('partEditId').value===id){
+        $('partEditError').textContent=error.message;
+        $('partEditError').classList.remove('hidden');
+      }else message(error.message,'error');
+    }finally{partPhotoRemoving=false;controls.forEach(b=>b.disabled=false);}
+  }
+
   function openPartEditor(part) {
     $('partEditReplacementPhoto').value='';
+    $('partEditClearSelectedPhoto').hidden=true;
+    $('partEditRemovePhoto').disabled=false;
     $('partEditPhotoOptimized').checked=true;
     $('partEditId').value=part.id;
     $('partEditName').value=part.name||'';
@@ -1107,10 +1138,14 @@
 
   async function savePartEditor(event) {
     event.preventDefault();
+    if(partPhotoRemoving||$('partEditSave').disabled)return;
     const button=$('partEditSave');
     button.disabled=true;
     $('partEditCancel').disabled=true;
     $('partEditDelete').disabled=true;
+    $('partEditRemovePhoto').disabled=true;
+    $('partEditReplacementPhoto').disabled=true;
+    $('partEditClearSelectedPhoto').disabled=true;
     $('partEditError').classList.add('hidden');
     try {
       const partId=$('partEditId').value;
@@ -1153,7 +1188,7 @@
     }catch(error) {
       $('partEditError').textContent=error.message;
       $('partEditError').classList.remove('hidden');
-    }finally{button.disabled=false;$('partEditCancel').disabled=false;$('partEditDelete').disabled=false;}
+    }finally{button.disabled=false;$('partEditCancel').disabled=false;$('partEditDelete').disabled=false;$('partEditRemovePhoto').disabled=false;$('partEditReplacementPhoto').disabled=false;$('partEditClearSelectedPhoto').disabled=false;}
   }
 
   function renderIndexMigration(){
@@ -2972,6 +3007,10 @@
     $('partCreateForm').addEventListener('submit',savePartCreate);
     $('partCreateCancel').addEventListener('click',()=>$('partCreateDialog').close());
     $('partEditForm').addEventListener('submit',savePartEditor);
+    $('partEditRemovePhoto').addEventListener('click',removePartEditorPhoto);
+    $('partEditReplacementPhoto').addEventListener('change',()=>{$('partEditClearSelectedPhoto').hidden=!$('partEditReplacementPhoto').files?.length;});
+    $('partEditClearSelectedPhoto').addEventListener('click',()=>{$('partEditReplacementPhoto').value='';$('partEditClearSelectedPhoto').hidden=true;});
+    $('partEditDialog').addEventListener('cancel',e=>{if(partPhotoRemoving||$('partEditSave').disabled)e.preventDefault();});
     $('partEditDelete').addEventListener('click',()=>{
       const id=$('partEditId').value;
       const part=state.records.find(item=>item.id===id)||{
@@ -2980,7 +3019,7 @@
       removePart(part);
     });
     $('partEditPhoto').addEventListener('error',()=>{
-      if(!$('partEditDialog').open)return;
+      if(!$('partEditDialog').open||$('partEditPhotoBox').hidden)return;
       $('partEditError').textContent='Zdjęcie jest oznaczone w bazie, ale nie można go wyświetlić. Spróbuj zastąpić je plikiem JPG lub PNG i zapisać dane.';
       $('partEditError').classList.remove('hidden');
     });
