@@ -10,7 +10,7 @@
   <link rel="icon" href="/icons/app-icon-192.png?v=8">
   <link rel="stylesheet" href="./panel.css?v=57">
   <script src="./qrcode.min.js?v=1" defer></script>
-  <script src="./panel.js?v=95" defer></script>
+  <script src="./panel.js?v=96" defer></script>
 </head>
 <body>
   <div class="login-wrap" id="loginWrap">
@@ -64,7 +64,7 @@
       </nav>
       <div class="sidebar-footer">
         <div class="role-dot"></div>
-        <div><strong>Administrator</strong><small>Pełny dostęp</small><small class="panel-version" id="panelVersion">Admin v1.01</small></div>
+        <div><strong>Administrator</strong><small>Pełny dostęp</small><small class="panel-version" id="panelVersion">Admin v1.02</small></div>
         <button title="Wyloguj" aria-label="Wyloguj" class="icon-button" id="logoutBtn" type="button">↗</button>
       </div>
     </aside>
@@ -799,11 +799,13 @@
           <a id="partEditPhotoLink" target="_blank" rel="noopener noreferrer">
             <img id="partEditPhoto" alt="Zdjęcie dodanej części">
           </a>
+          <button id="partEditRemovePhoto" type="button" class="btn archive-danger" style="vertical-align:middle;margin-left:8px">Usuń zdjęcie</button>
         </div>
         <div class="part-editor-field">
           <label for="partEditReplacementPhoto">Nowe zdjęcie <span class="part-optional">(opcjonalnie)</span></label>
           <input id="partEditReplacementPhoto" type="file"
             accept=".jpg,.jpeg,.jpe,.png,.bmp,.webp,.avif,image/jpeg,image/png,image/bmp,image/webp,image/avif">
+          <button id="partEditClearSelectedPhoto" type="button" class="btn ghost" hidden>Wyczyść wybrany plik</button>
         </div>
         <fieldset class="part-photo-modes">
           <legend>Sposób zapisu zdjęcia</legend>
