@@ -7,7 +7,7 @@ import {listModuleCatalog,mutateModuleCatalog} from '../../lib/module-catalog.js
 import {listModulePrefixes,saveModulePrefix,deleteModulePrefix} from '../../lib/module-prefix-registry.js';
 import {listFrLoadingListCatalog,saveFrLoadingListAlias,deleteFrLoadingListAlias}
   from '../../lib/fr-loading-list-catalog.js';
-import {cmrWeight,ensureCmrWeights,listCmrModuleWeights,saveCmrModuleWeight,partWeightStatement} from '../../lib/cmr-belleville-config.js';
+import {cmrWeight,ensureCmrWeights,listCmrModuleWeights,saveCmrModuleWeight,partWeightStatement,migrateCmrModuleWeights,planCmrWeightMigration} from '../../lib/cmr-belleville-config.js';
 import {listRouteParts,createRoutePart,updateRoutePart,mergeRouteParts,importPreviousRouteParts} from '../../lib/pl-route-parts.js';
 import {createSharedCataloguePart} from '../../lib/shared-catalogue-create.js';
 import {readFrBoxSharedCatalog,removeBoxCataloguePart,addBoxCataloguePart} from '../../lib/fr-box-office-stock.js';
@@ -514,7 +514,7 @@ async function queryPanel(env,view,url) {
   if(view==='boxSupplyPin')return readBoxSupplyPinStatus(env);
   if(view==='moduleCatalog')return listModuleCatalog(env.DB);
   if(view==='modulePrefixes')return listModulePrefixes(env.DB);
-  if(view==='cmrModuleWeights')return listCmrModuleWeights(env.DB);
+  if(view==='cmrModuleWeights'){const data=await listCmrModuleWeights(env.DB);return {...data,migration:planCmrWeightMigration(data.weights)};}
   if(view==='loadingListParts')return listFrLoadingListCatalog(env.DB);
   if(view==='frWeeklySettings')return readFrWeeklySettings(env.DB);
   if(view==='documentEmails')return readDocumentRecipients(env.DB);
@@ -1780,6 +1780,11 @@ async function route(request,env) {
       if(!result.ok)return fail(result.error,result.status);
       return respond({ok:true});
     }catch(error){console.error('Inventory PIN update failed',error?.name||'Error');return fail('Nie udało się zapisać PIN-u inwentaryzacji.',503);}
+  }
+  if(body?.action==='cmrModuleWeightMigrate'){
+    if(session.role!=='ADMIN')return fail('Brak uprawnień.',403);
+    try{return respond({ok:true,...await migrateCmrModuleWeights(env.DB,session.id,body.choice||null)});}
+    catch(error){return fail(error.message||'Nie udało się przenieść wag.',409);}
   }
   if(body?.action==='cmrModuleWeightSave'){
     if(session.role!=='ADMIN')return fail('Brak uprawnień.',403);
