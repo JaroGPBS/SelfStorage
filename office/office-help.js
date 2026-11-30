@@ -249,7 +249,7 @@ window.GPBSOfficeHelp={
         "items": [
           "Numer WZ — identyfikator dokumentu. Dokumenty mają numery WZ-XXXX. Ikona ołówka informuje o dodatkowym komentarzu zapisanym w dokumencie.",
           "Tydz. — numer tygodnia, w którym wykonano operację. Trasa — oznaczenie trasy transportowej.",
-          "Data i godzina — termin wydania. Najnowsze dokumenty znajdują się na górze.",
+          "Data i godzina — termin wydania. Domyślnie dokumenty są posortowane malejąco według numeru WZ. Kliknij strzałkę w nagłówku wybranej kolumny, aby sortować według numeru, tygodnia, trasy, daty, liczby modułów, pozycji części lub magazyniera. Kolejne kliknięcie odwraca kierunek. Sortowanie działa lokalnie.",
           "Moduły — łączna liczba wydanych modułów w sztukach. Części — liczba pozycji na liście części, nie suma wydanych sztuk.",
           "Wydał — magazynier lub inny uprawniony pracownik, który zapisał wydanie.",
           "Licznik na dole pokazuje liczbę dokumentów pasujących do wyszukiwania oraz liczbę wszystkich wczytanych dokumentów WZ."
@@ -324,7 +324,7 @@ window.GPBSOfficeHelp={
         "items": [
           "Numer PZ — identyfikator przyjęcia. Dokumenty mają numery PZ-XXXX. Ikona ołówka oznacza, że dokument zawiera dodatkowy komentarz.",
           "Tydz. — numer tygodnia, w którym zapisano przyjęcie. Trasa — oznaczenie trasy transportowej.",
-          "Data i godzina — termin zapisania operacji. Najnowsze dokumenty znajdują się na górze.",
+          "Data i godzina — termin zapisania operacji. Domyślnie dokumenty są posortowane malejąco według numeru PZ. Kliknij strzałkę w nagłówku wybranej kolumny, aby sortować według numeru, tygodnia, trasy, daty, liczby modułów, pozycji części lub magazyniera. Kolejne kliknięcie odwraca kierunek. Sortowanie działa lokalnie.",
           "Moduły — liczba modułów zapisanych na dokumencie w sztukach. Części — liczba pozycji na liście części, nie suma sztuk.",
           "Przyjął — pracownik, który zapisał przyjęcie.",
           "Licznik na dole tabeli pokazuje liczbę wyświetlanych dokumentów oraz liczbę wszystkich wczytanych dokumentów PZ."
