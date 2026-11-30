@@ -22,6 +22,7 @@
   let weightManuallyEdited=false;
   let currentPdfBytes=null;
   let cleanPdfBytes=null;
+  let draftReady=false;
   let pdfMode='draft';
   let printRecord=null;
   let lastSavedSnapshot=null;
@@ -140,6 +141,7 @@
     el.classList.toggle('hidden',!message);
   }
   function setHint(message){$('cmrPdfDemoHint').textContent=message||'';}
+  function setWeightNotice(message){const el=$('cmrPdfDemoWeightNotice');if(el)el.textContent=message||'';}
   // Both CMR dates refer to the day the document is prepared, not the
   // historical WZ date. Use the loading warehouse's local calendar (France).
   function currentCmrDate(){
@@ -275,9 +277,10 @@
         credentials:'same-origin',cache:'no-store'
       });
       const data=await res.json();
-      if(!res.ok||!data.ok||values!==expected||currentId!==id)return;
+      if(values!==expected||currentId!==id)return;
+      if(!res.ok||!data.ok)throw Error('Nie udało się pobrać wag.');
       const moduleCode=type=>String(type||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
-      const byType=new Map((data.modules||[]).map(x=>[
+      const byType=new Map((data.modules||[]).filter(x=>x.weightKg!=null&&Number.isFinite(Number(x.weightKg))&&Number(x.weightKg)>=0).map(x=>[
         moduleCode(x.moduleType),Number(x.weightKg)
       ]));
       // Module names can repeat in different families (e.g. Indoor CU,
@@ -305,33 +308,39 @@
           const bare=name.slice(name.indexOf(' - ')+3);
           return moduleCode(bare)===type;
         });
-        return matches.length===1?Number(matches[0].weightKg):undefined;
+        return matches.length===1&&matches[0].weightKg!=null&&Number.isFinite(Number(matches[0].weightKg))&&Number(matches[0].weightKg)>=0?Number(matches[0].weightKg):undefined;
       };
       const bySap=new Map(),byName=new Map();
       for(const part of data.parts||[]){
         if(part.weightKg===null||part.weightKg===undefined)continue;
         const kg=Number(part.weightKg);
-        if(!Number.isFinite(kg))continue;
+        if(!Number.isFinite(kg)||kg<0)continue;
         if(part.sap)bySap.set(String(part.sap).toUpperCase(),kg);
         if(part.name)byName.set(String(part.name).trim().toUpperCase(),kg);
       }
-      let total=0,found=false;
+      let total=0;
+      const missing=[];
       for(const module of doc.modules||[]){
         const kg=resolveModuleKg(module);
-        if(kg!==undefined&&Number.isFinite(kg)){total+=kg;found=true;}
+        if(kg!==undefined&&Number.isFinite(kg)){total+=kg;}
+        else missing.push(module.type+' / '+module.serial);
       }
       for(const part of doc.parts||[]){
         const kg=bySap.get(String(part.sap||'').toUpperCase())??
           byName.get(String(part.name||'').trim().toUpperCase());
-        if(kg!==undefined){total+=kg*(Number(part.qty)||0);found=true;}
+        if(kg!==undefined){total+=kg*(Number(part.qty)||0);}
+        else missing.push(part.name);
       }
-      if(found&&!weightManuallyEdited){
+      if(missing.length){
+        setWeightNotice('Brakuje wag dla '+missing.length+' pozycji: '+missing.slice(0,5).join(', ')+(missing.length>5?'…':'')+'. Wprowadź pełną wagę ręcznie.');
+        if(!weightManuallyEdited){values.weight='';syncFields();scheduleRender();}
+      }else if(!weightManuallyEdited&&(doc.modules.length||doc.parts.length)){
         values.weight=total.toFixed(2).replace('.',',');
         syncFields();
         scheduleRender();
       }
     }catch(_){
-      // Missing catalogue data is ignored, as requested. No warnings.
+      if(values===expected&&currentId===id)setWeightNotice('Nie udało się pobrać wag katalogowych. Sprawdź i wprowadź pełną wagę ręcznie.');
     }
   }
   function syncTransportFields(){
@@ -347,6 +356,12 @@
   const documentApi=id=>'/api/cmr-belleville-document?documentId='+encodeURIComponent(id);
   const isLocked=()=>Boolean(printRecord&&
     Date.now()+serverClockOffset>=Number(printRecord.lockedAtMs));
+  function canPrintCurrent(){
+    if(!recordLoaded||!archiveReady||isSavingPrint||!currentPdfBytes)return false;
+    if(isLocked()||editorLocked)return pdfMode==='stored';
+    if(printRecord&&JSON.stringify(values)===lastSavedSnapshot&&pdfMode==='stored')return true;
+    return pdfMode==='draft'&&draftReady&&!renderTimer&&!renderInProgress;
+  }
   function setPdfPreview(bytes,mode){
     const previous=currentUrl;
     currentPdfBytes=bytes;
@@ -357,8 +372,7 @@
     $('cmrPdfDemoFrame').classList.remove('hidden');
     $('cmrPdfDemoUpload').classList.add('hidden');
     if(previous)URL.revokeObjectURL(previous);
-    $('cmrPdfDemoPrint').disabled=!recordLoaded||!archiveReady||isSavingPrint||
-      (isLocked()&&mode!=='stored');
+    $('cmrPdfDemoPrint').disabled=!canPrintCurrent();
   }
   async function readStoredPdf(id,token){
     $('cmrPdfDemoPrint').disabled=true;
@@ -423,8 +437,7 @@
       renderTimer=null;
       if(printRecord)void readStoredPdf(currentId,viewToken);
     }
-    if(!archiveReady||(locked&&pdfMode!=='stored'))button.disabled=true;
-    else if(!isSavingPrint&&currentPdfBytes)button.disabled=false;
+    button.disabled=!canPrintCurrent();
   }
   function setEditorBusy(busy){
     const editor=$('cmrPdfDemoEditor');
@@ -461,7 +474,7 @@
       showError('Aby zapisać poprawki, aktywuj szablon CMR w panelu Admin i otwórz dokument ponownie.');
       return;
     }
-    if(!currentPdfBytes||!cleanPdfBytes||pdfMode!=='draft'||!values||renderTimer||renderInProgress){
+    if(!currentPdfBytes||!cleanPdfBytes||!draftReady||pdfMode!=='draft'||!values||renderTimer||renderInProgress){
       showError('Zaczekaj na aktualny podgląd CMR przed wydrukiem.');
       return;
     }
@@ -505,7 +518,7 @@
       setEditorBusy(false);
       if(token===viewToken&&currentId===id){
         if(isLocked())lockStatus();
-        else $('cmrPdfDemoPrint').disabled=!currentPdfBytes;
+        else $('cmrPdfDemoPrint').disabled=!canPrintCurrent();
       }
     }
   }
@@ -582,6 +595,7 @@
         scheduleRender();
       });
       item.appendChild(input);
+      if(key==='weight'){const notice=document.createElement('small');notice.id='cmrPdfDemoWeightNotice';notice.setAttribute('role','status');notice.style.color='#a15a16';item.appendChild(notice);}
       box.appendChild(item);
     });
     $('cmrPdfDemoImport').addEventListener('click',importExcelAddresses);
@@ -653,6 +667,7 @@
   function scheduleRender(delay=900){
     if(!templateBytes||!values||!recordLoaded||editorLocked||isSavingPrint)return;
     renderCounter++;
+    draftReady=false;
     clearTimeout(renderTimer);
     $('cmrPdfDemoPrint').disabled=true;
     setHint('Aktualizacja podglądu po zakończeniu wpisywania…');
@@ -733,6 +748,7 @@
       return;
     }
     renderInProgress=true;
+    draftReady=false;
     renderQueued=false;
     const sequence=renderCounter;
     const docId=currentId;
@@ -783,33 +799,25 @@
       if(sequence!==renderCounter)return;
       const data=new Uint8Array(await pdf.save());
       if(sequence!==renderCounter||docId!==currentId)return;
-      const form=new FormData();
-      form.append('documentId',docId);
-      form.append('revision',String(printRecord?.revision||0));
-      form.append('fields',JSON.stringify(snapshot));
-      form.append('pdf',new Blob([data],{type:'application/pdf'}),docId+'.pdf');
-      const response=await fetch(documentApi(docId)+'&view=preview',{
-        method:'POST',credentials:'same-origin',cache:'no-store',body:form
-      });
-      if(!response.ok){
-        const failure=await response.json().catch(()=>({}));
-        throw Error(failure.error||'Nie udało się przygotować podglądu CMR.');
-      }
-      const stamped=new Uint8Array(await response.arrayBuffer());
+      // The former preview endpoint only returned the same bytes. Render locally;
+      // the authenticated archive endpoint still validates the WZ and PDF before first print.
+      if(data.byteLength>6*1024*1024||typeof snapshot.carrierCmrText!=='string'||snapshot.carrierCmrText.length>400)
+        throw Error('Nieprawidłowe dane CMR lub PDF przekracza 6 MB.');
       if(sequence!==renderCounter||docId!==currentId||
         $('cmrPdfDemoModal').classList.contains('hidden'))return;
       // A regenerated layout must not silently print a previously saved PDF.
       // Locked archived documents still bypass rendering entirely.
       values.stampLayoutVersion=6;
       cleanPdfBytes=data;
-      setPdfPreview(stamped,'draft');
+      draftReady=overflowFields.length===0;
+      setPdfPreview(data,'draft');
       if(overflowFields.length){
         showError('Tekst nie mieści się w polu: '+overflowFields.join(', ')+
           '. W podglądzie pokazano tylko część. Skróć wpis lub podziel dane — drukowanie jest wstrzymane do poprawy.');
         button.disabled=true;
         setHint('Zmień zbyt długie pola. Pozostałe dane i edycja nadal działają.');
       }else{
-        button.disabled=editorLocked||isLocked()||!recordLoaded||!archiveReady;
+        button.disabled=!canPrintCurrent();
         if(archiveReady)showError('');
         setHint('Gotowy podgląd. Zapisz i drukuj, aby zachować PDF w R2.');
       }
@@ -829,6 +837,7 @@
           void render();
         },120);
       }
+      if(!$('cmrPdfDemoModal').classList.contains('hidden'))$('cmrPdfDemoPrint').disabled=!canPrintCurrent();
     }
   }
   async function getCentralTemplate(id,info,token){
@@ -878,6 +887,8 @@
     editorLocked=false;
     archiveReady=false;
     weightManuallyEdited=false;
+    draftReady=false;
+    setWeightNotice('');
     currentPdfBytes=null;
     pdfMode='draft';
     if(currentUrl){URL.revokeObjectURL(currentUrl);currentUrl='';}
