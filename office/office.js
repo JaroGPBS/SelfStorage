@@ -1597,12 +1597,7 @@ function syncStockTabUI(){
   syncModuleCategoryButtons(belleville);
   const moduleNotice=$('bellevilleModuleNotice');
   moduleNotice.classList.add('hidden');
-  if(belleville&&modules){
-    moduleNotice.textContent=state.bellevilleModuleStatus==='sum'
-      ?'Układ zestawienia modułów · ilości pojawią się po podłączeniu ewidencji Belleville.'
-      :'Moduły '+state.bellevilleModuleStatus.toUpperCase()+
-        ' · nie ma jeszcze podłączonych rzeczywistych numerów seryjnych.';
-  }
+  moduleNotice.textContent='';
   $('partsTab').classList.toggle('hidden',belleville);
   $('modulesTab').classList.toggle('hidden',belleville||
     (state.view==='stocks'&&frenchStockKind(state.warehouse,state.preview)==='box'));
@@ -4854,7 +4849,7 @@ async function render({silent=false}={}){
       })));
       if(ticket!==state.requestId)return;
       const belle=loaded.find(store=>store.id==='FR-BELLEVILLE'||isBellevilleWarehouse(store.id)||/belleville/i.test(store.name));
-      if(belle&&state.aggregateTab==='parts'){
+      if(belle){
         if(belTestAccess()){
           if(!await loadBellevilleTest()||ticket!==state.requestId)return;
           belle.parts=belleStockParts(belle.parts);
