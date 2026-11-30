@@ -155,7 +155,10 @@ export async function onRequestPost({request,env}){
     return {...m,type:t.scannerLabel,typeId:t.id,sourceType};
    });
    if(opening.length!==443||opening.filter(m=>m.status==='OK').length!==183||opening.filter(m=>m.status==='NOK').length!==260)throw Error('Niezgodna liczba modułów: oczekiwano 183 OK i 260 NOK.');
-   const e={...await meta(env.DB,u),kind:'OPENING_MODULES',source:'MagBelleville',rows:opening};
+   const canonical=JSON.stringify(opening.map(m=>[m.status,m.sourceType,m.serial]).sort((a,b)=>a.join('\t')<b.join('\t')?-1:a.join('\t')>b.join('\t')?1:0));
+   const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(canonical))),x=>x.toString(16).padStart(2,'0')).join('');
+   if(digest!=='963a4240ecd23bda035c2aff01e2ae7482ebafa686fd4800aac55c5f26a8bb0c')return fail('Numery seryjne, typy lub statusy różnią się od sprawdzonego arkusza MagBelleville. Import nie został wykonany.',409);
+   const e={...await meta(env.DB,u),kind:'OPENING_MODULES',source:'MagBelleville',sourceDigest:digest,rows:opening};
    projectBelleville([{seq:1,payload:e}]);
    const result=await env.DB.prepare("INSERT OR IGNORE INTO belleville_operations(owner,request_id,payload) SELECT ?,?,? WHERE NOT EXISTS (SELECT 1 FROM belleville_operations)").bind(u.id,'OPENING_MODULES:MagBelleville:2026-11-30',JSON.stringify(e)).run();
    if(!result.meta?.changes)return fail('W międzyczasie zapisano dane. Import nie został wykonany.',409);
