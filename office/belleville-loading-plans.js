@@ -118,7 +118,7 @@ async function api(payload){
     opts.method='POST';opts.headers={'Content-Type':'application/json'};
     opts.body=JSON.stringify(payload);
   }
-  const res=await fetch('/api/fr-loading-plans',opts);
+  const res=await fetch('/api/fr-belleville-loading-plans',opts);
   const data=await res.json().catch(()=>({}));
   if(!res.ok||!data.ok){
     const error=Error(data.error||'Serwer nie odpowiedział.');
