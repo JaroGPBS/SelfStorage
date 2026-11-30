@@ -113,6 +113,58 @@ async function normalize(db,user,kind,d,catalogue){
  }
  throw Error('Nieznana operacja.');
 }
+// Match only catalogue names/registered aliases, with explicit family disambiguation.
+// Never infer an opening-stock type from a serial prefix.
+const openingCompact=v=>String(v??'').trim().toUpperCase().replace(/[\s._-]/g,'');
+const openingHash=async s=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s))),x=>x.toString(16).padStart(2,'0')).join('');
+function openingType(sourceType,catalogue){
+ const key=openingCompact(sourceType),groups=new Map(catalogue.groups.map(g=>[g.id,g.name]));
+ const group=t=>openingCompact(t.groupName||groups.get(t.groupId)||t.groupId);
+ const family=key==='CU'||key==='DUO'?'INDOOR':['NGCU','NGL','NGR'].includes(key)?'NEWGEN':null;
+ const types=catalogue.types.filter(t=>Number(t.active)&&(!family||group(t)===family||openingCompact(t.groupId)===family));
+ const aliases=new Map();
+ for(const a of catalogue.aliases||[]){const labels=aliases.get(a.typeId)||[];labels.push(a.label);aliases.set(a.typeId,labels);}
+ const names=t=>[t.name,t.scannerLabel,...(aliases.get(t.id)||[])].map(openingCompact);
+ const exact=types.filter(t=>names(t).includes(key));
+ if(exact.length===1)return exact[0];
+ if(exact.length>1)return null;
+ // NewGen source labels have explicit CU/left/right equivalents in the catalogue seed.
+ // Only use the equivalence in the NewGen family; other types need an exact label/alias.
+ const equivalents={NGCU:['CU','NEWGENCU'],NGL:['DUOL','NEWGENDUOL'],NGR:['DUOR','NEWGENDUOR']};
+ const alternatives=equivalents[key];
+ if(!alternatives)return null;
+ const matches=types.filter(t=>names(t).some(n=>alternatives.includes(n)));
+ return matches.length===1?matches[0]:null;
+}
+async function prepareOpeningModules(raw,catalogue){
+ const source=array(raw,1000),seen=new Set(),mapped=new Map();
+ const excluded=new Set(['22/5027251PL','25/LSX35052980EU']);
+ const original=source.map(row=>{
+  const sourceType=str(row?.sourceType,60,true),m=mod({serial:row?.serial,type:sourceType,status:row?.status});
+  if(row.serial!==m.serial||row.sourceType!==sourceType||excluded.has(m.serial)||seen.has(m.serial))throw Error('Nieprawidłowy, powtórzony lub wykluczony numer seryjny.');
+  seen.add(m.serial);
+  return {...m,sourceType};
+ });
+ if(original.length!==443||original.filter(m=>m.status==='OK').length!==183||original.filter(m=>m.status==='NOK').length!==260)throw Error('Niezgodna liczba modułów: oczekiwano 183 OK i 260 NOK.');
+ const canonical=JSON.stringify(original.map(m=>[m.status,m.sourceType,m.serial]).sort((a,b)=>a.join('\t')<b.join('\t')?-1:a.join('\t')>b.join('\t')?1:0));
+ const digest=await openingHash(canonical);
+ if(digest!=='963a4240ecd23bda035c2aff01e2ae7482ebafa686fd4800aac55c5f26a8bb0c')return {error:'Numery seryjne, typy lub statusy różnią się od sprawdzonego arkusza MagBelleville. Import nie został wykonany.'};
+ const sourceTypes=[...new Set(original.map(m=>m.sourceType))].sort();
+ const missing=[];
+ for(const name of sourceTypes){
+  const t=openingType(name,catalogue);if(!t)missing.push(name);else mapped.set(name,t);
+ }
+ if(missing.length)return {error:'Brak jednoznacznego przypisania aktywnych typów w katalogu: '+missing.join(', ')+'. Import nie został wykonany.'};
+ if(new Set([...mapped.values()].map(t=>t.id)).size!==mapped.size)return {error:'Różne typy źródłowe wskazują ten sam typ katalogowy. Import nie został wykonany.'};
+ const groups=new Map(catalogue.groups.map(g=>[g.id,g.name]));
+ const mapping=sourceTypes.map(sourceType=>{
+  const t=mapped.get(sourceType),items=original.filter(m=>m.sourceType===sourceType);
+  return {sourceType,typeId:t.id,type:t.scannerLabel,group:groups.get(t.groupId)||t.groupName||t.groupId,name:t.name,ok:items.filter(m=>m.status==='OK').length,nok:items.filter(m=>m.status==='NOK').length};
+ });
+ const opening=original.map(m=>({...m,type:mapped.get(m.sourceType).scannerLabel,typeId:mapped.get(m.sourceType).id}));
+ const mappingDigest=await openingHash(JSON.stringify(mapping));
+ return {opening,digest,mapping,mappingDigest};
+}
 export async function onRequestGet({request,env}){
  try{
   if(!workerAuthReady(env)||!env.DB)return fail('D1 niedostępne.',503);
@@ -136,34 +188,24 @@ export async function onRequestPost({request,env}){
   const b=JSON.parse(raw);
   if(!b||typeof b!=='object')return fail('Nieprawidłowe dane.');
   if(b.kind==='RESET')return fail('Czyszczenie danych produkcyjnych jest niedozwolone.',403);
-  const u=await verifyWorkerSession(request,env)||(['COMMENT','LABELS','MODULE_CORRECTION','OPENING_MODULES'].includes(b.kind)?await verifyRememberSession(request,env):null);
-  if(!await allowed(env.DB,u)||!(['COMMENT','MODULE_CORRECTION','OPENING_MODULES'].includes(b.kind)?owner(u)&&u.apps?.office:b.kind==='LABELS'?u.apps?.office:u.apps?.mobile))return fail('Brak uprawnień do operacji Belleville.',403);
+  const u=await verifyWorkerSession(request,env)||(['COMMENT','LABELS','MODULE_CORRECTION','OPENING_MODULES','OPENING_MODULES_PREVIEW'].includes(b.kind)?await verifyRememberSession(request,env):null);
+  if(!await allowed(env.DB,u)||!(['COMMENT','MODULE_CORRECTION','OPENING_MODULES','OPENING_MODULES_PREVIEW'].includes(b.kind)?owner(u)&&u.apps?.office:b.kind==='LABELS'?u.apps?.office:u.apps?.mobile))return fail('Brak uprawnień do operacji Belleville.',403);
   await ensure(env.DB);
-  if(b.kind==='OPENING_MODULES'){
-   // An owner-approved, single atomic event. Do not manufacture receipt or inventory records.
+  if(['OPENING_MODULES_PREVIEW','OPENING_MODULES'].includes(b.kind)){
+   // Preflight and commit share the same validation, with no user-controlled catalogue overrides.
    const rows=await read(env.DB);
    if(rows.length)return fail('Ewidencja Belleville nie jest pusta. Import stanu początkowego zablokowany.',409);
-   const catalogue=await listModuleCatalog(env.DB),byId=new Map(catalogue.types.map(t=>[t.id,t]));
-   const source=array(b.rows,1000),seen=new Set(),mapped=new Map();
-   const excluded=new Set(['22/5027251PL','25/LSX35052980EU']);
-   const opening=source.map(raw=>{
-    const m=mod(raw),t=byId.get(raw.typeId);
-    if(raw.serial!==m.serial||!t||!Number(t.active)||excluded.has(m.serial)||seen.has(m.serial))throw Error('Nieprawidłowy, powtórzony lub wykluczony moduł: '+m.serial);
-    const sourceType=str(raw.sourceType,60,true);
-    if(mapped.has(sourceType)&&mapped.get(sourceType)!==t.id)throw Error('Niejednolite przypisanie typu '+sourceType);
-    mapped.set(sourceType,t.id);seen.add(m.serial);
-    return {...m,type:t.scannerLabel,typeId:t.id,sourceType};
-   });
-   if(new Set(mapped.values()).size!==mapped.size)throw Error('Różne typy źródłowe nie mogą wskazywać tego samego typu katalogowego.');
-   if(opening.length!==443||opening.filter(m=>m.status==='OK').length!==183||opening.filter(m=>m.status==='NOK').length!==260)throw Error('Niezgodna liczba modułów: oczekiwano 183 OK i 260 NOK.');
-   const canonical=JSON.stringify(opening.map(m=>[m.status,m.sourceType,m.serial]).sort((a,b)=>a.join('\t')<b.join('\t')?-1:a.join('\t')>b.join('\t')?1:0));
-   const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(canonical))),x=>x.toString(16).padStart(2,'0')).join('');
-   if(digest!=='963a4240ecd23bda035c2aff01e2ae7482ebafa686fd4800aac55c5f26a8bb0c')return fail('Numery seryjne, typy lub statusy różnią się od sprawdzonego arkusza MagBelleville. Import nie został wykonany.',409);
+   const catalogue=await listModuleCatalog(env.DB);
+   const prepared=await prepareOpeningModules(b.rows,catalogue);
+   if(prepared.error)return fail(prepared.error,409);
+   const {opening,digest,mapping,mappingDigest}=prepared;
+   if(b.kind==='OPENING_MODULES_PREVIEW')return workerJson({ok:true,modules:opening.length,okCount:183,nokCount:260,mapping,mappingDigest});
+   if(b.mappingDigest!==mappingDigest)return fail('Katalog modułów zmienił się od sprawdzenia. Wczytaj plik ponownie.',409);
    const e={...await meta(env.DB,u),kind:'OPENING_MODULES',source:'MagBelleville',sourceDigest:digest,rows:opening};
    projectBelleville([{seq:1,payload:e}]);
    const result=await env.DB.prepare("INSERT OR IGNORE INTO belleville_operations(owner,request_id,payload) SELECT ?,?,? WHERE NOT EXISTS (SELECT 1 FROM belleville_operations)").bind(u.id,'OPENING_MODULES:MagBelleville:2026-11-30',JSON.stringify(e)).run();
    if(!result.meta?.changes)return fail('W międzyczasie zapisano dane. Import nie został wykonany.',409);
-   return workerJson({ok:true,modules:opening.length,okCount:183,nokCount:260});
+   return workerJson({ok:true,modules:opening.length,okCount:183,nokCount:260,mapping,mappingDigest});
   }
   if(b.kind==='MODULE_CORRECTION'){
    const action=str(b.action,10,true),requestId=str(b.requestId,80,true);
