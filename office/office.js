@@ -690,6 +690,11 @@ async function saveOfficeNewPart(event){
 function errorBanner(message){$('errorBanner').textContent=message||'';$('errorBanner').classList.toggle('hidden',!message);}
 function showLogin(message=''){
   hideBelleReceiptTip();
+  if($('belOpeningDialog')?.open)$('belOpeningDialog').close();
+  belOpeningContext=null;
+  if($('belOpeningOk'))$('belOpeningOk').value='';
+  if($('belOpeningNok'))$('belOpeningNok').value='';
+  $('belOpeningMapping')?.replaceChildren();
   window.GPBSBellevilleMail?.setAccount(null);
   resetInlinePart();
   window.GPBSBellevilleCmrCarriers?.reset();
@@ -2426,6 +2431,12 @@ function openBelOpeningImport(){
  $('belOpeningSave').disabled=true;$('belOpeningCheck').disabled=false;
  dialog.showModal();
 }
+function belOpeningUpdateMapping(root){
+ const values=Array.from(root.querySelectorAll('select'),x=>x.value);
+ const complete=values.every(Boolean),unique=new Set(values).size===values.length;
+ $('belOpeningSave').disabled=!complete||!unique;
+ $('belOpeningStatus').textContent=!complete?'Wybierz brakujące typy katalogowe.':!unique?'Dwa różne typy źródłowe mają ten sam typ katalogowy. Sprawdź przypisania.':'Zweryfikowano: 183 OK + 260 NOK = 443. Sprawdź przypisania wszystkich typów.';
+}
 function checkBelOpeningImport(){
  const c=belOpeningContext;if(!c||c.busy||c.user!==state.user)return;
  const root=$('belOpeningMapping'),status=$('belOpeningStatus');
@@ -2440,11 +2451,11 @@ function checkBelOpeningImport(){
    const select=document.createElement('select');select.dataset.sourceType=name;select.append(new Option('Wybierz typ z katalogu',''));
    for(const g of groups){const opt=document.createElement('optgroup');opt.label=g.name;for(const t of types.filter(t=>t.groupId===g.id))opt.append(new Option(t.name,t.id));if(opt.children.length)select.append(opt);}
    select.value=belOpeningCandidate(name,types);
-   select.addEventListener('change',()=>{$('belOpeningSave').disabled=Array.from(root.querySelectorAll('select')).some(x=>!x.value);});
+   select.addEventListener('change',()=>belOpeningUpdateMapping(root));
    line.append(label,select);root.append(line);
   }
   c.rows=rows;status.textContent='Zweryfikowano: 183 OK + 260 NOK = 443. Sprawdź przypisania wszystkich typów.';
-  $('belOpeningSave').disabled=Array.from(root.querySelectorAll('select')).some(x=>!x.value);
+  belOpeningUpdateMapping(root);
  }catch(e){status.textContent=e.message;}
 }
 for(const id of ['belOpeningOk','belOpeningNok'])$(id).addEventListener('input',()=>{
@@ -2457,7 +2468,7 @@ $('belOpeningDialog').addEventListener('cancel',e=>{if(belOpeningContext?.busy)e
 $('belOpeningSave').addEventListener('click',async()=>{
  const c=belOpeningContext;if(!c?.rows||c.busy||c.user!==state.user||!belTestOwner())return;
  const selects=Array.from($('belOpeningMapping').querySelectorAll('select'));
- if(selects.some(x=>!x.value))return;
+ if(selects.some(x=>!x.value)||new Set(selects.map(x=>x.value)).size!==selects.length)return;
  const map=new Map(selects.map(x=>[x.dataset.sourceType,x.value]));
  const rows=c.rows.map(m=>({...m,type:m.sourceType,typeId:map.get(m.sourceType)}));
  c.busy=true;
@@ -2470,7 +2481,7 @@ $('belOpeningSave').addEventListener('click',async()=>{
   const data=await response.json().catch(()=>({}));if(!response.ok||!data.ok)throw Error(data.error||'Nie potwierdzono zapisu. Zsynchronizuj przed ponowną próbą.');
   if(c.user!==state.user)return;
   $('belOpeningDialog').close();await render();
-  if(!belTestData||!rows.every(m=>belTestData.modules.some(n=>n.serial===m.serial&&n.status===m.status&&n.typeId===m.typeId))){
+  if(!belTestData||belTestData.modules.length!==rows.length||!rows.every(m=>belTestData.modules.some(n=>n.serial===m.serial&&n.status===m.status&&n.typeId===m.typeId&&n.sourceType===m.sourceType))){
    errorBanner('Zapis potwierdzony, ale odczyt kontrolny wymaga ponownej synchronizacji.');
   }else errorBanner('');
  }catch(e){if(c.user===state.user)$('belOpeningStatus').textContent=e.message;}
