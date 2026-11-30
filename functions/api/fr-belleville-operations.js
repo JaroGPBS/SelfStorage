@@ -27,11 +27,30 @@ function modules(v,catalogue,autoStatus=false){
  if(new Set(list.map(m=>m.serial)).size!==list.length)throw Error('Powtórzony numer seryjny.');
  return list;
 }
+// Production is append-only. Within an isolate reuse immutable events and read only the indexed tail.
+const initialized=new WeakMap(),ledgerCache=new WeakMap();
 async function ensure(db){
- await db.prepare('CREATE TABLE IF NOT EXISTS belleville_operations (seq INTEGER PRIMARY KEY AUTOINCREMENT, owner TEXT NOT NULL, request_id TEXT NOT NULL, payload TEXT NOT NULL, UNIQUE(owner,request_id))').run();
+ let pending=initialized.get(db);
+ if(!pending){
+  pending=db.prepare('CREATE TABLE IF NOT EXISTS belleville_operations (seq INTEGER PRIMARY KEY AUTOINCREMENT, owner TEXT NOT NULL, request_id TEXT NOT NULL, payload TEXT NOT NULL, UNIQUE(owner,request_id))').run();
+  initialized.set(db,pending);
+ }
+ try{await pending;}catch(e){if(initialized.get(db)===pending)initialized.delete(db);throw e;}
 }
 async function read(db){
- return (await db.prepare('SELECT seq,owner,request_id,payload FROM belleville_operations ORDER BY seq').all()).results||[];
+ const cached=ledgerCache.get(db);
+ const tail=(cached?await db.prepare('SELECT seq,owner,request_id,payload FROM belleville_operations WHERE seq>? ORDER BY seq').bind(cached.last).all():
+  await db.prepare('SELECT seq,owner,request_id,payload FROM belleville_operations ORDER BY seq').all()).results||[];
+ if(cached&&!tail.length)return cached.rows;
+ const rows=cached?[...cached.rows,...tail]:tail;
+ const last=rows.at(-1)?.seq||0;
+ const chars=(cached?.chars||0)+tail.reduce((n,r)=>n+String(r.payload).length,0);
+ // Keep a bounded, best-effort per-isolate cache; never truncate persisted history.
+ if(last>=(ledgerCache.get(db)?.last||0)){
+  if(chars<=4000000&&rows.length<=10000)ledgerCache.set(db,{rows,last,chars});
+  else ledgerCache.delete(db);
+ }
+ return rows;
 }
 function fullWorkerName(profile){
  return [profile?.first_name,profile?.last_name].map(v=>String(v||'').trim()).filter(Boolean).join(' ');
@@ -103,18 +122,8 @@ export async function onRequestGet({request,env}){
   await ensure(env.DB);
   if(mobile)return workerJson({ok:true,production:true});
   const rows=await read(env.DB,u);
-  // Old test events contain only the nickname; resolve their recorded owner
-  // without rewriting history or changing the stock projection.
-  const profiles=(await env.DB.prepare('SELECT user_id,first_name,last_name FROM user_private_profiles').all()).results||[];
-  const names=new Map(profiles.map(p=>[p.user_id,fullWorkerName(p)]));
-  const displayRows=rows.map(row=>{
-   const payload=JSON.parse(row.payload);
-   const name=names.get(row.owner);
-   if(name&&!payload.workerNameRecorded)payload.worker=name;
-   return {...row,payload};
-  });
   const catalogue=await listModuleCatalog(env.DB);
-  const projection=projectBelleville(displayRows);
+  const projection=projectBelleville(rows);
   return workerJson({ok:true,production:true,...projection,moduleCatalogue:{groups:catalogue.groups,types:catalogue.types},modules:projection.modules.map(m=>{const t=resolveCatalogueModule(catalogue,m);return {...m,catalogueTypeId:t?.id||null};})});
  }catch(e){return fail('Nie udało się odczytać danych Belleville.',503);}
 }
