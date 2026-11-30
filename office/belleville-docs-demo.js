@@ -1,138 +1,14 @@
-/* Temporary Belleville PZ/WZ presentation only.
-   Everything in this file is fictional, read-only and never sent to D1.
-   Remove this script (and its tiny Office hooks) when real documents are ready. */
+/* Belleville PZ/WZ: production document history and print views. */
 (()=>{
   'use strict';
-  const DEMO_DOCUMENTS=[
-    {
-      id:'PZ-DEMO-001',direction:'PZ',visit:'BEL-DEMO-01',week:47,
-      date:'2026-11-18',time:'09:40',route:'PL2BH',carrier:'BERNIHOL',
-      driver:'Jan Przykładowy',truck:'TEST-FR-01',trailer:'TEST-N-01',
-      worker:'Magazynier DEMO',comment:'Jedna FM przyjechała z uszkodzoną obudową. Sprawdzić w serwisie.',
-      modules:[
-        {type:'FM',status:'OK',serial:'DEMO/26-FM-0001'},
-        {type:'FM',status:'NOK',serial:'DEMO/23-FM-0002'},
-        {type:'LQ',status:'NOK',serial:'DEMO/24-LQ-0001'}
-      ],
-      parts:[
-        {sap:'DEMO-101',name:'Separator',qty:4},
-        {sap:'DEMO-102',name:'Kotwa słupka',qty:20}
-      ]
-    },
-    {
-      id:'WZ-DEMO-001',direction:'WZ',visit:'BEL-DEMO-01',week:47,
-      date:'2026-11-18',time:'10:25',route:'PL2BH',carrier:'BERNIHOL',
-      driver:'Jan Przykładowy',truck:'TEST-FR-01',trailer:'TEST-N-01',
-      worker:'Magazynier DEMO',comment:'Po rozładunku załadowano moduły na kolejną trasę.',
-      modules:[
-        {type:'FM',status:'OK',serial:'DEMO/26-FM-0101'},
-        {type:'RQ',status:'OK',serial:'DEMO/26-RQ-0101'},
-        {type:'RQ',status:'OK',serial:'DEMO/26-RQ-0102'},
-        {type:'DUO',status:'OK',serial:'DEMO/25-DUO-0101'}
-      ],
-      parts:[
-        {sap:'DEMO-101',name:'Separator',qty:8},
-        {sap:'DEMO-103',name:'Słupek',qty:16},
-        {sap:'DEMO-104',name:'Płyta betonowa',qty:2}
-      ]
-    },
-    {
-      id:'PZ-DEMO-002',direction:'PZ',visit:null,week:48,
-      date:'2026-11-23',time:'11:10',route:'PL3P',carrier:'PIOMAR',
-      driver:'Piotr Przykładowy',truck:'TEST-FR-02',trailer:'TEST-N-02',
-      worker:'Magazynier DEMO',comment:'',
-      modules:[
-        {type:'XS',status:'NOK',serial:'DEMO/22-XS-0001'},
-        {type:'XS',status:'NOK',serial:'DEMO/22-XS-0002'},
-        {type:'HICU',status:'OK',serial:'DEMO/26-HICU-0001'},
-        {type:'ODL',status:'OK',serial:'DEMO/26-ODL-0001'}
-      ],
-      parts:[]
-    },
-    {
-      id:'WZ-DEMO-002',direction:'WZ',visit:null,week:48,
-      date:'2026-11-23',time:'14:30',route:'NANTES',carrier:'TTS',
-      driver:'Adam Przykładowy',truck:'TEST-FR-03',trailer:'—',
-      worker:'Magazynier DEMO',comment:'Wydanie samych części serwisowych.',
-      modules:[],
-      parts:[
-        {sap:'DEMO-105',name:'Zamek tworzywowy',qty:5},
-        {sap:'DEMO-106',name:'Czujnik T2',qty:3},
-        {sap:'DEMO-107',name:'Przewód sygnałowy kamery',qty:2}
-      ]
-    },
-    {
-      id:'PZ-DEMO-003',direction:'PZ',visit:'BEL-DEMO-03',week:48,
-      date:'2026-11-24',time:'08:55',route:'PL6BH',carrier:'BERNIHOL',
-      driver:'Michał Przykładowy',truck:'TEST-FR-04',trailer:'TEST-N-04',
-      worker:'Magazynier DEMO',comment:'Części wróciły z trasy, weryfikacja ilości przy odbiorze.',
-      modules:[
-        {type:'FM',status:'OK',serial:'DEMO/26-FM-0301'},
-        {type:'HIUNO',status:'NOK',serial:'DEMO/26-HIUNO-0301'}
-      ],
-      parts:[
-        {sap:'DEMO-101',name:'Separator',qty:3},
-        {sap:'DEMO-103',name:'Słupek',qty:2},
-        {sap:'DEMO-108',name:'Łącznik górny',qty:4}
-      ]
-    },
-    {
-      id:'WZ-DEMO-003',direction:'WZ',visit:'BEL-DEMO-03',week:48,
-      date:'2026-11-24',time:'09:35',route:'PL6BH',carrier:'BERNIHOL',
-      driver:'Michał Przykładowy',truck:'TEST-FR-04',trailer:'TEST-N-04',
-      worker:'Magazynier DEMO',comment:'',
-      modules:[
-        {type:'FM',status:'OK',serial:'DEMO/26-FM-0302'},
-        {type:'LQ',status:'OK',serial:'DEMO/26-LQ-0301'}
-      ],
-      parts:[
-        {sap:'DEMO-106',name:'Czujnik T2',qty:5},
-        {sap:'DEMO-103',name:'Słupek',qty:10}
-      ]
-    }
-  ];
   const escape=value=>String(value??'').replace(/[&<>"']/g,char=>({
     '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'
   })[char]);
-  // Imported PZ records are kept only in the current page's memory, never
-  // committed to source, browser storage, D1, or transmitted to a server.
-  const localDocuments=new Map();
-  let testDocuments=null;
-  const activeDocs=()=>testDocuments===null?DEMO_DOCUMENTS:testDocuments;
-  const setTestDocuments=docs=>{testDocuments=Array.isArray(docs)?docs:null;};
-  const byId=id=>localDocuments.get(id)||activeDocs().find(doc=>doc.id===id)||null;
-  function importPz(raw){
-    const value=typeof raw==='string'?JSON.parse(raw):raw;
-    if(!value||value.direction!=='PZ'||typeof value.id!=='string'||!/^PZ-\d{4,8}$/.test(value.id))
-      throw Error('Nieprawidłowy numer lub typ dokumentu PZ.');
-    const str=(v,max=500)=>{
-      if(v==null)return '';
-      if(typeof v!=='string'||v.length>max)throw Error('Nieprawidłowe pole dokumentu PZ.');
-      return v;
-    };
-    if(!/^\d{4}-\d{2}-\d{2}$/.test(value.date)||!Number.isInteger(value.week)||value.week<1||value.week>53||
-       !/^\d{2}:\d{2}(?::\d{2})?$/.test(value.time)||
-       !Array.isArray(value.modules)||value.modules.length>1000||
-       !Array.isArray(value.parts)||value.parts.length>1000)
-      throw Error('Nieprawidłowa data lub lista pozycji PZ.');
-    const modules=value.modules.map(m=>{
-      if(!m||!['OK','NOK'].includes(m.status)||!m.type||!m.serial)
-        throw Error('Nieprawidłowy moduł.');
-      return {type:str(m.type,40),serial:str(m.serial,150),status:m.status};
-    });
-    const parts=value.parts.map(p=>{
-      if(!p||!p.name||!Number.isSafeInteger(p.qty)||p.qty<=0)
-        throw Error('Nieprawidłowa część lub ilość.');
-      return {sap:str(p.sap,80)||'—',name:str(p.name,250),qty:p.qty};
-    });
-    const doc={id:value.id,direction:'PZ',visit:null,week:value.week,date:value.date,time:value.time,
-      route:str(value.route,100),carrier:str(value.carrier,200),driver:str(value.driver,150)||'—',
-      truck:str(value.truck,80),trailer:str(value.trailer,80),worker:str(value.worker,150),
-      comment:str(value.comment,4000),modules,parts,localImport:true};
-    localDocuments.set(doc.id,doc);
-    return doc.id;
-  }
-  function clearLocal(){localDocuments.clear();testDocuments=null;}
+  let documents=[];
+  const activeDocs=()=>documents;
+  const setTestDocuments=docs=>{documents=Array.isArray(docs)?docs:[];};
+  const byId=id=>activeDocs().find(doc=>doc.id===id)||null;
+  function clearLocal(){documents=[];}
   const related=doc=>doc.visit
     ?activeDocs().find(item=>item.visit===doc.visit&&item.direction!==doc.direction):null;
   const groupModules=modules=>{
@@ -191,7 +67,7 @@
       :'<p class="belleville-doc-muted">Brak części w tej operacji.</p>';
     return '<div class="belleville-doc-detail">'+
       '<div class="belleville-doc-detail-head"><strong>'+escape(doc.id)+'</strong>'+
-      '<span>'+(doc.test?'':doc.localImport?'IMPORT LOKALNY · DO WYDRUKU':'DANE FIKCYJNE · PODGLĄD')+'</span></div>'+
+      '<span></span></div>'+
       '<div class="belleville-doc-top-grid">'+
         '<div class="belleville-doc-meta">'+
           '<div class="belleville-doc-field-carrier"><span>Przewoźnik</span><strong>'+escape(doc.carrier)+'</strong></div>'+
@@ -229,7 +105,7 @@
   };
   function render(view,search,expanded){
     const direction=view==='wz'?'WZ':'PZ';
-    const documents=(testDocuments!==null?activeDocs():[...localDocuments.values(),...activeDocs()]).filter(d=>d.direction===direction);
+    const documents=activeDocs().filter(d=>d.direction===direction);
     const list=documents
       .filter(d=>matches(d,String(search||'').trim().toLocaleLowerCase('pl')))
       .sort((a,b)=>b.date.localeCompare(a.date)||b.time.localeCompare(a.time));
@@ -360,165 +236,5 @@
       '</div>'
     };
   }
-  // Direct transcription of the "CMR Szablon" tab in Google Sheets MagBelleville.
-  // Original field numbers, bilingual captions, payment rows, marginal notes
-  // and CMR/IRU footer are preserved. Only known WZ values are filled.
-  function cmrHtml(id){
-    const doc=byId(id);
-    if(!doc||doc.direction!=='WZ')return null;
-    const e=escape;
-    const date=doc.date.slice(8,10)+'-'+doc.date.slice(5,7)+'-'+doc.date.slice(0,4);
-    const field=(num,pl,en,value='',extra='')=>
-      '<section class="belleville-cmr-field '+extra+'">'+
-        '<div class="belleville-cmr-field-head"><b>'+e(num)+'</b><span>'+e(pl)+
-          '<small>'+e(en)+'</small></span></div>'+
-        '<div class="belleville-cmr-field-value">'+e(value)+'</div>'+
-      '</section>';
-    // Keep cargo in the seven original CMR columns; quantities belong in field 7.
-    // Group identical module types so the form is readable on a single A4 page.
-    const row=(marks,count,nature)=>'<tr><td>'+e(marks)+'</td>'+
-      '<td>'+e(count)+'</td><td></td><td>'+e(nature)+
-      '</td><td></td><td></td><td></td></tr>';
-    const moduleLines=groupModules(doc.modules).map(item=>row(
-      item.serials.join(', '),item.serials.length,item.type+' / '+item.status
-    ));
-    const partLines=doc.parts.map(item=>row(
-      item.sap?'SAP '+item.sap:'—',item.qty,item.name
-    ));
-    const cargoRows=[...moduleLines,...partLines].join('')||row('','','');
-    const feeNames=[
-      ['Przewoźne','Carriage'],
-      ['Zmniejszenie','Reductions'],
-      ['Saldo','Balance'],
-      ['Opłaty uzupełniające','Supplement charges'],
-      ['Dodatkowe opłaty','Additional charges'],
-      ['Koszty dodatkowe','Miscellaneous'],
-      ['Razem','Total to be paid']
-    ];
-    const fees='<section class="belleville-cmr-fees">'+
-      '<div class="belleville-cmr-fees-title">'+
-        '<span><b>19</b>Do zapłacenia<small>To be paid by</small></span>'+
-        '<span>Nadawca<small>Sender</small></span>'+
-        '<span>Waluta<small>Currency</small></span>'+
-        '<span>Odbiorca<small>Consignee</small></span>'+
-      '</div>'+
-      '<table><tbody>'+feeNames.map(pair=>'<tr>'+
-        '<th>'+e(pair[0])+'<small>'+e(pair[1])+'</small></th>'+
-        '<td></td><td></td><td></td></tr>').join('')+
-      '</tbody></table>'+
-    '</section>';
-    const sender='Global Post Box Service\nul. Nad Jeziorem 85\n43-100 Tychy';
-    const loading='Belleville-en-Beaujolais 69220 France\n185 Rue Gabriel Voisin\n'+date;
-    const agreements='Trasa: '+doc.route+'\nPrzewoźnik: '+doc.carrier+
-      '\nKierowca: '+doc.driver+'\nSamochód: '+doc.truck+
-      (doc.trailer&&doc.trailer!=='—'?'\nPrzyczepa / naczepa: '+doc.trailer:'');
-    const signature=(num,pl,en,extra='')=>
-      '<section class="belleville-cmr-signature '+extra+'">'+
-        '<div class="belleville-cmr-sign-title"><b>'+num+'</b>'+
-          '<span>'+e(pl)+'<small>'+e(en)+'</small></span></div>'+
-        '<div class="belleville-cmr-sign-blank"></div>'+
-      '</section>';
-    return {direction:'CMR',sourceWz:doc.id,html:
-      '<div class="belleville-cmr-print">'+
-        '<div class="belleville-cmr-page">'+
-          '<aside class="belleville-cmr-side">'+
-            '<div class="belleville-cmr-side-top">Rubryki obwiedzione tłustymi liniami wypełnia przewoźnik.'+
-              '<small>The spaces framed with heavy lines must filied in by the carrier.</small></div>'+
-            '<div class="belleville-cmr-side-goods">'+
-              '<strong>19+20+21+22</strong><span>włącznie oraz<small>including</small></span>'+
-              '<strong>1-15</strong>'+
-              '<span>Do wypełnienia pod odpowiedzialnością nadawcy'+
-              '<small>Auszufüllen auf Verantwortung des Absenders</small>'+
-              '<small>To be completed on sender&#39;s responsability</small></span>'+
-            '</div>'+
-          '</aside>'+
-          '<div class="belleville-cmr-form">'+
-            '<div class="belleville-cmr-upper">'+
-              '<div class="belleville-cmr-upper-left">'+
-                field(1,'Nadawca (nazwisko lub nazwa, adres, kraj)','Sender (name, address, country)',sender,'belleville-cmr-f1')+
-                field(2,'Odbiorca (nazwisko lub nazwa, adres, kraj)','Consignee (name, address, country)','','belleville-cmr-f2')+
-                field(3,'Miejsce przeznaczenia (miejscowość, kraj)','Place of delivery of the goods (place, country)','','belleville-cmr-f3')+
-                field(4,'Miejsce i data załadowania (miejscowość, kraj, data)','Place and date of taking over the goods (place, country, date)',loading,'belleville-cmr-f4')+
-                field(5,'Załączam dokumanty','Documents attached','WZ: '+doc.id,'belleville-cmr-f5')+
-              '</div>'+
-              '<div class="belleville-cmr-upper-right">'+
-                '<header class="belleville-cmr-title">'+
-                  '<div class="belleville-cmr-title-top">'+
-                    '<div class="belleville-cmr-title-name">'+
-                      '<strong>MIEDZYNARODOWY SAMOCHODOWY LIST PRZEWOZOWY</strong>'+
-                      '<span>INTERNATIONAL CONSIGNEMENT NOTE</span>'+
-                    '</div>'+
-                    '<div class="belleville-cmr-title-number">№ <span></span></div>'+
-                  '</div>'+
-                  '<div class="belleville-cmr-terms">'+
-                    '<p>Niniejszy przewóz podlega postanowianiom konwencji o umowie miedzynarodowej przewozu drogowego towarów (CMR) bez wzglę du na jakąkolwiek przeciwną klauzulę.</p>'+
-                    '<p>This carriage is subject, notwithstanding any clause to the contrary, to the Convention on the Contract for the international Carriage of goods by road (CMR).</p>'+
-                  '</div>'+
-                '</header>'+
-                field(16,'Przewoźnik (nazwisko lub nazwa, adres, kraj)','Carrier (name, address, country)',doc.carrier,'belleville-cmr-f16')+
-                field(17,'Kolejni przewoźnicy (nazwisko lub nazwa, adres, kraj)','Successive carriers (name, address, country)','','belleville-cmr-f17')+
-                field(18,'Zastrzeżenia i uwagi przewoźnika','Carrier’s reservations and observations','','belleville-cmr-f18')+
-              '</div>'+
-            '</div>'+
-            '<div class="belleville-cmr-goods">'+
-              '<table><thead><tr>'+
-                '<th><b>6</b> Cechy i numery<small>Marks and Nos</small></th>'+
-                '<th><b>7</b> Ilość sztuk<small>Number of pakages</small></th>'+
-                '<th><b>8</b> Sposób opakowania<small>Method of packing</small></th>'+
-                '<th><b>9</b> Rodzaj towaru*<small>Nature of the goods*</small></th>'+
-                '<th><b>10</b> Nr statystyczny<small>Statistical nr.</small></th>'+
-                '<th><b>11</b> Waga brutto w kg<small>Gross weight kg</small></th>'+
-                '<th><b>12</b> Objętość w m3<small>Volume in m3</small></th>'+
-              '</tr></thead><tbody>'+cargoRows+'</tbody></table>'+
-              '<div class="belleville-cmr-danger">'+
-                '<div><span>Nr UN<small>UN-Nr.</small></span></div>'+
-                '<div><span>Klasa zob. pkt 9.<small>name s. nr. 9</small></span></div>'+
-                '<div><span>Nr próbki etykiety zagrożenia<small>Hazard label sample no.</small></span></div>'+
-                '<div><span>Grupa pakowania<small>Pack group</small></span></div>'+
-              '</div>'+
-            '</div>'+
-            '<div class="belleville-cmr-lower">'+
-              '<div class="belleville-cmr-lower-left">'+
-                field(13,'Instrukcje nadawcy','Sender’s instructions',
-                  'Towar zabezpieczyć dołem pasami za belki.','belleville-cmr-f13')+
-                field(14,'Zapłata','Cash on delivery','','belleville-cmr-f14')+
-                field(15,'Postanowienia odnośnie przewoźnego','Instruction as to payement carriage',
-                  'Przewoźne zapłacone/Carriage paid\nPrzewoźne nieopłacone/Carriage forward','belleville-cmr-f15')+
-              '</div>'+
-              '<div class="belleville-cmr-lower-right">'+
-                fees+
-                field(20,'Postanowienia specjalne','Special agreements',agreements,'belleville-cmr-f20')+
-              '</div>'+
-            '</div>'+
-            '<section class="belleville-cmr-issue">'+
-              '<b>21</b>'+
-              '<span>Wystawiono w<small>Established in</small></span>'+
-              '<strong>Belleville-en-Beaujolais</strong>'+
-              '<span>dnia<small>on</small></span>'+
-              '<strong>'+e(date)+'</strong>'+
-            '</section>'+
-            '<div class="belleville-cmr-signatures">'+
-              signature(22,'Podpis i stempel nadawcy','Signature and stamp of the sender')+
-              signature(23,'Podpis i stempel przewoźnika','Signature and stamp of the carrier')+
-              '<section class="belleville-cmr-signature belleville-cmr-received">'+
-                '<div class="belleville-cmr-sign-title"><b>24</b>'+
-                  '<span>Przesyłkę otrzymano<small>Goods received</small></span></div>'+
-                '<div class="belleville-cmr-received-place">'+
-                  '<span>Miejscowość<small>Place</small></span>'+
-                  '<span>dnia<small>on</small></span></div>'+
-                '<div class="belleville-cmr-sign-title belleville-cmr-sign-bottom">'+
-                  '<span>Podpis i stempel odbiorcy<small>Signature and stamp of the consignee</small></span>'+
-                '</div>'+
-              '</section>'+
-            '</div>'+
-            '<footer class="belleville-cmr-footer">'+
-              '<p>Wzór CMR/IRU/Polska z 1976 dla międzynarodowych przewozów drogowych odpowiada ustaleniom, które zostały dokonane przez Międzynarodową Unię Transportu Drogowego/IRU/.</p>'+
-              '<p>The 1976 CMR/IRU/Poland model for international road transport complies with the rules of the International Road Transport Union/IRU/.</p>'+
-            '</footer>'+
-          '</div>'+
-        '</div>'+
-      '</div>'
-    };
-  }
-  window.GPBSBellevilleDocsDemo={render,printHtml,cmrHtml,find:byId,importPz,clearLocal,setTestDocuments};
+  window.GPBSBellevilleDocsDemo={render,printHtml,find:byId,clearLocal,setTestDocuments};
 })();
