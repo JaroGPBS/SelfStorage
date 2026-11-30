@@ -10,7 +10,7 @@
   <link rel="icon" href="/icons/app-icon-192.png?v=8">
   <link rel="stylesheet" href="./panel.css?v=57">
   <script src="./qrcode.min.js?v=1" defer></script>
-  <script src="./panel.js?v=96" defer></script>
+  <script src="./panel.js?v=97" defer></script>
 </head>
 <body>
   <div class="login-wrap" id="loginWrap">
@@ -64,7 +64,7 @@
       </nav>
       <div class="sidebar-footer">
         <div class="role-dot"></div>
-        <div><strong>Administrator</strong><small>Pełny dostęp</small><small class="panel-version" id="panelVersion">Admin v1.02</small></div>
+        <div><strong>Administrator</strong><small>Pełny dostęp</small><small class="panel-version" id="panelVersion">Admin v1.03</small></div>
         <button title="Wyloguj" aria-label="Wyloguj" class="icon-button" id="logoutBtn" type="button">↗</button>
       </div>
     </aside>
@@ -370,6 +370,7 @@
               </table>
             </div>
             <p id="cmrModuleWeightStatus" class="hint" role="status"></p>
+            <button id="cmrWeightMigrate" type="button" class="btn primary" hidden>Przenieś starsze wagi</button>
           </div>
         </section>
         <section id="loadingListPartsView" class="view hidden">
