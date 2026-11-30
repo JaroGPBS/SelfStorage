@@ -319,22 +319,16 @@
         if(part.name)byName.set(String(part.name).trim().toUpperCase(),kg);
       }
       let total=0;
-      const missing=[];
       for(const module of doc.modules||[]){
         const kg=resolveModuleKg(module);
-        if(kg!==undefined&&Number.isFinite(kg)){total+=kg;}
-        else missing.push(module.type+' / '+module.serial);
+        if(kg!==undefined&&Number.isFinite(kg))total+=kg;
       }
       for(const part of doc.parts||[]){
         const kg=bySap.get(String(part.sap||'').toUpperCase())??
           byName.get(String(part.name||'').trim().toUpperCase());
-        if(kg!==undefined){total+=kg*(Number(part.qty)||0);}
-        else missing.push(part.name);
+        if(kg!==undefined)total+=kg*(Number(part.qty)||0);
       }
-      if(missing.length){
-        setWeightNotice('Brakuje wag dla '+missing.length+' pozycji: '+missing.slice(0,5).join(', ')+(missing.length>5?'…':'')+'. Wprowadź pełną wagę ręcznie.');
-        if(!weightManuallyEdited){values.weight='';syncFields();scheduleRender();}
-      }else if(!weightManuallyEdited&&(doc.modules.length||doc.parts.length)){
+      if(!weightManuallyEdited&&((doc.modules||[]).length||(doc.parts||[]).length)){
         values.weight=total.toFixed(2).replace('.',',');
         syncFields();
         scheduleRender();
