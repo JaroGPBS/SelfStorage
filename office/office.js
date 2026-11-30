@@ -1805,7 +1805,7 @@ function markInlinePart(){
 function belleStockParts(parts){
  if(!belTestData)return parts.map(p=>({...p,quantity:null,stock_source:null}));
  const byId=new Map(belTestData.parts.map(p=>[p.key,p])),used=new Set();
- const result=parts.map(p=>{const key='PART:'+p.id;used.add(key);return {...p,quantity:byId.get(key)?.quantity||0,stock_source:'D1'};});
+ const result=parts.map(p=>{const key='PART:'+p.id;used.add(key);return {...p,quantity:byId.has(key)?byId.get(key).quantity:0,stock_source:'D1'};});
  for(const p of belTestData.parts)if(!used.has(p.key))result.push({id:p.key,name:p.name,sap_number:p.sap,quantity:p.quantity,stock_source:'D1',testOnly:true});
  return result;
 }
@@ -2400,22 +2400,25 @@ function syncModuleCategoryButtons(belleville){
 // Temporary, owner-only opening stock import. Source grid is pasted locally, never stored in Git.
 let belOpeningContext=null;
 function openBelOpeningImport(){
- if(!belTestOwner()||!isBellevilleStock()||!belTestData?.openingModulesAvailable)return;
+ const parts=state.stockTab==='parts';
+ if(!belTestOwner()||!isBellevilleStock()||!(parts?belTestData?.openingPartsAvailable:belTestData?.openingModulesAvailable))return;
  const dialog=$('belOpeningDialog');if(dialog.open)return;
- belOpeningContext={user:state.user,rows:null,mapping:null,mappingDigest:null,busy:false};
+ belOpeningContext={user:state.user,parts,rows:null,mapping:null,mappingDigest:null,busy:false};
+ $('belOpeningTitle').textContent=parts?'Import stanu początkowego części':'Import stanu początkowego modułów';
+ $('belOpeningDescription').textContent=parts?'Wybierz plik Belleville_import_czesci.json. System sprawdzi indeksy, SAP i ilości: 114 dodatnich, 74 zerowe (w tym 9 skorygowanych), 10 nieustalonych.':'Wybierz plik Belleville_import_moduly.json. System sprawdzi numery seryjne, statusy i typy: 183 OK i 260 NOK.';
  $('belOpeningFile').value='';$('belOpeningFile').disabled=false;$('belOpeningCancel').disabled=false;
  $('belOpeningMapping').replaceChildren();$('belOpeningStatus').textContent='Wybierz przygotowany plik importu.';
  $('belOpeningSave').disabled=true;
  dialog.showModal();
 }
-function showBelOpeningMapping(mapping){
+function showBelOpeningMapping(mapping,parts=false){
  const table=document.createElement('table');table.className='table';
  const head=table.createTHead().insertRow();
- for(const label of ['Typ z arkusza','Typ w katalogu','OK','NOK']){const th=document.createElement('th');th.textContent=label;head.append(th);}
+ for(const label of (parts?['Indeks z arkusza','Nazwa w katalogu','Stan źródłowy','Stan do importu']:['Typ z arkusza','Typ w katalogu','OK','NOK'])){const th=document.createElement('th');th.textContent=label;head.append(th);}
  const body=table.createTBody();
  for(const m of mapping){
   const row=body.insertRow();
-  for(const value of [m.sourceType,m.group+' / '+m.name,m.ok,m.nok])row.insertCell().textContent=String(value);
+  for(const value of (parts?[m.sourceIndex,m.name,m.sourceQty??'—',m.qty??'—']:[m.sourceType,m.group+' / '+m.name,m.ok,m.nok]))row.insertCell().textContent=String(value);
  }
  $('belOpeningMapping').replaceChildren(table);
 }
@@ -2432,13 +2435,14 @@ $('belOpeningFile').addEventListener('change',async e=>{
  try{
   if(file.size>100000)throw Error('Nieprawidłowy rozmiar pliku.');
   const pack=JSON.parse(await file.text());
-  if(pack?.format!=='GPBS-BELLEVILLE-OPENING-MODULES-v1'||pack.source!=='MagBelleville'||!Array.isArray(pack.rows))throw Error('Wybierz przygotowany plik Belleville_import_moduly.json.');
+  const format=c.parts?'GPBS-BELLEVILLE-OPENING-PARTS-v1':'GPBS-BELLEVILLE-OPENING-MODULES-v1';
+  if(pack?.format!==format||pack.source!=='MagBelleville'||!Array.isArray(pack.rows))throw Error('Wybierz właściwy przygotowany plik importu.');
   const rows=pack.rows;
-  const data=await requestBelOpening('OPENING_MODULES_PREVIEW',rows);
+  const data=await requestBelOpening(c.parts?'OPENING_PARTS_PREVIEW':'OPENING_MODULES_PREVIEW',rows);
   if(c!==belOpeningContext||c.user!==state.user)return;
   c.rows=rows;c.mapping=data.mapping;c.mappingDigest=data.mappingDigest;
-  showBelOpeningMapping(data.mapping);
-  $('belOpeningStatus').textContent='Zgodność ze źródłem potwierdzona: '+data.okCount+' OK + '+data.nokCount+' NOK = '+data.modules+'. Wszystkie typy dopasowane.';
+  showBelOpeningMapping(data.mapping,c.parts);
+  $('belOpeningStatus').textContent=c.parts?'Zgodność ze źródłem potwierdzona: '+data.positions+' pozycji, '+data.total+' szt., '+data.zero+' stanów zerowych, '+data.unknown+' nieustalonych. Skorygowano '+data.corrected+' ujemnych stanów.':'Zgodność ze źródłem potwierdzona: '+data.okCount+' OK + '+data.nokCount+' NOK = '+data.modules+'. Wszystkie typy dopasowane.';
   $('belOpeningSave').disabled=false;
  }catch(error){if(c===belOpeningContext)$('belOpeningStatus').textContent=error.message||'Nie można odczytać pliku.';}
  finally{c.busy=false;if(c===belOpeningContext){$('belOpeningFile').disabled=false;$('belOpeningCancel').disabled=false;$('belOpeningFile').value='';}}
@@ -2452,23 +2456,24 @@ $('belOpeningSave').addEventListener('click',async()=>{
  const controls=[$('belOpeningSave'),$('belOpeningCancel'),$('belOpeningFile')];
  controls.forEach(x=>x.disabled=true);
  try{
-  if(!await window.GPBSDialogs.confirm('Zapisać 443 moduły jako stan początkowy? Operacja nie tworzy PZ ani etykiet.','Import stanu początkowego'))return;
+  if(!await window.GPBSDialogs.confirm(c.parts?'Zapisać stan początkowy 198 części (12428 szt.)? 9 ujemnych stanów zmieni się na zero, 10 pozostanie nieustalonych.':'Zapisać 443 moduły jako stan początkowy? Operacja nie tworzy PZ ani etykiet.','Import stanu początkowego'))return;
   if(c.user!==state.user||!belTestOwner())return;
-  const data=await requestBelOpening('OPENING_MODULES',c.rows,c.mappingDigest);
+  const data=await requestBelOpening(c.parts?'OPENING_PARTS':'OPENING_MODULES',c.rows,c.mappingDigest);
   if(c.user!==state.user||c!==belOpeningContext)return;
   const mapping=new Map(data.mapping.map(x=>[x.sourceType,x.typeId]));
-  c.rows=c.rows.map(m=>({...m,typeId:mapping.get(m.sourceType)}));
-  const rows=c.rows;
+  const rows=c.rows.map(m=>({...m,typeId:mapping.get(m.sourceType)}));
   $('belOpeningDialog').close();await render();
-  if(!belTestData||belTestData.modules.length!==rows.length||!rows.every(m=>belTestData.modules.some(n=>n.serial===m.serial&&n.status===m.status&&n.typeId===m.typeId&&n.sourceType===m.sourceType))){
-   errorBanner('Zapis potwierdzony, ale odczyt kontrolny wymaga ponownej synchronizacji.');
-  }else errorBanner('');
+  const verified=belTestData&&(c.parts?
+    belTestData.parts.length===data.mapping.length&&data.mapping.every(m=>belTestData.parts.some(n=>n.key==='PART:'+m.partId&&n.quantity===m.qty)):
+    belTestData.modules.length===rows.length&&rows.every(m=>belTestData.modules.some(n=>n.serial===m.serial&&n.status===m.status&&n.typeId===m.typeId&&n.sourceType===m.sourceType)));
+  if(!verified)errorBanner('Zapis potwierdzony, ale odczyt kontrolny wymaga ponownej synchronizacji.');
+  else errorBanner('');
  }catch(e){if(c.user===state.user&&c===belOpeningContext)$('belOpeningStatus').textContent=e.message;}
  finally{c.busy=false;if(c===belOpeningContext){controls.forEach(x=>x.disabled=false);$('belOpeningSave').disabled=!c.mappingDigest;if(!$('belOpeningDialog').open)belOpeningContext=null;}}
 });
 $('belOpeningImport').addEventListener('click',openBelOpeningImport);
 function syncBelOpeningImport(){
- $('belOpeningImport').classList.toggle('hidden',!(belTestOwner()&&isBellevilleStock()&&state.stockTab==='modules'&&belTestData?.openingModulesAvailable));
+ $('belOpeningImport').classList.toggle('hidden',!(belTestOwner()&&isBellevilleStock()&&(state.stockTab==='parts'?belTestData?.openingPartsAvailable:state.stockTab==='modules'&&belTestData?.openingModulesAvailable)));
 }
 let belleExportSelection=null;
 function openBellevilleModuleExport(){
