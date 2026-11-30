@@ -1244,6 +1244,7 @@ function renderMenu(){
 }
 function showOfficePreview(type,key,label,warehouseContext=null){
   resetInlinePart();
+  if(type==='operation'&&warehouseContext?.warehouseKey==='belleville'&&['pz','wz'].includes(key))window.GPBSBellevilleDocsDemo?.resetSort();
   if(type==='warehouse'){
     // Unconnected French warehouses use exactly the same stock layout as Tychy.
     // No D1 request or invented stock quantities are made for a layout-only entry.
@@ -5207,6 +5208,15 @@ document.addEventListener('click',async e=>{
   const supplyPrint=e.target.closest('[data-bel-service-print]');
   if(supplyPrint&&isBellevilleTeamSupplyDemo()){
     openBellevilleTeamSupplyDemoPrint(supplyPrint.dataset.belServicePrint);
+    return;
+  }
+  const docSort=e.target.closest('[data-bel-doc-sort]');
+  if(docSort&&isBellevilleDemoDocuments()){
+    const key=docSort.dataset.belDocSort;
+    if(window.GPBSBellevilleDocsDemo.sortBy(key)){
+      drawBellevilleDemoDocuments();
+      $('tableArea').querySelector('[data-bel-doc-sort="'+key+'"]')?.focus({preventScroll:true});
+    }
     return;
   }
   const demoToggle=e.target.closest('[data-belleville-demo-toggle]');
