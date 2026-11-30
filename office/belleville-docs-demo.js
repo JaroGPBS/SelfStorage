@@ -4,11 +4,11 @@
   const escape=value=>String(value??'').replace(/[&<>"']/g,char=>({
     '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'
   })[char]);
-  let documents=[];
+  let documents=[],sortKey='id',sortDirection='desc';
   const activeDocs=()=>documents;
   const setTestDocuments=docs=>{documents=Array.isArray(docs)?docs:[];};
   const byId=id=>activeDocs().find(doc=>doc.id===id)||null;
-  function clearLocal(){documents=[];}
+  function clearLocal(){documents=[];resetSort();}
   const related=doc=>doc.visit
     ?activeDocs().find(item=>item.visit===doc.visit&&item.direction!==doc.direction):null;
   const groupModules=modules=>{
@@ -102,12 +102,34 @@
     ].join(' ').toLocaleLowerCase('pl');
     return haystack.includes(term);
   };
+  const sortFields={id:'desc',week:'desc',route:'asc',date:'desc',modules:'desc',parts:'desc',worker:'asc'};
+  function resetSort(){sortKey='id';sortDirection='desc';}
+  function sortBy(key){
+    if(!Object.hasOwn(sortFields,key))return false;
+    sortDirection=sortKey===key?(sortDirection==='asc'?'desc':'asc'):sortFields[key];
+    sortKey=key;return true;
+  }
+  const collator=new Intl.Collator('pl',{numeric:true,sensitivity:'base'});
+  const byNumber=(a,b)=>collator.compare(b.id,a.id);
+  function compareDocs(a,b){
+    const value=d=>sortKey==='modules'?d.modules.length:sortKey==='parts'?d.parts.length:
+      sortKey==='date'?(d.date?d.date+' '+d.time:''):sortKey==='week'?Number(d.week||0):String(d[sortKey]??'');
+    const x=value(a),y=value(b);
+    if(sortKey==='date'&&Boolean(x)!==Boolean(y))return x?-1:1;
+    const comparison=typeof x==='number'?x-y:collator.compare(x,y);
+    return comparison*(sortDirection==='asc'?1:-1)||byNumber(a,b);
+  }
+  function sortHeader(key,label){
+    const active=sortKey===key,next=active?(sortDirection==='asc'?'desc':'asc'):sortFields[key];
+    const hint='Sortuj: '+label+' — '+(next==='asc'?'rosnąco':'malejąco');
+    return '<th'+(active?' aria-sort="'+(sortDirection==='asc'?'ascending':'descending')+'"':'')+'><button type="button" class="bel-doc-sort'+(active?' is-active':'')+'" data-bel-doc-sort="'+key+'" title="'+escape(hint)+'" aria-label="'+escape(hint)+'"><span>'+escape(label)+'</span><span class="bel-doc-sort-arrow" aria-hidden="true">'+(active?(sortDirection==='asc'?'↑':'↓'):'↕')+'</span></button></th>';
+  }
   function render(view,search,expanded){
     const direction=view==='wz'?'WZ':'PZ';
     const documents=activeDocs().filter(d=>d.direction===direction);
     const list=documents
       .filter(d=>matches(d,String(search||'').trim().toLocaleLowerCase('pl')))
-      .sort((a,b)=>b.date.localeCompare(a.date)||b.time.localeCompare(a.time));
+      .sort(compareDocs);
     const rows=list.map(doc=>{
       const isExpanded=expanded===doc.id;
       const comment=doc.comment&&doc.comment!=='-'
@@ -142,9 +164,9 @@
       html:'<div class="belleville-doc-demo">'+
         '<div class="belleville-doc-table-scroll">'+
         '<table class="table belleville-doc-table"><thead><tr>'+
-        '<th>Numer '+direction+'</th><th>Tydz.</th><th>Trasa</th>'+
-        '<th>Data i godzina</th><th>Moduły</th><th>Części</th>'+
-        '<th>'+(direction==='PZ'?'Przyjął':'Wydał')+'</th><th></th><th></th>'+
+        sortHeader('id','Numer '+direction)+sortHeader('week','Tydz.')+sortHeader('route','Trasa')+
+        sortHeader('date','Data i godzina')+sortHeader('modules','Moduły')+sortHeader('parts','Części')+
+        sortHeader('worker',direction==='PZ'?'Przyjął':'Wydał')+'<th></th><th></th>'+
         (direction==='WZ'?'<th></th>':'')+
         '</tr></thead><tbody>'+rows+'</tbody></table></div></div>',
       shown:list.length,total:documents.length
@@ -235,5 +257,5 @@
       '</div>'
     };
   }
-  window.GPBSBellevilleDocsDemo={render,printHtml,find:byId,clearLocal,setTestDocuments};
+  window.GPBSBellevilleDocsDemo={render,printHtml,find:byId,clearLocal,setTestDocuments,resetSort,sortBy};
 })();
