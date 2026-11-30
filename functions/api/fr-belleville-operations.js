@@ -124,7 +124,7 @@ export async function onRequestGet({request,env}){
   const rows=await read(env.DB,u);
   const catalogue=await listModuleCatalog(env.DB);
   const projection=projectBelleville(rows);
-  return workerJson({ok:true,production:true,...projection,moduleCatalogue:{groups:catalogue.groups,types:catalogue.types},modules:projection.modules.map(m=>{const t=resolveCatalogueModule(catalogue,m);return {...m,catalogueTypeId:t?.id||null};})});
+  return workerJson({ok:true,production:true,openingModulesAvailable:owner(u)&&rows.length===0,...projection,moduleCatalogue:{groups:catalogue.groups,types:catalogue.types},modules:projection.modules.map(m=>{const t=resolveCatalogueModule(catalogue,m);return {...m,catalogueTypeId:t?.id||null};})});
  }catch(e){return fail('Nie udało się odczytać danych Belleville.',503);}
 }
 export async function onRequestPost({request,env}){
@@ -136,9 +136,31 @@ export async function onRequestPost({request,env}){
   const b=JSON.parse(raw);
   if(!b||typeof b!=='object')return fail('Nieprawidłowe dane.');
   if(b.kind==='RESET')return fail('Czyszczenie danych produkcyjnych jest niedozwolone.',403);
-  const u=await verifyWorkerSession(request,env)||(['COMMENT','LABELS','MODULE_CORRECTION'].includes(b.kind)?await verifyRememberSession(request,env):null);
-  if(!await allowed(env.DB,u)||!(['COMMENT','MODULE_CORRECTION'].includes(b.kind)?owner(u)&&u.apps?.office:b.kind==='LABELS'?u.apps?.office:u.apps?.mobile))return fail('Brak uprawnień do operacji Belleville.',403);
+  const u=await verifyWorkerSession(request,env)||(['COMMENT','LABELS','MODULE_CORRECTION','OPENING_MODULES'].includes(b.kind)?await verifyRememberSession(request,env):null);
+  if(!await allowed(env.DB,u)||!(['COMMENT','MODULE_CORRECTION','OPENING_MODULES'].includes(b.kind)?owner(u)&&u.apps?.office:b.kind==='LABELS'?u.apps?.office:u.apps?.mobile))return fail('Brak uprawnień do operacji Belleville.',403);
   await ensure(env.DB);
+  if(b.kind==='OPENING_MODULES'){
+   // An owner-approved, single atomic event. Do not manufacture receipt or inventory records.
+   const rows=await read(env.DB);
+   if(rows.length)return fail('Ewidencja Belleville nie jest pusta. Import stanu początkowego zablokowany.',409);
+   const catalogue=await listModuleCatalog(env.DB),byId=new Map(catalogue.types.map(t=>[t.id,t]));
+   const source=array(b.rows,1000),seen=new Set(),mapped=new Map();
+   const excluded=new Set(['22/5027251PL','25/LSX35052980EU']);
+   const opening=source.map(raw=>{
+    const m=mod(raw),t=byId.get(raw.typeId);
+    if(raw.serial!==m.serial||!t||!Number(t.active)||excluded.has(m.serial)||seen.has(m.serial))throw Error('Nieprawidłowy, powtórzony lub wykluczony moduł: '+m.serial);
+    const sourceType=str(raw.sourceType,60,true);
+    if(mapped.has(sourceType)&&mapped.get(sourceType)!==t.id)throw Error('Niejednolite przypisanie typu '+sourceType);
+    mapped.set(sourceType,t.id);seen.add(m.serial);
+    return {...m,type:t.scannerLabel,typeId:t.id,sourceType};
+   });
+   if(opening.length!==443||opening.filter(m=>m.status==='OK').length!==183||opening.filter(m=>m.status==='NOK').length!==260)throw Error('Niezgodna liczba modułów: oczekiwano 183 OK i 260 NOK.');
+   const e={...await meta(env.DB,u),kind:'OPENING_MODULES',source:'MagBelleville',rows:opening};
+   projectBelleville([{seq:1,payload:e}]);
+   const result=await env.DB.prepare("INSERT OR IGNORE INTO belleville_operations(owner,request_id,payload) SELECT ?,?,? WHERE NOT EXISTS (SELECT 1 FROM belleville_operations)").bind(u.id,'OPENING_MODULES:MagBelleville:2026-11-30',JSON.stringify(e)).run();
+   if(!result.meta?.changes)return fail('W międzyczasie zapisano dane. Import nie został wykonany.',409);
+   return workerJson({ok:true,modules:opening.length,okCount:183,nokCount:260});
+  }
   if(b.kind==='MODULE_CORRECTION'){
    const action=str(b.action,10,true),requestId=str(b.requestId,80,true);
    if(!['ADD','EDIT','DELETE'].includes(action)||!/^[-a-zA-Z0-9]{16,80}$/.test(requestId))return fail('Nieprawidłowa korekta.');
