@@ -137,7 +137,7 @@ export async function onRequestPost({request,env}){
    const id='MODULE_CORRECTION:'+requestId;
    const comment=action==='ADD'?'':str(b.comment,2000);
    const fingerprint=JSON.stringify([action,b.before??null,b.after??null,...(comment?[comment]:[])]);
-   const output=projection=>workerJson({ok:true,...projection,moduleCatalogue:{groups:catalogue.groups,types:catalogue.types},modules:projection.modules.map(m=>({...m,catalogueTypeId:resolveCatalogueModule(catalogue,m)?.id||null}))});
+   const output=projection=>workerJson({ok:true,production:true,...projection,moduleCatalogue:{groups:catalogue.groups,types:catalogue.types},modules:projection.modules.map(m=>({...m,catalogueTypeId:resolveCatalogueModule(catalogue,m)?.id||null}))});
    const replay=rows.find(r=>r.owner===u.id&&r.request_id===id);
    if(replay)return JSON.parse(replay.payload).fingerprint===fingerprint?output(stock):fail('Ten identyfikator korekty został już użyty.',409);
    let before=null,after=null;
@@ -228,6 +228,7 @@ export async function onRequestPost({request,env}){
    if(existing)return JSON.parse(existing.payload).fingerprint===fingerprint?workerJson({ok:true,replayed:true,warnings:eventWarnings(projectBelleville(await read(env.DB)),existing.seq)}):fail('Ten zapis już istnieje, lecz dane robocze się różnią. Sprawdź Office.',409);
    return fail('Stan magazynu zmienił się. Ponów zapis.',409);
   }
-  return workerJson({ok:true,warnings});
+  const actualSeq=Number(result.meta?.last_row_id||last+1);
+  return workerJson({ok:true,warnings:actualSeq===last+1?warnings:eventWarnings(projectBelleville([...rows,{seq:actualSeq,payload:e}]),actualSeq)});
  }catch(e){return fail(e?.message||'Nie zapisano danych Belleville.');}
 }
