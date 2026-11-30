@@ -9,11 +9,12 @@ import {
 
 import {cmrTemplateStatus,cmrTemplatePdf} from '../../lib/cmr-template.js';
 import {cmrPublicFields,stampCmrPdf} from '../../lib/cmr-belleville-stamp.js';
+import {bellevilleDocumentExists} from '../../lib/belleville-ledger.js';
 
 const WINDOW_MS=60*60*1000;
 const MAX_PDF=6*1024*1024;
 const MAX_FIELDS=240000;
-const WZ_ID=/^WZ-[A-Z0-9-]{1,64}$/;
+const WZ_ID=/^WZ-\d{4,15}$/;
 const allowedRoles=new Set(['ADMIN','KIEROWNIK','KOORDYNATOR','MAGAZYNIER']);
 const fail=(message,status=400)=>workerJson({ok:false,error:message},status);
 
@@ -25,7 +26,7 @@ async function authorize(request,env){
   return user;
 }
 async function ensureTable(db){
-  await db.prepare('CREATE TABLE IF NOT EXISTS cmr_belleville_documents ('+
+  await db.prepare('CREATE TABLE IF NOT EXISTS cmr_belleville_live_documents ('+
     'document_id TEXT PRIMARY KEY,'+
     'started_at_ms INTEGER NOT NULL,'+
     'locked_at_ms INTEGER NOT NULL,'+
@@ -38,7 +39,7 @@ async function ensureTable(db){
 async function getRow(db,id){
   return db.prepare('SELECT document_id,started_at_ms,locked_at_ms,object_key,'+
     'size_bytes,fields_json,revision,updated_at_ms '+
-    'FROM cmr_belleville_documents WHERE document_id=?').bind(id).first();
+    'FROM cmr_belleville_live_documents WHERE document_id=?').bind(id).first();
 }
 function publicRecord(row,now){
   if(!row)return null;
@@ -48,16 +49,6 @@ function publicRecord(row,now){
     locked:now>=Number(row.locked_at_ms),
     fields:cmrPublicFields(JSON.parse(row.fields_json))
   };
-}
-async function testDocumentExists(db,id){
-  if(!id.startsWith('WZ-TEST-'))return true;
-  const match=/^WZ-TEST-(\d+)$/.exec(id);if(!match)return false;
-  const table=await db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='belleville_acceptance_test'").first();
-  if(!table)return false;
-  const row=await db.prepare('SELECT payload FROM belleville_acceptance_test WHERE seq=?').bind(Number(match[1])).first();
-  if(!row)return false;
-  const e=JSON.parse(row.payload),op=e.operations?.WZ;
-  return e.kind==='VISIT'&&Boolean(op?.modules?.length||op?.parts?.length);
 }
 function documentId(request){
   return new URL(request.url).searchParams.get('documentId')||'';
@@ -82,7 +73,7 @@ export async function onRequestGet({request,env}){
   if(!WZ_ID.test(id))return fail('Nieprawidłowy numer WZ.');
   const view=new URL(request.url).searchParams.get('view')||'status';
   try{
-    if(!await testDocumentExists(env.DB,id))return fail('Nie znaleziono WZ.',404);
+    if(!await bellevilleDocumentExists(env.DB,id,'WZ'))return fail('Nie znaleziono WZ.',404);
     await ensureTable(env.DB);
     const row=await getRow(env.DB,id);
     if(view==='status'){
@@ -135,7 +126,7 @@ export async function onRequestPost({request,env}){
   const raw=String(form.get('fields')||'');
   const file=form.get('pdf');
   if(!WZ_ID.test(id))return fail('Nieprawidłowy numer WZ.');
-  if(!await testDocumentExists(env.DB,id))return fail('Nie znaleziono WZ.',404);
+  if(!await bellevilleDocumentExists(env.DB,id,'WZ'))return fail('Nie znaleziono WZ.',404);
   if(!Number.isSafeInteger(revision)||revision<0)return fail('Nieprawidłowa wersja CMR.');
   if(raw.length<2||raw.length>MAX_FIELDS)return fail('Nieprawidłowe dane CMR.',413);
   if(!file||typeof file.arrayBuffer!=='function'||
@@ -168,7 +159,7 @@ export async function onRequestPost({request,env}){
   }
   const cleanFields=JSON.stringify(cmrPublicFields(fields));
   let reserved=false,uploaded=false,stored=false;
-  const objectKey='cmr/belleville/'+id+'/'+crypto.randomUUID()+'.pdf';
+  const objectKey='cmr/belleville/live/'+id+'/'+crypto.randomUUID()+'.pdf';
   let previous=null;
   try{
     await ensureTable(env.DB);
@@ -191,12 +182,12 @@ export async function onRequestPost({request,env}){
     const writtenAt=Date.now();
     let outcome;
     if(previous){
-      outcome=await env.DB.prepare('UPDATE cmr_belleville_documents SET '+
+      outcome=await env.DB.prepare('UPDATE cmr_belleville_live_documents SET '+
         'object_key=?,size_bytes=?,fields_json=?,revision=revision+1,updated_at_ms=? '+
         'WHERE document_id=? AND revision=? AND locked_at_ms>?')
         .bind(objectKey,bytes.byteLength,cleanFields,writtenAt,id,revision,writtenAt).run();
     }else{
-      outcome=await env.DB.prepare('INSERT OR IGNORE INTO cmr_belleville_documents '+
+      outcome=await env.DB.prepare('INSERT OR IGNORE INTO cmr_belleville_live_documents '+
         '(document_id,started_at_ms,locked_at_ms,object_key,size_bytes,'+
         'fields_json,revision,updated_at_ms) VALUES (?,?,?,?,?,?,1,?)')
         .bind(id,writtenAt,writtenAt+WINDOW_MS,objectKey,bytes.byteLength,cleanFields,writtenAt).run();
