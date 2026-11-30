@@ -10417,3 +10417,9 @@
 #officeHelpInstructionEdit:focus{outline:2px solid #8da7c3;outline-offset:1px}
 .office-help-editor-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:8px}
 #officeHelpContent p+p{margin-top:5px}
+
+/* Compact sortable document table headers, no separate toolbar. */
+.belleville-doc-table .bel-doc-sort{display:inline-flex;align-items:center;justify-content:center;gap:4px;padding:0;border:0;background:transparent;color:inherit;font:inherit;letter-spacing:inherit;text-transform:inherit;white-space:nowrap;cursor:pointer}
+.belleville-doc-table .bel-doc-sort-arrow{font-size:13px;line-height:1;opacity:.5}
+.belleville-doc-table .bel-doc-sort.is-active .bel-doc-sort-arrow,.belleville-doc-table .bel-doc-sort:hover .bel-doc-sort-arrow{opacity:1}
+.belleville-doc-table .bel-doc-sort:focus-visible{outline:2px solid currentColor;outline-offset:3px;border-radius:2px}
