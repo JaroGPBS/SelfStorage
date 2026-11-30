@@ -249,10 +249,10 @@
               '<div></div><div></div><div></div><div></div>'+
             '</div></div>'+
           '<div class="doc-print-signatures">'+
-            signature(incoming?'Przekazujący — kierowca':'Wydający — magazynier',
-              incoming?doc.driver:doc.worker)+
-            signature(incoming?'Przyjmujący — magazynier':'Odbierający — kierowca',
-              incoming?doc.worker:doc.driver)+
+            signature(incoming?'Przyjmujący — magazynier':'Wydający — magazynier',
+              doc.worker)+
+            signature(incoming?'Przekazujący — kierowca':'Odbierający — kierowca',
+              doc.driver)+
           '</div>'+
         '</div>'+
       '</div>'
