@@ -2774,6 +2774,10 @@
     const tbody=$('cmrModuleWeightRows');
     tbody.replaceChildren();
     const weights=new Map((data.weights||[]).map(w=>[w.moduleType,w.weightKg]));
+    const migration=new Map((data.migration||[]).map(m=>[m.moduleType,m]));
+    const automatic=[...migration.values()].filter(m=>m.automatic).length;
+    $('cmrWeightMigrate').hidden=!automatic;
+    $('cmrWeightMigrate').textContent='Przenieś starsze wagi ('+automatic+')';
     // Display the catalogue as sections with one group header, followed by
     // short module names. Keep the full D1 key (e.g. INDOOR - CU) unchanged.
     const types=[...new Set([...(data.types||[]),...weights.keys()])];
@@ -2782,8 +2786,8 @@
     suggestions.replaceChildren();
     for(const type of types){
       const separator=type.indexOf(' - ');
-      const category=separator>=0?type.slice(0,separator):'STARSZE WPISY';
-      const moduleName=separator>=0?type.slice(separator+3):type;
+      const category=migration.has(type)?'STARSZE WPISY':separator>=0?type.slice(0,separator):'STARSZE WPISY';
+      const moduleName=migration.has(type)?type:separator>=0?type.slice(separator+3):type;
       if(!groups.has(category))groups.set(category,[]);
       groups.get(category).push({type,moduleName});
       const opt=document.createElement('option');
@@ -2813,6 +2817,20 @@
           $('cmrModuleWeightValue').focus();
         });
         action.append(edit);
+        const pending=migration.get(type);
+        if(pending&&!pending.automatic){
+          const select=document.createElement('select');
+          select.setAttribute('aria-label','Docelowy typ dla '+type);
+          select.append(new Option('Wybierz właściwy typ',''));
+          for(const target of pending.targets){const opt=new Option(target+(weights.has(target)?' ('+weights.get(target)+' kg)':''),target);opt.disabled=weights.has(target)&&weights.get(target)!==pending.weightKg;select.append(opt);}
+          const move=document.createElement('button');move.type='button';move.className='btn mini';move.textContent='Przenieś';move.disabled=true;
+          select.onchange=()=>{move.disabled=!select.value;};
+          move.onclick=async()=>{if(!select.value)return;const target=select.value;
+            if(!await confirmAction({title:'Przenieść wagę '+type+'?',description:pending.weightKg+' kg → '+target+'. Stary wpis zostanie usunięty po zachowaniu wartości.',confirmLabel:'Przenieś'}))return;
+            move.disabled=true;try{const result=await post({action:'cmrModuleWeightMigrate',choice:{source:type,target,weightKg:pending.weightKg}});await refreshCmrModuleWeights();message(result.moved?'Waga przeniesiona.':'Wpis zmienił się. Sprawdź listę.',result.moved?'success':'info');}catch(error){message(error.message,'error');}finally{move.disabled=false;}};
+          if(pending.targets.length)action.append(select,move);
+          else{const note=document.createElement('small');note.textContent='Brak jednoznacznego typu w katalogu wag.';action.append(note);}
+        }
         if(weights.has(type)){
           const del=document.createElement('button');
           del.type='button';del.className='btn mini ghost';del.textContent='Usuń wagę';
@@ -2832,7 +2850,7 @@
         }
       }
     }
-    $('cmrModuleWeightStatus').textContent='Zapisane w D1 · '+weights.size+' typów z wagą.';
+    $('cmrModuleWeightStatus').textContent='Zapisane w D1 · '+weights.size+' typów z wagą.'+(migration.size?' Starsze wpisy: '+migration.size+', do automatycznego przeniesienia: '+automatic+'. Pozostałe wymagają wskazania typu lub porównania wag.':'');
   }
   async function saveCmrModuleWeight(event){
     event.preventDefault();
@@ -2894,6 +2912,9 @@
     $('moduleCatalogAddGroup').addEventListener('click',()=>openModuleCatalogEditor('group'));
     $('modulePrefixForm').addEventListener('submit',saveModulePrefix);
     $('cmrModuleWeightForm').addEventListener('submit',saveCmrModuleWeight);
+    $('cmrWeightMigrate').addEventListener('click',async()=>{const btn=$('cmrWeightMigrate');if(btn.disabled)return;
+      if(!await confirmAction({title:'Przenieść starsze wagi?',description:'Jednoznaczne wpisy zostaną przeniesione i usunięte. Istniejące różne wagi i niejednoznaczne typy pozostaną bez zmian.',confirmLabel:'Przenieś wagi'}))return;
+      btn.disabled=true;try{const result=await post({action:'cmrModuleWeightMigrate'});await refreshCmrModuleWeights();message('Przeniesiono: '+result.moved+'. Pozostało starszych wpisów: '+result.remaining+'.','success');}catch(error){message(error.message,'error');}finally{btn.disabled=false;}});
     $('loadingListPartAdd').addEventListener('click',()=>openLoadingPartEditor());
     $('loadingListPartForm').addEventListener('submit',saveLoadingPartEntry);
     $('loadingListPartSearch').addEventListener('input',renderLoadingPartChoices);
