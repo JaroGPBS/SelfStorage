@@ -1,359 +1,536 @@
-/* GPBS Storage — practical Office instructions.
-   Each view has its own entry; update it whenever its workflow changes. */
+/* GPBS Storage — practical Office instructions. */
 window.GPBSOfficeHelp={
-  carriers:{
-    title:'Przewoźnicy — Belleville',
-    sections:[
-      {title:'Do czego służy ta zakładka?',text:'Tutaj znajduje się wspólna lista firm transportowych. Zapisane dane wykorzystujemy przy przygotowywaniu dokumentów CMR, aby nie wpisywać za każdym razem nazwy, adresu oraz danych tekstowych do pola 23 CMR.'},
-      {title:'Dodawanie i edycja',items:[
-        'Kliknij „+ Dodaj przewoźnika”, wpisz nazwę i adres firmy oraz opcjonalne dane do pola 23 CMR, a następnie kliknij „Zapisz”.',
-        'Aby poprawić dane, wybierz firmę z listy po lewej stronie, zmień potrzebne informacje i zapisz.',
-        'Przycisk „Usuń przewoźnika” usuwa wybraną firmę po potwierdzeniu.'
-      ]},
-      {title:'Dane do pola 23 CMR',items:[
-        'W polu „Dane do pola 23 CMR (opcjonalnie)” wpisz lub wklej zwykły tekst zawierający dane identyfikacyjne przewoźnika, np. nazwę, adres i NIP. Możesz użyć kilku wierszy (maksymalnie 400 znaków).',
-        'Kliknij „Zapisz”, aby zachować dane. Aby je zmienić lub usunąć, popraw albo wyczyść tekst i ponownie zapisz.',
-        'W Wydaniach (WZ) otwórz CMR i wybierz przewoźnika. Nazwa i adres trafiają do pola 16, a osobny zapisany tekst do pola 23. Puste pole pozostawia miejsce na podpis bez dodatkowego tekstu.',
-        'Tekst jest wyśrodkowany, a czcionka dopasowuje się do dostępnego miejsca. Jeśli treść jest za długa, skróć ją w katalogu przewoźników i otwórz ponownie CMR. Sprawdź podgląd przed wydrukiem.',
-        'Nie używamy już obrazów pieczątek przewoźników. Kierowca składa odręczny podpis w pozostawionym miejscu. Zarchiwizowane, zablokowane dokumenty CMR pozostają bez zmian.'
-      ]},
-      {title:'Uprawnienia',text:'Na koncie administratora JJ możesz dodawać, edytować i usuwać przewoźników oraz zmieniać ich dane do pola 23 CMR. Pozostali uprawnieni użytkownicy Office Francja mogą korzystać z zapisanych danych, ale nie mogą ich edytować.'}
+  "carriers": {
+    "title": "Przewoźnicy — Belleville",
+    "sections": [
+      {
+        "title": "Do czego służy ta zakładka?",
+        "text": "Tutaj znajduje się wspólna lista firm transportowych. Zapisane dane wykorzystujemy przy przygotowywaniu dokumentów CMR, aby nie wpisywać za każdym razem nazwy, adresu oraz danych tekstowych do pola 23 CMR."
+      },
+      {
+        "title": "Dodawanie i edycja",
+        "items": [
+          "Kliknij „+ Dodaj przewoźnika”, wpisz nazwę i adres firmy oraz opcjonalne dane do pola 23 CMR, a następnie kliknij „Zapisz”.",
+          "Aby poprawić dane, wybierz firmę z listy po lewej stronie, zmień potrzebne informacje i zapisz.",
+          "Przycisk „Usuń przewoźnika” usuwa wybraną firmę po potwierdzeniu."
+        ]
+      },
+      {
+        "title": "Dane do pola 23 CMR",
+        "items": [
+          "W polu „Dane do pola 23 CMR (opcjonalnie)” wpisz lub wklej zwykły tekst zawierający dane identyfikacyjne przewoźnika, np. nazwę, adres i NIP. Możesz użyć kilku wierszy (maksymalnie 400 znaków).",
+          "Kliknij „Zapisz”, aby zachować dane. Aby je zmienić lub usunąć, popraw albo wyczyść tekst i ponownie zapisz.",
+          "W Wydaniach (WZ) otwórz CMR i wybierz przewoźnika. Nazwa i adres trafiają do pola 16, a osobny zapisany tekst do pola 23. Puste pole pozostawia miejsce na podpis bez dodatkowego tekstu.",
+          "Tekst jest wyśrodkowany, a czcionka dopasowuje się do dostępnego miejsca. Jeśli treść jest za długa, skróć ją w katalogu przewoźników i otwórz ponownie CMR. Sprawdź podgląd przed wydrukiem.",
+          "Nie używamy już obrazów pieczątek przewoźników. Kierowca składa odręczny podpis w pozostawionym miejscu. Zarchiwizowane, zablokowane dokumenty CMR pozostają bez zmian."
+        ]
+      },
+      {
+        "title": "Uprawnienia",
+        "text": "Na koncie administratora JJ możesz dodawać, edytować i usuwać przewoźników oraz zmieniać ich dane do pola 23 CMR. Pozostali uprawnieni użytkownicy Office Francja mogą korzystać z zapisanych danych, ale nie mogą ich edytować."
+      }
     ]
   },
-  bellevilleLabels:{
-    title:'Druk etykiet — Belleville',
-    sections:[
-      {title:'Do czego służy ta zakładka?',text:'Przygotowywanie i drukowanie etykiet modułów OK i NOK oraz części magazynowych. Po lewej wybierasz pozycje i ilości, a w podglądzie sprawdzasz wygląd etykiet przed wydrukiem. Wydruk sam w sobie nie zmienia stanów magazynowych.'},
-      {title:'Moduły — kolejka wydruku',items:[
-        'W zakładce „Moduły” wyświetlane są pozycje oczekujące na wydruk: data przyjęcia, typ, numer seryjny i status OK lub NOK.',
-        'Zaznacz pojedyncze moduły lub użyj „Zaznacz wszystkie” i „Odznacz wszystkie”. Podgląd oraz liczba etykiet aktualizują się po zmianie wyboru.',
-        'Aby ponownie wydrukować etykietę modułu, wpisz jego numer seryjny w wyszukiwarce wewnątrz zakładki Moduły. Wybierz „+ Dodaj do wydruku” przy znalezionej pozycji. Moduł będący już w kolejce ma oznaczenie „Na liście”.'
-      ]},
-      {title:'Wydruk modułów OK i NOK',items:[
-        'NOK: „Drukuj etykiety” otwiera wydruk A4 poziomo, po cztery etykiety na stronie (układ 2 × 2). Etykieta zawiera logo, datę przyjęcia, numer trasy, typ, S/N, status NOK oraz QR z numerem seryjnym.',
-        'OK: „Drukuj QR OK” otwiera oddzielny wydruk A4 pionowo. Etykiety zawierają QR i numer seryjny; trzy w rzędzie, maksymalnie 21 na stronie. Po każdej stronie etykiet generowana jest strona z liniami do taśmy dwustronnej. Podgląd pokazuje wyłącznie przód.',
-        'Jeżeli wybrano moduły obu statusów, wykonaj oba wydruki. Ustaw odpowiednią orientację, format A4, skalę 100% oraz wyłącz nagłówki i stopki przeglądarki. Dla QR OK użyj druku dwustronnego, jeżeli chcesz uzyskać linie na odwrocie.'
-      ]},
-      {title:'Zatwierdzanie wydruku modułów',items:[
-        'Po sprawdzeniu, że wszystkie wybrane etykiety rzeczywiście zostały wydrukowane, kliknij „Zatwierdź wydruk” i potwierdź komunikat. Zaznaczone pozycje znikną z kolejki oczekujących.',
-        'Samo otwarcie okna drukowania nie zatwierdza etykiet. Jeśli druk został anulowany lub nie powiódł się, nie zatwierdzaj kolejki.',
-        'Usunięcie pozycji z kolejki nie usuwa modułu z ewidencji. Ponowny wydruk jest dostępny przez wyszukiwanie S/N.'
-      ]},
-      {title:'Etykiety części',items:[
-        'W zakładce „Etykiety części” znajduje się katalog części Belleville. W kolumnie „Do wydruku” podaj liczbę kopii dla wybranych części (od 0 do 20). Zero lub puste pole usuwa pozycję z kolejki. Enter zatwierdza ilość i przechodzi do następnego pola.',
-        'Możesz również otworzyć szczegóły części w stanach magazynowych Belleville i użyć „Dodaj do druku”. Każde kliknięcie dodaje jedną kopię, maksymalnie 20.',
-        'Do wydruku wymagany jest indeks GPBS. Etykieta zawiera nazwę, indeks, QR z indeksem, logo oraz zdjęcie, jeśli jest dostępne. Wydruk: A4 poziomo, cztery etykiety na stronie.',
-        'Kliknij „Drukuj etykiety” po sprawdzeniu podglądu. Kolejka części nie jest automatycznie czyszczona po wydruku; zmień ilości, aby przygotować następny zestaw. Kolumna „Ostatni wydruk” nie prowadzi obecnie historii.'
-      ]},
-      {title:'Stan wdrożenia i zapis danych',text:'Katalog części jest rzeczywisty i odczytywany z danych Belleville lub wspólnego katalogu FR. Lista modułów korzysta obecnie z danych demonstracyjnych lub testowych, a nie z pełnej produkcyjnej ewidencji przyjęć. Kolejka demonstracyjna modułów jest zapisywana lokalnie w przeglądarce; w trybie testowym dodanie lub zatwierdzenie pozycji zapisuje status kolejki w danych testowych. Wybieranie etykiet, ustawianie ilości i podgląd nie zapisują stanów magazynowych. Kolejka części pozostaje w pamięci bieżącej sesji.'}
+  "bellevilleLabels": {
+    "title": "Druk etykiet — Belleville",
+    "sections": [
+      {
+        "title": "Do czego służy ta zakładka?",
+        "text": "Przygotowywanie i drukowanie etykiet modułów OK i NOK oraz części magazynowych. Po lewej wybierasz pozycje i ilości, a w podglądzie sprawdzasz wygląd etykiet przed wydrukiem. Wydruk sam w sobie nie zmienia stanów magazynowych."
+      },
+      {
+        "title": "Moduły — kolejka wydruku",
+        "items": [
+          "W zakładce „Moduły” wyświetlane są pozycje oczekujące na wydruk: data przyjęcia, typ, numer seryjny i status OK lub NOK.",
+          "Zaznacz pojedyncze moduły lub użyj „Zaznacz wszystkie” i „Odznacz wszystkie”. Podgląd oraz liczba etykiet aktualizują się po zmianie wyboru.",
+          "Aby ponownie wydrukować etykietę modułu, wpisz jego numer seryjny w wyszukiwarce wewnątrz zakładki Moduły. Wybierz „+ Dodaj do wydruku” przy znalezionej pozycji. Moduł będący już w kolejce ma oznaczenie „Na liście”."
+        ]
+      },
+      {
+        "title": "Wydruk modułów OK i NOK",
+        "items": [
+          "NOK: „Drukuj etykiety” otwiera wydruk A4 poziomo, po cztery etykiety na stronie (układ 2 × 2). Etykieta zawiera logo, datę przyjęcia, numer trasy, typ, S/N, status NOK oraz QR z numerem seryjnym.",
+          "OK: „Drukuj QR OK” otwiera oddzielny wydruk A4 pionowo. Etykiety zawierają QR i numer seryjny; trzy w rzędzie, maksymalnie 21 na stronie. Po każdej stronie etykiet generowana jest strona z liniami do taśmy dwustronnej. Podgląd pokazuje wyłącznie przód.",
+          "Jeżeli wybrano moduły obu statusów, wykonaj oba wydruki. Ustaw odpowiednią orientację, format A4, skalę 100% oraz wyłącz nagłówki i stopki przeglądarki. Dla QR OK użyj druku dwustronnego, jeżeli chcesz uzyskać linie na odwrocie."
+        ]
+      },
+      {
+        "title": "Zatwierdzanie wydruku modułów",
+        "items": [
+          "Po sprawdzeniu, że wszystkie wybrane etykiety rzeczywiście zostały wydrukowane, kliknij „Zatwierdź wydruk” i potwierdź komunikat. Zaznaczone pozycje znikną z kolejki oczekujących.",
+          "Samo otwarcie okna drukowania nie zatwierdza etykiet. Jeśli druk został anulowany lub nie powiódł się, nie zatwierdzaj kolejki.",
+          "Usunięcie pozycji z kolejki nie usuwa modułu z ewidencji. Ponowny wydruk jest dostępny przez wyszukiwanie S/N."
+        ]
+      },
+      {
+        "title": "Etykiety części",
+        "items": [
+          "W zakładce „Etykiety części” znajduje się katalog części Belleville. W kolumnie „Do wydruku” podaj liczbę kopii dla wybranych części (od 0 do 20). Zero lub puste pole usuwa pozycję z kolejki. Enter zatwierdza ilość i przechodzi do następnego pola.",
+          "Możesz również otworzyć szczegóły części w stanach magazynowych Belleville i użyć „Dodaj do druku”. Każde kliknięcie dodaje jedną kopię, maksymalnie 20.",
+          "Do wydruku wymagany jest indeks GPBS. Etykieta zawiera nazwę, indeks, QR z indeksem, logo oraz zdjęcie, jeśli jest dostępne. Wydruk: A4 poziomo, cztery etykiety na stronie.",
+          "Kliknij „Drukuj etykiety” po sprawdzeniu podglądu. Kolejka części nie jest automatycznie czyszczona po wydruku; zmień ilości, aby przygotować następny zestaw. Kolumna „Ostatni wydruk” nie prowadzi obecnie historii."
+        ]
+      },
+      {
+        "title": "Zapis danych",
+        "text": "Katalog części jest odczytywany z danych Belleville lub wspólnego katalogu FR. Lista modułów korzysta z ewidencji przyjęć Belleville. Dodanie lub zatwierdzenie pozycji zapisuje status kolejki w D1. Wybieranie etykiet, ustawianie ilości i podgląd nie zapisują stanów magazynowych. Kolejka części pozostaje w pamięci bieżącej sesji."
+      }
     ]
   },
-  bellevilleOrders:{
-    title:'Do zamówienia — Belleville',
-    sections:[
-      {title:'Do czego służy ta zakładka?',text:'Kontrola zapasów części Belleville i przygotowywanie zapotrzebowania dla biura. Możesz określić indywidualne minimum każdej części, sprawdzić, które pozycje wymagają uzupełnienia, i ręcznie przygotować listę ilości do zamówienia. Zakładka nie składa zamówienia u dostawcy ani nie zmienia stanów magazynowych.'},
-      {title:'Kolumny i wyszukiwanie',items:[
-        'Indeks SAP i Nazwa części — identyfikacja pozycji z katalogu.',
-        'Stan aktualny — ilość części z wczytanych danych magazynowych; kreska oznacza brak danych o stanie. W aktualnym trybie testowym ilości pochodzą z testowej ewidencji Belleville.',
-        'Minimum — indywidualny próg uzupełnienia zapasu, zapisany oddzielnie od stanów magazynowych.',
-        'Status — automatyczna informacja na podstawie minimum i aktualnego stanu.',
-        'Zamówić — ilość, którą samodzielnie wpisujesz do projektu zamówienia.',
-        'Wyszukiwarka filtruje po indeksie SAP, nazwie lub tekście statusu. Filtrowanie nie usuwa już wpisanych ilości, a dokument obejmuje także wybrane pozycje niewidoczne pod aktualnym filtrem.'
-      ]},
-      {title:'Minimum i statusy',items:[
-        'Wpisz minimum jako liczbę całkowitą od 0 do 99999. Enter lub opuszczenie zmienionego pola zatwierdza zapis w D1. Puste pole usuwa ustawione minimum; zero jest prawidłowym minimum, a nie pustą wartością.',
-        'Do zamówienia (czerwony) — stan jest równy minimum lub niższy.',
-        'Stan OK (zielony) — stan jest większy od minimum.',
-        'Według potrzeb (niebieski) — minimum nie zostało ustawione.',
-        'Brak danych o stanie (szary) — minimum jest ustawione, ale aktualna ilość nie jest dostępna.',
-        'Minimum nie wylicza automatycznie ilości do zamówienia. Możesz zamówić również część ze statusem Stan OK lub Według potrzeb.'
-      ]},
-      {title:'Przygotowanie zamówienia',items:[
-        'W kolumnie „Zamówić” wpisz potrzebne ilości (od 0 do 99999 sztuk). Zero lub puste pole usuwa pozycję z projektu. Uwzględniane są wyłącznie ilości większe od zera.',
-        'Licznik „Do zamówienia” pokazuje liczbę wybranych pozycji, a nie sumę sztuk. Przyciski eksportu odblokowują się po wpisaniu co najmniej jednej dodatniej ilości; e-mail wymaga dodatkowego uprawnienia.',
-        'Kopiuj zamówienie — kopiuje listę SAP, nazw i ilości do schowka. Jeżeli kopiowanie jest niedostępne, pojawia się pole tekstowe do ręcznego skopiowania.',
-        'Generuj PDF — otwiera podgląd projektu zamówienia z logo GPBS, magazynem oraz tabelą SAP, nazw i ilości. Użyj funkcji drukowania i zapisu jako PDF.',
-        'Generuj e-mail — na koncie administratora JJ otwiera przygotowanie wiadomości z PDF-em w załączniku. Uzupełnij odbiorcę, sprawdź temat i treść, zapisz wiadomość EML, a następnie otwórz i wyślij ją ręcznie w Outlooku. Sam przycisk nie wysyła poczty.'
-      ]},
-      {title:'Zapis danych, dostęp i aktualny tryb testowy',items:[
-        'Katalog części i ustawienia minimów korzystają z D1. Aktualnie widoczne ilości w trybie testowym są pobierane z ewidencji testowej Belleville; nie należy traktować ich jako potwierdzonych stanów produkcyjnych.',
-        'Minimum jest ustawieniem magazynu i części, zapisywanym w osobnej tabeli D1. Zmiana progu nie zmienia ilości w magazynie. Minima nie są wydzielone jako testowe.',
-        'Edycja minimum wymaga uprawnień do części i rzeczywistego magazynu Belleville. Bez dostępnego magazynu system korzysta ze wspólnego katalogu FR i nie umożliwia edycji minimów. Pozycje wyłącznie testowe bez identyfikatora rzeczywistej części mogą nie pozwolić na zapis minimum.',
-        'Ilości zamówienia, wyszukiwanie, licznik i przygotowanie dokumentu działają lokalnie. Projekt pozostaje w pamięci bieżącej sesji i jest zachowany przy ponownym wczytaniu katalogu w tym samym zakresie konta i magazynu, ale odświeżenie całej aplikacji usuwa projekt. Wygenerowanie dokumentu nie czyści ilości.',
-        'Nie ma jeszcze historii zamówień ani automatycznego śledzenia realizacji. Zapis minimum to jedyny zapis ustawień z tej zakładki; przygotowanie zamówienia nie tworzy PZ ani WZ.'
-      ]}
+  "bellevilleOrders": {
+    "title": "Do zamówienia — Belleville",
+    "sections": [
+      {
+        "title": "Do czego służy ta zakładka?",
+        "text": "Kontrola zapasów części Belleville i przygotowywanie zapotrzebowania dla biura. Możesz określić indywidualne minimum każdej części, sprawdzić, które pozycje wymagają uzupełnienia, i ręcznie przygotować listę ilości do zamówienia. Zakładka nie składa zamówienia u dostawcy ani nie zmienia stanów magazynowych."
+      },
+      {
+        "title": "Kolumny i wyszukiwanie",
+        "items": [
+          "Indeks SAP i Nazwa części — identyfikacja pozycji z katalogu.",
+          "Stan aktualny — ilość części z wczytanych danych magazynowych; kreska oznacza brak danych o stanie. Ilości pochodzą z ewidencji Belleville.",
+          "Minimum — indywidualny próg uzupełnienia zapasu, zapisany oddzielnie od stanów magazynowych.",
+          "Status — automatyczna informacja na podstawie minimum i aktualnego stanu.",
+          "Zamówić — ilość, którą samodzielnie wpisujesz do projektu zamówienia.",
+          "Wyszukiwarka filtruje po indeksie SAP, nazwie lub tekście statusu. Filtrowanie nie usuwa już wpisanych ilości, a dokument obejmuje także wybrane pozycje niewidoczne pod aktualnym filtrem."
+        ]
+      },
+      {
+        "title": "Minimum i statusy",
+        "items": [
+          "Wpisz minimum jako liczbę całkowitą od 0 do 99999. Enter lub opuszczenie zmienionego pola zatwierdza zapis w D1. Puste pole usuwa ustawione minimum; zero jest prawidłowym minimum, a nie pustą wartością.",
+          "Do zamówienia (czerwony) — stan jest równy minimum lub niższy.",
+          "Stan OK (zielony) — stan jest większy od minimum.",
+          "Według potrzeb (niebieski) — minimum nie zostało ustawione.",
+          "Brak danych o stanie (szary) — minimum jest ustawione, ale aktualna ilość nie jest dostępna.",
+          "Minimum nie wylicza automatycznie ilości do zamówienia. Możesz zamówić również część ze statusem Stan OK lub Według potrzeb."
+        ]
+      },
+      {
+        "title": "Przygotowanie zamówienia",
+        "items": [
+          "W kolumnie „Zamówić” wpisz potrzebne ilości (od 0 do 99999 sztuk). Zero lub puste pole usuwa pozycję z projektu. Uwzględniane są wyłącznie ilości większe od zera.",
+          "Licznik „Do zamówienia” pokazuje liczbę wybranych pozycji, a nie sumę sztuk. Przyciski eksportu odblokowują się po wpisaniu co najmniej jednej dodatniej ilości; e-mail wymaga dodatkowego uprawnienia.",
+          "Kopiuj zamówienie — kopiuje listę SAP, nazw i ilości do schowka. Jeżeli kopiowanie jest niedostępne, pojawia się pole tekstowe do ręcznego skopiowania.",
+          "Generuj PDF — otwiera podgląd projektu zamówienia z logo GPBS, magazynem oraz tabelą SAP, nazw i ilości. Użyj funkcji drukowania i zapisu jako PDF.",
+          "Generuj e-mail — na koncie administratora JJ otwiera przygotowanie wiadomości z PDF-em w załączniku. Uzupełnij odbiorcę, sprawdź temat i treść, zapisz wiadomość EML, a następnie otwórz i wyślij ją ręcznie w Outlooku. Sam przycisk nie wysyła poczty."
+        ]
+      },
+      {
+        "title": "Zapis danych i dostęp",
+        "items": [
+          "Katalog części, stany Belleville i ustawienia minimów korzystają z D1.",
+          "Minimum jest ustawieniem magazynu i części, zapisywanym w osobnej tabeli D1. Zmiana progu nie zmienia ilości w magazynie.",
+          "Edycja minimum wymaga uprawnień do części i rzeczywistego magazynu Belleville. Bez dostępnego magazynu system korzysta ze wspólnego katalogu FR i nie umożliwia edycji minimów. Pozycje bez identyfikatora katalogowego mogą nie pozwolić na zapis minimum.",
+          "Ilości zamówienia, wyszukiwanie, licznik i przygotowanie dokumentu działają lokalnie. Projekt pozostaje w pamięci bieżącej sesji i jest zachowany przy ponownym wczytaniu katalogu w tym samym zakresie konta i magazynu, ale odświeżenie całej aplikacji usuwa projekt. Wygenerowanie dokumentu nie czyści ilości.",
+          "Nie ma jeszcze historii zamówień ani automatycznego śledzenia realizacji. Zapis minimum to jedyny zapis ustawień z tej zakładki; przygotowanie zamówienia nie tworzy PZ ani WZ."
+        ]
+      }
     ]
   },
-  bellevilleSupply:{
-    title:'Zaopatrzenie ekipy — Belleville',
-    sections:[
-      {title:'Do czego służy ta zakładka?',text:'Historia wizyt ekip w magazynie Belleville. Jedna wizyta ZE (np. ZE-0001) obejmuje zarówno zwroty części przez ekipę do magazynu, jak i wydanie części magazynowych ekipie. Nie trzeba szukać tych operacji w dwóch osobnych dokumentach. W Office ta zakładka służy do przeglądania, wyszukiwania i wydruku wizyt.'},
-      {title:'Lista wizyt',items:[
-        'Nr — numer dokumentu ZE. Ikona ołówka oznacza, że wizyta zawiera komentarz.',
-        'Tydzień, Data i godzina — informacje o terminie wizyty.',
-        'Ekipa — zespół, który zwrócił lub odebrał części.',
-        'Przyjęto (zielony) i Wydano (niebieski) — liczba różnych pozycji z dodatnią ilością w danym kierunku, a nie liczba sztuk. Ta sama część może być przyjęta i wydana podczas jednej wizyty.',
-        'Obsługiwał — pracownik magazynu obsługujący wizytę.',
-        'Licznik w prawym górnym rogu pokazuje liczbę wizyt; przy aktywnym filtrze pokazuje liczbę wyników i wszystkich wczytanych wizyt.',
-        'Wyszukiwarka obejmuje numer dokumentu, datę, ekipę, magazyniera, magazyn, SAP, nazwę części, komentarz oraz dane rozbieżności. Wynik wyszukiwania pokazuje całą pasującą wizytę.'
-      ]},
-      {title:'Szczegóły wizyty',items:[
-        'Kliknij „Szczegóły”, aby rozwinąć listę części. „Zwiń” zamyka szczegóły; jednocześnie rozwinięta jest jedna wizyta.',
-        'W tabeli szczegółów widać SAP, nazwę części, liczbę sztuk przyjętych i wydanych. Kreska (—) oznacza, że danej części nie przyjęto lub nie wydano podczas wizyty. Wiersz RAZEM sumuje sztuki osobno dla przyjęć i wydań.',
-        'Komentarz z wizyty, jeżeli istnieje, znajduje się obok tabeli części. Nieprawidłowości są wyświetlane osobno, wraz z wyjaśnieniem i informacją o osobie, która je zapisała.'
-      ]},
-      {title:'Rozbieżności magazynowe',items:[
-        'Jeżeli zapis wizyty zawiera nieprawidłowości, np. wydano więcej części, niż wynosił stan przed wydaniem, system pokazuje szczegóły rozbieżności.',
-        'Administrator JJ może użyć „Wyjaśnij” w powiadomieniach i zapisać osobne wyjaśnienie. Wyjaśnienie nie zastępuje zwykłego komentarza ani nie zmienia ilości na dokumencie.',
-        'Po zapisaniu wyjaśnienia powiadomienie o oczekującej rozbieżności znika, a treść pozostaje w szczegółach wizyty i na wydruku.'
-      ]},
-      {title:'Drukowanie dokumentu ZE',items:[
-        'Przycisk „Drukuj” otwiera podgląd A4 w pionie. Dokument zawiera logo GPBS, numer ZE, magazyn, tydzień, datę, ekipę i pracownika obsługującego.',
-        'Wydruk obejmuje wszystkie pozycje, ilości przyjęte i wydane, podsumowanie liczby pozycji, oddzielne nieprawidłowości oraz komentarz, jeśli występują.',
-        'Na dole pozostaje miejsce na odręczne uwagi i podpisy magazyniera oraz przedstawiciela ekipy. W oknie drukowania można wydrukować dokument lub zapisać go jako PDF.',
-        'Aktualne wydruki są oznaczone jako wzór i dane fikcyjne; nie są rzeczywistymi dokumentami magazynowymi.'
-      ]},
-      {title:'Dane testowe i synchronizacja',items:[
-        'Aktualnie historia korzysta z wydzielonej ewidencji D1 TEST Belleville; przy braku dostępu do niej może pojawić się wizyta pokazowa. Nie jest to produkcyjna historia zaopatrzenia.',
-        'Panel danych testowych umożliwia odświeżenie. Administrator JJ może również wyczyścić wszystkie dane testowe Belleville; to nie jest usunięcie tylko jednej wizyty. Dane rzeczywiste pozostają bez zmian.',
-        'Wyszukiwanie, licznik, rozwijanie szczegółów i druk pracują na wczytanych danych lokalnie. Odczyt danych odbywa się przy wejściu do zakładki lub jej odświeżeniu; zapis wyjaśnienia jest odrębną operacją w D1 TEST.'
-      ]}
+  "bellevilleSupply": {
+    "title": "Zaopatrzenie ekipy — Belleville",
+    "sections": [
+      {
+        "title": "Do czego służy ta zakładka?",
+        "text": "Historia wizyt ekip w magazynie Belleville. Jedna wizyta ZE (np. ZE-0001) obejmuje zarówno zwroty części przez ekipę do magazynu, jak i wydanie części magazynowych ekipie. Nie trzeba szukać tych operacji w dwóch osobnych dokumentach. W Office ta zakładka służy do przeglądania, wyszukiwania i wydruku wizyt."
+      },
+      {
+        "title": "Lista wizyt",
+        "items": [
+          "Nr — numer dokumentu ZE. Ikona ołówka oznacza, że wizyta zawiera komentarz.",
+          "Tydzień, Data i godzina — informacje o terminie wizyty.",
+          "Ekipa — zespół, który zwrócił lub odebrał części.",
+          "Przyjęto (zielony) i Wydano (niebieski) — liczba różnych pozycji z dodatnią ilością w danym kierunku, a nie liczba sztuk. Ta sama część może być przyjęta i wydana podczas jednej wizyty.",
+          "Obsługiwał — pracownik magazynu obsługujący wizytę.",
+          "Licznik w prawym górnym rogu pokazuje liczbę wizyt; przy aktywnym filtrze pokazuje liczbę wyników i wszystkich wczytanych wizyt.",
+          "Wyszukiwarka obejmuje numer dokumentu, datę, ekipę, magazyniera, magazyn, SAP, nazwę części, komentarz oraz dane rozbieżności. Wynik wyszukiwania pokazuje całą pasującą wizytę."
+        ]
+      },
+      {
+        "title": "Szczegóły wizyty",
+        "items": [
+          "Kliknij „Szczegóły”, aby rozwinąć listę części. „Zwiń” zamyka szczegóły; jednocześnie rozwinięta jest jedna wizyta.",
+          "W tabeli szczegółów widać SAP, nazwę części, liczbę sztuk przyjętych i wydanych. Kreska (—) oznacza, że danej części nie przyjęto lub nie wydano podczas wizyty. Wiersz RAZEM sumuje sztuki osobno dla przyjęć i wydań.",
+          "Komentarz z wizyty, jeżeli istnieje, znajduje się obok tabeli części. Nieprawidłowości są wyświetlane osobno, wraz z wyjaśnieniem i informacją o osobie, która je zapisała."
+        ]
+      },
+      {
+        "title": "Rozbieżności magazynowe",
+        "items": [
+          "Jeżeli zapis wizyty zawiera nieprawidłowości, np. wydano więcej części, niż wynosił stan przed wydaniem, system pokazuje szczegóły rozbieżności.",
+          "Administrator JJ może użyć „Wyjaśnij” w powiadomieniach i zapisać osobne wyjaśnienie. Wyjaśnienie nie zastępuje zwykłego komentarza ani nie zmienia ilości na dokumencie.",
+          "Po zapisaniu wyjaśnienia powiadomienie o oczekującej rozbieżności znika, a treść pozostaje w szczegółach wizyty i na wydruku."
+        ]
+      },
+      {
+        "title": "Drukowanie dokumentu ZE",
+        "items": [
+          "Przycisk „Drukuj” otwiera podgląd A4 w pionie. Dokument zawiera logo GPBS, numer ZE, magazyn, tydzień, datę, ekipę i pracownika obsługującego.",
+          "Wydruk obejmuje wszystkie pozycje, ilości przyjęte i wydane, podsumowanie liczby pozycji, oddzielne nieprawidłowości oraz komentarz, jeśli występują.",
+          "Na dole pozostaje miejsce na odręczne uwagi i podpisy magazyniera oraz przedstawiciela ekipy. W oknie drukowania można wydrukować dokument lub zapisać go jako PDF."
+        ]
+      },
+      {
+        "title": "Dane i synchronizacja",
+        "items": [
+          "Historia korzysta z ewidencji D1 Belleville.",
+          "Użyj synchronizacji Office, aby pobrać zmiany zapisane na innym urządzeniu.",
+          "Wyszukiwanie, licznik, rozwijanie szczegółów i druk pracują na wczytanych danych lokalnie. Odczyt danych odbywa się przy wejściu do zakładki lub jej odświeżeniu; zapis wyjaśnienia jest odrębną operacją w D1."
+        ]
+      }
     ]
   },
-  bellevilleInventory:{
-    title:'Inwentaryzacje — Belleville',
-    sections:[
-      {title:'Do czego służy ta zakładka?',text:'Tutaj możesz przeglądać historię zapisanych inwentaryzacji części i modułów w magazynie Belleville. Jest to podgląd wyników, a nie formularz do przeprowadzenia nowej inwentaryzacji. Najnowsze zapisy znajdują się na górze listy.'},
-      {title:'Lista inwentaryzacji',items:[
-        'Numer — identyfikator inwentaryzacji. W aktualnej ewidencji testowej numery części zaczynają się od INV-PART-TEST-, a modułów od INV-TEST-.',
-        'Data i godzina — termin zapisania inwentaryzacji.',
-        'Typ — Części lub Moduły, zależnie od zakresu inwentaryzacji.',
-        'Wykonał — osoba, która wykonała i zapisała inwentaryzację.',
-        'Pozycje — liczba części (wierszy z indeksami) lub modułów (wierszy z numerami seryjnymi) uwzględnionych w inwentaryzacji. W przypadku części nie jest to suma sztuk.',
-        'Licznik na dole tabeli pokazuje liczbę inwentaryzacji pasujących do aktualnego wyszukiwania.'
-      ]},
-      {title:'Wyszukiwanie i szczegóły',items:[
-        'Wyszukiwarka pozwala znaleźć inwentaryzację według numeru, daty, osoby wykonującej lub danych zapisanych pozycji, np. indeksu SAP, nazwy części, typu modułu lub numeru seryjnego.',
-        'Kliknij „Szczegóły” przy wybranej inwentaryzacji, aby rozwinąć tabelę wyników. Kliknij „Zwiń”, aby ją zamknąć. Jednocześnie można rozwinąć jedną inwentaryzację.',
-        'Jeżeli wyszukiwanie nie znajduje pasujących zapisów lub historia jest pusta, tabela pokazuje komunikat „Brak inwentaryzacji”. Wyczyść pole wyszukiwania, aby ponownie zobaczyć całą wczytaną historię.'
-      ]},
-      {title:'Inwentaryzacja części',items:[
-        'Indeks SAP i Część — identyfikacja policzonej części.',
-        'Przed — ilość zapisana w ewidencji przed inwentaryzacją.',
-        'Policzono — ilość wpisana jako wynik liczenia.',
-        'Różnica — ilość policzona minus ilość zapisana przed inwentaryzacją. Przykład: przed 10 szt., policzono 8 szt., różnica −2 szt.',
-        'Wartość ujemna oznacza niedobór, dodatnia nadwyżkę, a zero zgodność policzonej ilości ze stanem zapisanym wcześniej.',
-        'Zapis inwentaryzacji aktualizuje stan wskazanych części w ewidencji testowej. Samo otwarcie szczegółów nie zmienia stanów.'
-      ]},
-      {title:'Inwentaryzacja modułów',items:[
-        'Tabela szczegółów pokazuje typ modułu, numer seryjny i stan OK lub NOK zapisany podczas inwentaryzacji.',
-        'Jeden wiersz odpowiada jednemu modułowi. Jest to lista modułów uwzględnionych w danej inwentaryzacji, a nie aktualny stan magazynu na dzień przeglądania historii.',
-        'Zapisana inwentaryzacja modułów zastępuje wcześniejszą listę modułów w ewidencji testowej Belleville. Otwarcie historii nie zmienia tej listy.',
-        'Obecny widok szczegółów modułów nie pokazuje oddzielnego porównania modułów dodanych i brakujących.'
-      ]},
-      {title:'Dane testowe i synchronizacja',items:[
-        'Historia w tej zakładce korzysta obecnie z wydzielonej ewidencji D1 TEST Belleville. Wyniki inwentaryzacji testowych nie zmieniają rzeczywistych stanów magazynowych.',
-        'Przycisk „Odśwież” w panelu danych testowych ponownie pobiera dane. Możesz również użyć synchronizacji Office.',
-        'Administrator JJ ma możliwość wyczyszczenia wszystkich danych testowych Belleville. Ta operacja usuwa nie tylko historię inwentaryzacji, lecz także pozostałe dane testowe magazynu. Wymaga potwierdzenia.',
-        'Wyszukiwanie i rozwijanie szczegółów odbywają się lokalnie, na wcześniej pobranych danych, bez kolejnego odczytu D1. Przeglądanie historii nie zapisuje danych.'
-      ]}
+  "bellevilleInventory": {
+    "title": "Inwentaryzacje — Belleville",
+    "sections": [
+      {
+        "title": "Do czego służy ta zakładka?",
+        "text": "Tutaj możesz przeglądać historię zapisanych inwentaryzacji części i modułów w magazynie Belleville. Jest to podgląd wyników, a nie formularz do przeprowadzenia nowej inwentaryzacji. Najnowsze zapisy znajdują się na górze listy."
+      },
+      {
+        "title": "Lista inwentaryzacji",
+        "items": [
+          "Numer — identyfikator inwentaryzacji. Numery części zaczynają się od INV-PART-, a modułów od INV-.",
+          "Data i godzina — termin zapisania inwentaryzacji.",
+          "Typ — Części lub Moduły, zależnie od zakresu inwentaryzacji.",
+          "Wykonał — osoba, która wykonała i zapisała inwentaryzację.",
+          "Pozycje — liczba części (wierszy z indeksami) lub modułów (wierszy z numerami seryjnymi) uwzględnionych w inwentaryzacji. W przypadku części nie jest to suma sztuk.",
+          "Licznik na dole tabeli pokazuje liczbę inwentaryzacji pasujących do aktualnego wyszukiwania."
+        ]
+      },
+      {
+        "title": "Wyszukiwanie i szczegóły",
+        "items": [
+          "Wyszukiwarka pozwala znaleźć inwentaryzację według numeru, daty, osoby wykonującej lub danych zapisanych pozycji, np. indeksu SAP, nazwy części, typu modułu lub numeru seryjnego.",
+          "Kliknij „Szczegóły” przy wybranej inwentaryzacji, aby rozwinąć tabelę wyników. Kliknij „Zwiń”, aby ją zamknąć. Jednocześnie można rozwinąć jedną inwentaryzację.",
+          "Jeżeli wyszukiwanie nie znajduje pasujących zapisów lub historia jest pusta, tabela pokazuje komunikat „Brak inwentaryzacji”. Wyczyść pole wyszukiwania, aby ponownie zobaczyć całą wczytaną historię."
+        ]
+      },
+      {
+        "title": "Inwentaryzacja części",
+        "items": [
+          "Indeks SAP i Część — identyfikacja policzonej części.",
+          "Przed — ilość zapisana w ewidencji przed inwentaryzacją.",
+          "Policzono — ilość wpisana jako wynik liczenia.",
+          "Różnica — ilość policzona minus ilość zapisana przed inwentaryzacją. Przykład: przed 10 szt., policzono 8 szt., różnica −2 szt.",
+          "Wartość ujemna oznacza niedobór, dodatnia nadwyżkę, a zero zgodność policzonej ilości ze stanem zapisanym wcześniej.",
+          "Zapis inwentaryzacji aktualizuje stan wskazanych części w ewidencji. Samo otwarcie szczegółów nie zmienia stanów."
+        ]
+      },
+      {
+        "title": "Inwentaryzacja modułów",
+        "items": [
+          "Tabela szczegółów pokazuje typ modułu, numer seryjny i stan OK lub NOK zapisany podczas inwentaryzacji.",
+          "Jeden wiersz odpowiada jednemu modułowi. Jest to lista modułów uwzględnionych w danej inwentaryzacji, a nie aktualny stan magazynu na dzień przeglądania historii.",
+          "Zapisana inwentaryzacja modułów zastępuje wcześniejszą listę modułów w ewidencji Belleville. Otwarcie historii nie zmienia tej listy.",
+          "Obecny widok szczegółów modułów nie pokazuje oddzielnego porównania modułów dodanych i brakujących."
+        ]
+      },
+      {
+        "title": "Dane i synchronizacja",
+        "items": [
+          "Historia korzysta z ewidencji D1 Belleville. Zapisane inwentaryzacje aktualizują stany magazynowe.",
+          "Synchronizacja Office ponownie pobiera aktualne dane.",
+          "Wyszukiwanie i rozwijanie szczegółów odbywają się lokalnie, na wcześniej pobranych danych, bez kolejnego odczytu D1. Przeglądanie historii nie zapisuje danych."
+        ]
+      }
     ]
   },
-  bellevilleIssues:{
-    title:'Wydania (WZ) — Belleville',
-    sections:[
-      {title:'Do czego służy ta zakładka?',text:'Historia wydań zewnętrznych modułów i części z magazynu Belleville, np. załadunku samochodu na trasę. Dokument WZ powstaje po zapisaniu operacji wydania w aplikacji magazynowej. Office umożliwia przeglądanie dokumentów, przygotowanie wydruku WZ i CMR. Nie służy do ponownego wydawania towaru ani edycji zapisanych ilości.'},
-      {title:'Lista dokumentów WZ',items:[
-        'Numer WZ — identyfikator dokumentu. Obecne dokumenty testowe mają numery WZ-TEST-XXXX. Ikona ołówka informuje o dodatkowym komentarzu zapisanym w dokumencie.',
-        'Tydz. — numer tygodnia, w którym wykonano operację. Trasa — oznaczenie trasy transportowej.',
-        'Data i godzina — termin wydania. Najnowsze dokumenty znajdują się na górze.',
-        'Moduły — łączna liczba wydanych modułów w sztukach. Części — liczba pozycji na liście części, nie suma wydanych sztuk.',
-        'Wydał — magazynier lub inny uprawniony pracownik, który zapisał wydanie.',
-        'Licznik na dole pokazuje liczbę dokumentów pasujących do wyszukiwania oraz liczbę wszystkich wczytanych dokumentów WZ.'
-      ]},
-      {title:'Wyszukiwanie i szczegóły',items:[
-        'Możesz szukać według numeru WZ, tygodnia, trasy, daty w formacie RRRR-MM-DD, godziny, przewoźnika, kierowcy, tablicy rejestracyjnej, pracownika, typu lub numeru seryjnego modułu, indeksu SAP, nazwy części, komentarza i informacji o rozbieżnościach.',
-        'Wyszukiwarka pokazuje cały pasujący dokument, nawet gdy wpisany numer seryjny lub część dotyczy tylko jednej pozycji.',
-        'Kliknij „Szczegóły”, aby rozwinąć dokument; „Zwiń” zamyka jego podgląd. Jednocześnie rozwinięty jest jeden dokument.',
-        'W szczegółach widać przewoźnika, kierowcę, pracownika wydającego, pojazd, naczepę, datę i dodatkowe informacje.',
-        'Moduły są pogrupowane według typu i statusu, a każda grupa zawiera liczbę sztuk i numery seryjne. Status pochodzi z zapisu wydania, a nie z aktualnego stanu magazynowego. Status NIEUSTALONY może wystąpić, gdy modułu nie było w ewidencji.',
-        'Części są wyświetlane osobno: indeks SAP, nazwa i liczba wydanych sztuk. Jeśli podczas tej samej wizyty zapisano również przyjęcie, przycisk „Zobacz powiązaną PZ” pozwala przejść do odpowiedniego dokumentu przyjęcia.'
-      ]},
-      {title:'Rozbieżności magazynowe',items:[
-        'Wydanie testowe może zawierać rozbieżności, np. wydano więcej części, niż było w ewidencji, lub moduł nie znajdował się na stanie. Przy wydaniu ponad stan ilość części w ewidencji testowej nie spada poniżej zera.',
-        'Nieprawidłowości są wyświetlane oddzielnie od zwykłego komentarza. Administrator JJ może użyć „Wyjaśnij” w powiadomieniach i zapisać osobne wyjaśnienie. Zapis wyjaśnienia nie zmienia ilości na WZ.',
-        'Po zapisaniu wyjaśnienia powiadomienie znika; treść wyjaśnienia pozostaje w szczegółach i na wydruku.'
-      ]},
-      {title:'Drukowanie dokumentu WZ',items:[
-        'Kliknij „Drukuj” w wierszu dokumentu lub „Podgląd wydruku WZ” w szczegółach. Otworzy się podgląd dokumentu Wydanie zewnętrzne w formacie A4.',
-        'Wydruk zawiera logo GPBS, numer WZ, trasę, tydzień, datę, dane transportowe, listę modułów i części, nieprawidłowości z wyjaśnieniami oraz dodatkowe informacje.',
-        'Na dole pozostaje miejsce na odręczne uwagi i podpis magazyniera oraz kierowcy. W oknie drukowania możesz wydrukować dokument lub zapisać go jako PDF.',
-        'Dokumenty WZ-TEST są oznaczone jako dane fikcyjne. Wysyłka e-mail dla dokumentów testowych jest niedostępna. Nie używaj testowego wydruku jako rzeczywistego dokumentu magazynowego.'
-      ]},
-      {title:'Przygotowanie CMR',items:[
-        'Kliknij „CMR” przy wybranym WZ. Podgląd korzysta z aktywnego szablonu PDF, ustawionego w panelu Admin → Szablony dokumentów.',
-        'Numer WZ, trasa, lista wydawanych modułów i części oraz liczba modułów są uzupełniane z dokumentu WZ. Data załadunku i wystawienia w nowym CMR przyjmują bieżącą datę — sprawdź jej zgodność z rzeczywistym załadunkiem.',
-        'Wpisz odbiorcę (pole 2) i miejsce dostawy (pole 3). Możesz również wkleić dwie kolumny skopiowane z Excela i kliknąć „Wstaw adresy do CMR”.',
-        'Wybierz przewoźnika z katalogu Belleville. Nazwa, adres, kierowca oraz rejestracje pojazdu i naczepy składają się na pole 16. Osobne dane tekstowe zapisane w katalogu przewoźników trafiają do pola 23; pozostaje miejsce na odręczny podpis.',
-        'Możesz poprawić treść pola 16, wykaz modułów i części oraz wagę brutto. Waga jest obliczana na podstawie dostępnych wag katalogowych modułów i części. Brakująca waga pozycji nie jest obecnie sygnalizowana, dlatego automatyczna suma może być niepełna. Zweryfikuj wagę przed wydrukiem.',
-        'Sprawdź cały podgląd, odbiorcę, adres dostawy, numery seryjne, ilości, wagę, daty i dane przewoźnika. Jeżeli tekst nie mieści się w polu, system blokuje wydruk i wskazuje pola do poprawy.'
-      ]},
-      {title:'Zapis CMR, poprawki i ponowny wydruk',items:[
-        'Pierwsze „Zapisz i drukuj” zapisuje PDF w archiwum R2 oraz dane i termin blokady w D1. Od pierwszego zapisu rozpoczyna się 60 minut na poprawki, nawet jeśli anulujesz systemowe okno drukowania.',
-        'W tym czasie można poprawić dane i użyć „Zapisz poprawkę i drukuj”. Ponowny wydruk bez zmian korzysta z zapisanego PDF, a poprawki nie przedłużają terminu blokady.',
-        'Po 60 minutach edycja zostaje zablokowana. Przycisk „Drukuj” umożliwia ponowny wydruk ostatniego zapisanego PDF. Nie można nadpisać zablokowanego dokumentu przez zmianę katalogu przewoźników ani szablonu.',
-        'Zapis i wydruk są wstrzymane, jeśli nie można sprawdzić stanu dokumentu, przygotować poprawnego podglądu lub zapisać archiwum R2. CMR dla WZ-TEST ma oznaczenie TEST — NIE DO TRANSPORTU, a wysyłka e-mail jest ukryta.'
-      ]},
-      {title:'Dane testowe i synchronizacja',items:[
-        'Aktualna historia wydań Belleville korzysta z wydzielonej ewidencji D1 TEST. Zapis wydania wpływa wyłącznie na testowe stany; przeglądanie i druk WZ nie zmieniają ilości.',
-        'Użyj „Odśwież” w panelu danych testowych lub synchronizacji Office, aby pobrać aktualne dokumenty. Wyszukiwanie i rozwijanie szczegółów działają na wcześniej wczytanej liście. CMR dodatkowo wymaga połączenia z serwerem do pobrania ustawień, sprawdzenia blokady, przygotowania podglądu i archiwizacji.',
-        'Administrator JJ może wyczyścić wszystkie dane testowe Belleville po potwierdzeniu. Nie jest to usuwanie pojedynczego WZ; operacja obejmuje także pozostałe dane testowe magazynu i testowe CMR.'
-      ]}
+  "bellevilleIssues": {
+    "title": "Wydania (WZ) — Belleville",
+    "sections": [
+      {
+        "title": "Do czego służy ta zakładka?",
+        "text": "Historia wydań zewnętrznych modułów i części z magazynu Belleville, np. załadunku samochodu na trasę. Dokument WZ powstaje po zapisaniu operacji wydania w aplikacji magazynowej. Office umożliwia przeglądanie dokumentów, przygotowanie wydruku WZ i CMR. Nie służy do ponownego wydawania towaru ani edycji zapisanych ilości."
+      },
+      {
+        "title": "Lista dokumentów WZ",
+        "items": [
+          "Numer WZ — identyfikator dokumentu. Dokumenty mają numery WZ-XXXX. Ikona ołówka informuje o dodatkowym komentarzu zapisanym w dokumencie.",
+          "Tydz. — numer tygodnia, w którym wykonano operację. Trasa — oznaczenie trasy transportowej.",
+          "Data i godzina — termin wydania. Najnowsze dokumenty znajdują się na górze.",
+          "Moduły — łączna liczba wydanych modułów w sztukach. Części — liczba pozycji na liście części, nie suma wydanych sztuk.",
+          "Wydał — magazynier lub inny uprawniony pracownik, który zapisał wydanie.",
+          "Licznik na dole pokazuje liczbę dokumentów pasujących do wyszukiwania oraz liczbę wszystkich wczytanych dokumentów WZ."
+        ]
+      },
+      {
+        "title": "Wyszukiwanie i szczegóły",
+        "items": [
+          "Możesz szukać według numeru WZ, tygodnia, trasy, daty w formacie RRRR-MM-DD, godziny, przewoźnika, kierowcy, tablicy rejestracyjnej, pracownika, typu lub numeru seryjnego modułu, indeksu SAP, nazwy części, komentarza i informacji o rozbieżnościach.",
+          "Wyszukiwarka pokazuje cały pasujący dokument, nawet gdy wpisany numer seryjny lub część dotyczy tylko jednej pozycji.",
+          "Kliknij „Szczegóły”, aby rozwinąć dokument; „Zwiń” zamyka jego podgląd. Jednocześnie rozwinięty jest jeden dokument.",
+          "W szczegółach widać przewoźnika, kierowcę, pracownika wydającego, pojazd, naczepę, datę i dodatkowe informacje.",
+          "Moduły są pogrupowane według typu i statusu, a każda grupa zawiera liczbę sztuk i numery seryjne. Status pochodzi z zapisu wydania, a nie z aktualnego stanu magazynowego. Status NIEUSTALONY może wystąpić, gdy modułu nie było w ewidencji.",
+          "Części są wyświetlane osobno: indeks SAP, nazwa i liczba wydanych sztuk. Jeśli podczas tej samej wizyty zapisano również przyjęcie, przycisk „Zobacz powiązaną PZ” pozwala przejść do odpowiedniego dokumentu przyjęcia."
+        ]
+      },
+      {
+        "title": "Rozbieżności magazynowe",
+        "items": [
+          "Wydanie może zawierać rozbieżności, np. wydano więcej części, niż było w ewidencji, lub moduł nie znajdował się na stanie. Przy wydaniu ponad stan ilość części w ewidencji nie spada poniżej zera.",
+          "Nieprawidłowości są wyświetlane oddzielnie od zwykłego komentarza. Administrator JJ może użyć „Wyjaśnij” w powiadomieniach i zapisać osobne wyjaśnienie. Zapis wyjaśnienia nie zmienia ilości na WZ.",
+          "Po zapisaniu wyjaśnienia powiadomienie znika; treść wyjaśnienia pozostaje w szczegółach i na wydruku."
+        ]
+      },
+      {
+        "title": "Drukowanie dokumentu WZ",
+        "items": [
+          "Kliknij „Drukuj” w wierszu dokumentu lub „Podgląd wydruku WZ” w szczegółach. Otworzy się podgląd dokumentu Wydanie zewnętrzne w formacie A4.",
+          "Wydruk zawiera logo GPBS, numer WZ, trasę, tydzień, datę, dane transportowe, listę modułów i części, nieprawidłowości z wyjaśnieniami oraz dodatkowe informacje.",
+          "Na dole pozostaje miejsce na odręczne uwagi i podpis magazyniera oraz kierowcy. W oknie drukowania możesz wydrukować dokument lub zapisać go jako PDF.",
+          "Przed wydrukiem lub wysłaniem sprawdź zgodność dokumentu z wydanym towarem."
+        ]
+      },
+      {
+        "title": "Przygotowanie CMR",
+        "items": [
+          "Kliknij „CMR” przy wybranym WZ. Podgląd korzysta z aktywnego szablonu PDF, ustawionego w panelu Admin → Szablony dokumentów.",
+          "Numer WZ, trasa, lista wydawanych modułów i części oraz liczba modułów są uzupełniane z dokumentu WZ. Data załadunku i wystawienia w nowym CMR przyjmują bieżącą datę — sprawdź jej zgodność z rzeczywistym załadunkiem.",
+          "Wpisz odbiorcę (pole 2) i miejsce dostawy (pole 3). Możesz również wkleić dwie kolumny skopiowane z Excela i kliknąć „Wstaw adresy do CMR”.",
+          "Wybierz przewoźnika z katalogu Belleville. Nazwa, adres, kierowca oraz rejestracje pojazdu i naczepy składają się na pole 16. Osobne dane tekstowe zapisane w katalogu przewoźników trafiają do pola 23; pozostaje miejsce na odręczny podpis.",
+          "Możesz poprawić treść pola 16, wykaz modułów i części oraz wagę brutto. Waga jest obliczana na podstawie dostępnych wag katalogowych modułów i części. Brakująca waga pozycji nie jest obecnie sygnalizowana, dlatego automatyczna suma może być niepełna. Zweryfikuj wagę przed wydrukiem.",
+          "Sprawdź cały podgląd, odbiorcę, adres dostawy, numery seryjne, ilości, wagę, daty i dane przewoźnika. Jeżeli tekst nie mieści się w polu, system blokuje wydruk i wskazuje pola do poprawy."
+        ]
+      },
+      {
+        "title": "Zapis CMR, poprawki i ponowny wydruk",
+        "items": [
+          "Pierwsze „Zapisz i drukuj” zapisuje PDF w archiwum R2 oraz dane i termin blokady w D1. Od pierwszego zapisu rozpoczyna się 60 minut na poprawki, nawet jeśli anulujesz systemowe okno drukowania.",
+          "W tym czasie można poprawić dane i użyć „Zapisz poprawkę i drukuj”. Ponowny wydruk bez zmian korzysta z zapisanego PDF, a poprawki nie przedłużają terminu blokady.",
+          "Po 60 minutach edycja zostaje zablokowana. Przycisk „Drukuj” umożliwia ponowny wydruk ostatniego zapisanego PDF. Nie można nadpisać zablokowanego dokumentu przez zmianę katalogu przewoźników ani szablonu.",
+          "Zapis i wydruk są wstrzymane, jeśli nie można sprawdzić stanu dokumentu, przygotować poprawnego podglądu lub zapisać archiwum R2."
+        ]
+      },
+      {
+        "title": "Dane i synchronizacja",
+        "items": [
+          "Historia wydań korzysta z ewidencji D1 Belleville. Zapis wydania aktualizuje stany magazynowe; przeglądanie i druk WZ nie zmieniają ilości.",
+          "Użyj synchronizacji Office, aby pobrać aktualne dokumenty. Wyszukiwanie i rozwijanie szczegółów działają na wcześniej wczytanej liście. CMR dodatkowo wymaga połączenia z serwerem do pobrania ustawień, sprawdzenia blokady, przygotowania podglądu i archiwizacji."
+        ]
+      }
     ]
   },
-  bellevilleReceipts:{
-    title:'Przyjęcia (PZ) — Belleville',
-    sections:[
-      {title:'Do czego służy ta zakładka?',text:'Historia przyjęć modułów i części do magazynu Belleville, np. rozładunku samochodu. Dokument PZ powstaje po zapisaniu operacji przyjęcia w aplikacji magazynowej. W Office możesz przeglądać historię, sprawdzać szczegóły dostaw i drukować potwierdzenia przyjęcia. Nie jest to formularz do zapisywania nowej dostawy.'},
-      {title:'Lista dokumentów PZ',items:[
-        'Numer PZ — identyfikator przyjęcia. Dokumenty testowe mają numery PZ-TEST-XXXX. Ikona ołówka oznacza, że dokument zawiera dodatkowy komentarz.',
-        'Tydz. — numer tygodnia, w którym zapisano przyjęcie. Trasa — oznaczenie trasy transportowej.',
-        'Data i godzina — termin zapisania operacji. Najnowsze dokumenty znajdują się na górze.',
-        'Moduły — liczba modułów zapisanych na dokumencie w sztukach. Części — liczba pozycji na liście części, nie suma sztuk.',
-        'Przyjął — pracownik, który zapisał przyjęcie.',
-        'Licznik na dole tabeli pokazuje liczbę wyświetlanych dokumentów oraz liczbę wszystkich wczytanych dokumentów PZ.'
-      ]},
-      {title:'Wyszukiwanie i szczegóły przyjęcia',items:[
-        'Wyszukiwarka obejmuje numer dokumentu, tydzień, trasę, datę w formacie RRRR-MM-DD, godzinę, przewoźnika, kierowcę, tablice rejestracyjne, pracownika, typ i numer seryjny modułu, status, SAP, nazwę części oraz komentarze i rozbieżności.',
-        'Jeżeli wpisany numer seryjny lub nazwa części pasuje do jednej pozycji, wyświetlany jest cały dokument zawierający tę pozycję. Wyczyść wyszukiwarkę, aby wrócić do pełnej listy.',
-        'Kliknij „Szczegóły”, aby rozwinąć dokument; „Zwiń” zamyka podgląd. Jednocześnie można rozwinąć jeden dokument.',
-        'W szczegółach widać przewoźnika, kierowcę, osobę przyjmującą, samochód, przyczepę lub naczepę, datę oraz dodatkowe informacje.',
-        'Jeżeli podczas tej samej wizyty zapisano również wydanie, przycisk „Zobacz powiązaną WZ” otwiera odpowiedni dokument wydania.'
-      ]},
-      {title:'Moduły i części',items:[
-        'Moduły są pogrupowane według typu i statusu OK lub NOK z chwili przyjęcia. Przy każdej grupie widać liczbę sztuk oraz wszystkie numery seryjne. Numery seryjne modułów NOK są wyróżnione.',
-        'Części są wyświetlane w oddzielnej tabeli: indeks SAP, nazwa części i liczba przyjętych sztuk. Kreska zamiast SAP oznacza brak zapisanego indeksu SAP.',
-        'Prawidłowo zapisane przyjęcie zwiększa testowy stan części i wprowadza nowe moduły do testowej ewidencji. Nowo przyjęte moduły trafiają do kolejki etykiet. Jeżeli moduł zostanie wydany, przestaje oczekiwać na etykietę w tej kolejce.',
-        'Lista PZ przedstawia zapisane przyjęcie, nie bieżący stan magazynu. Późniejsze wydanie lub korekta modułu nie usuwa pierwotnej pozycji z dokumentu PZ. Korekta modułu pochodzącego z przyjęcia może dopisać do PZ informację o zmianie.'
-      ]},
-      {title:'Nieprawidłowości i dodatkowe informacje',items:[
-        'Jeżeli przyjęty numer seryjny znajduje się już na stanie, system rejestruje rozbieżność, ale nie dodaje drugiego modułu o tym samym numerze i nie nadpisuje jego dotychczasowego statusu. Taka pozycja nadal może figurować na dokumencie PZ.',
-        'Nieprawidłowości są wyświetlane oddzielnie od pola „Dodatkowe informacje”. Jeżeli rozbieżność nie została wyjaśniona, system pokazuje informację „Oczekuje na wyjaśnienie”.',
-        'Administrator JJ może kliknąć „Wyjaśnij” w powiadomieniach i zapisać osobne wyjaśnienie. Zapis usuwa powiadomienie o tej nierozliczonej rozbieżności, ale nie usuwa jej z dokumentu i nie zmienia stanu magazynowego.',
-        'Treść wyjaśnienia, osoba zapisująca oraz data i godzina pozostają w szczegółach i na wydruku PZ.'
-      ]},
-      {title:'Drukowanie potwierdzenia przyjęcia',items:[
-        'Kliknij „Drukuj” w wierszu dokumentu lub „Podgląd wydruku PZ” w szczegółach. Otworzy się podgląd potwierdzenia przyjęcia w formacie A4 pionowo.',
-        'Wydruk zawiera logo GPBS, numer PZ, trasę, tydzień, datę, dane transportowe i pracownika przyjmującego.',
-        'W tabelach znajdują się moduły pogrupowane według typu i statusu oraz części z ilościami. Wydruk obejmuje także nieprawidłowości, wyjaśnienia i dodatkowe informacje.',
-        'Na dole pozostaje miejsce na odręczne uwagi i podpisy kierowcy przekazującego oraz magazyniera przyjmującego. Możesz wydrukować dokument lub zapisać go jako PDF w oknie drukowania.',
-        'Dokumenty PZ-TEST są oznaczone jako dane fikcyjne. Wysyłka e-mail dla dokumentów testowych jest niedostępna. Nie używaj testowego PZ jako rzeczywistego dokumentu magazynowego.'
-      ]},
-      {title:'Dane testowe i synchronizacja',items:[
-        'Aktualna historia przyjęć Belleville korzysta z wydzielonej ewidencji D1 TEST. Zapisane testowe przyjęcia nie zmieniają rzeczywistych stanów magazynowych.',
-        'Użyj „Odśwież” w panelu danych testowych lub synchronizacji Office, aby pobrać aktualne dokumenty. Wyszukiwanie, rozwijanie szczegółów i przygotowanie wydruku PZ odbywają się na wcześniej wczytanych danych, bez kolejnego odczytu D1. Zapis wyjaśnienia wymaga komunikacji z serwerem.',
-        'Administrator JJ może po potwierdzeniu wyczyścić wszystkie dane testowe Belleville. Nie jest to usuwanie pojedynczego PZ; operacja obejmuje także pozostałe dane testowe magazynu.'
-      ]}
+  "bellevilleReceipts": {
+    "title": "Przyjęcia (PZ) — Belleville",
+    "sections": [
+      {
+        "title": "Do czego służy ta zakładka?",
+        "text": "Historia przyjęć modułów i części do magazynu Belleville, np. rozładunku samochodu. Dokument PZ powstaje po zapisaniu operacji przyjęcia w aplikacji magazynowej. W Office możesz przeglądać historię, sprawdzać szczegóły dostaw i drukować potwierdzenia przyjęcia. Nie jest to formularz do zapisywania nowej dostawy."
+      },
+      {
+        "title": "Lista dokumentów PZ",
+        "items": [
+          "Numer PZ — identyfikator przyjęcia. Dokumenty mają numery PZ-XXXX. Ikona ołówka oznacza, że dokument zawiera dodatkowy komentarz.",
+          "Tydz. — numer tygodnia, w którym zapisano przyjęcie. Trasa — oznaczenie trasy transportowej.",
+          "Data i godzina — termin zapisania operacji. Najnowsze dokumenty znajdują się na górze.",
+          "Moduły — liczba modułów zapisanych na dokumencie w sztukach. Części — liczba pozycji na liście części, nie suma sztuk.",
+          "Przyjął — pracownik, który zapisał przyjęcie.",
+          "Licznik na dole tabeli pokazuje liczbę wyświetlanych dokumentów oraz liczbę wszystkich wczytanych dokumentów PZ."
+        ]
+      },
+      {
+        "title": "Wyszukiwanie i szczegóły przyjęcia",
+        "items": [
+          "Wyszukiwarka obejmuje numer dokumentu, tydzień, trasę, datę w formacie RRRR-MM-DD, godzinę, przewoźnika, kierowcę, tablice rejestracyjne, pracownika, typ i numer seryjny modułu, status, SAP, nazwę części oraz komentarze i rozbieżności.",
+          "Jeżeli wpisany numer seryjny lub nazwa części pasuje do jednej pozycji, wyświetlany jest cały dokument zawierający tę pozycję. Wyczyść wyszukiwarkę, aby wrócić do pełnej listy.",
+          "Kliknij „Szczegóły”, aby rozwinąć dokument; „Zwiń” zamyka podgląd. Jednocześnie można rozwinąć jeden dokument.",
+          "W szczegółach widać przewoźnika, kierowcę, osobę przyjmującą, samochód, przyczepę lub naczepę, datę oraz dodatkowe informacje.",
+          "Jeżeli podczas tej samej wizyty zapisano również wydanie, przycisk „Zobacz powiązaną WZ” otwiera odpowiedni dokument wydania."
+        ]
+      },
+      {
+        "title": "Moduły i części",
+        "items": [
+          "Moduły są pogrupowane według typu i statusu OK lub NOK z chwili przyjęcia. Przy każdej grupie widać liczbę sztuk oraz wszystkie numery seryjne. Numery seryjne modułów NOK są wyróżnione.",
+          "Części są wyświetlane w oddzielnej tabeli: indeks SAP, nazwa części i liczba przyjętych sztuk. Kreska zamiast SAP oznacza brak zapisanego indeksu SAP.",
+          "Prawidłowo zapisane przyjęcie zwiększa stan części i wprowadza nowe moduły do ewidencji. Nowo przyjęte moduły trafiają do kolejki etykiet. Jeżeli moduł zostanie wydany, przestaje oczekiwać na etykietę w tej kolejce.",
+          "Lista PZ przedstawia zapisane przyjęcie, nie bieżący stan magazynu. Późniejsze wydanie lub korekta modułu nie usuwa pierwotnej pozycji z dokumentu PZ. Korekta modułu pochodzącego z przyjęcia może dopisać do PZ informację o zmianie."
+        ]
+      },
+      {
+        "title": "Nieprawidłowości i dodatkowe informacje",
+        "items": [
+          "Jeżeli przyjęty numer seryjny znajduje się już na stanie, system rejestruje rozbieżność, ale nie dodaje drugiego modułu o tym samym numerze i nie nadpisuje jego dotychczasowego statusu. Taka pozycja nadal może figurować na dokumencie PZ.",
+          "Nieprawidłowości są wyświetlane oddzielnie od pola „Dodatkowe informacje”. Jeżeli rozbieżność nie została wyjaśniona, system pokazuje informację „Oczekuje na wyjaśnienie”.",
+          "Administrator JJ może kliknąć „Wyjaśnij” w powiadomieniach i zapisać osobne wyjaśnienie. Zapis usuwa powiadomienie o tej nierozliczonej rozbieżności, ale nie usuwa jej z dokumentu i nie zmienia stanu magazynowego.",
+          "Treść wyjaśnienia, osoba zapisująca oraz data i godzina pozostają w szczegółach i na wydruku PZ."
+        ]
+      },
+      {
+        "title": "Drukowanie potwierdzenia przyjęcia",
+        "items": [
+          "Kliknij „Drukuj” w wierszu dokumentu lub „Podgląd wydruku PZ” w szczegółach. Otworzy się podgląd potwierdzenia przyjęcia w formacie A4 pionowo.",
+          "Wydruk zawiera logo GPBS, numer PZ, trasę, tydzień, datę, dane transportowe i pracownika przyjmującego.",
+          "W tabelach znajdują się moduły pogrupowane według typu i statusu oraz części z ilościami. Wydruk obejmuje także nieprawidłowości, wyjaśnienia i dodatkowe informacje.",
+          "Na dole pozostaje miejsce na odręczne uwagi i podpisy kierowcy przekazującego oraz magazyniera przyjmującego. Możesz wydrukować dokument lub zapisać go jako PDF w oknie drukowania.",
+          "Przed wydrukiem lub wysłaniem sprawdź zgodność dokumentu z przyjętym towarem."
+        ]
+      },
+      {
+        "title": "Dane i synchronizacja",
+        "items": [
+          "Historia przyjęć korzysta z ewidencji D1 Belleville. Zapis przyjęcia aktualizuje stany magazynowe.",
+          "Użyj synchronizacji Office, aby pobrać aktualne dokumenty. Wyszukiwanie, rozwijanie szczegółów i przygotowanie wydruku PZ odbywają się na wcześniej wczytanych danych, bez kolejnego odczytu D1. Zapis wyjaśnienia wymaga komunikacji z serwerem."
+        ]
+      }
     ]
   },
-  bellevilleStockSum:{
-    title:'Stany magazynowe — SUMA — Belleville',
-    sections:[
-      {title:'Przeznaczenie zakładki',text:'Zbiorcze zestawienie liczby modułów OK i NOK aktualnie znajdujących się w ewidencji magazynu Belleville. Nie jest to historia przyjęć i wydań ani zestawienie stanów części. Obecne ilości pochodzą z wydzielonej ewidencji D1 TEST.'},
-      {title:'Tabela i grupy modułów',items:[
-        'Typ modułu — nazwa typu z katalogu, w odpowiedniej grupie. Grupy i typy pochodzą z aktualnego katalogu; aktywne typy bez modułów również są widoczne.',
-        'OK — liczba modułów ze statusem OK. NOK — liczba modułów ze statusem NOK. SUMA — łączna liczba modułów OK i NOK danego typu.',
-        'Wiersz ŁĄCZNIE i licznik na dole pokazują sumę sztuk dla aktualnie wyświetlanych grup. Po wybraniu konkretnej grupy nie jest to suma całego magazynu.',
-        'Przyciski grup zawężają zestawienie do wybranej grupy. Ponownie kliknij główną zakładkę SUMA, aby wrócić do wszystkich grup.',
-        'Grupa NIEPRZYPISANE pojawia się, jeśli ewidencja zawiera moduły bez dopasowania do aktualnego katalogu. Takie moduły nie są pomijane.'
-      ]},
-      {title:'Eksport i ręczne dodawanie',items:[
-        'Kliknij „Eksport”, wybierz jedną lub kilka grup (możesz zaznaczyć wszystkie), kliknij „Dalej”, a następnie wybierz typy modułów. Na drugim etapie widoczna jest liczba sztuk oraz licznik wybranych modułów.',
-        '„Pobierz CSV (Excel)” zapisuje wykaz z kolumnami Grupa, Typ, Stan i Numer seryjny. W widoku SUMA obejmuje moduły OK oraz NOK z wybranych grup i typów. Eksport nie jest kopią tabeli sumarycznej; każdy moduł zajmuje osobny wiersz.',
-        'Administrator JJ może użyć przycisku „+”, aby ręcznie dodać moduł: numer seryjny, typ z katalogu oraz status OK lub NOK. Zapis dotyczy ewidencji testowej i nie tworzy PZ. Dodany moduł będzie oznaczony gwiazdką na liście numerów seryjnych.'
-      ]},
-      {title:'Aktualność danych',items:[
-        'Przełączanie pomiędzy załadowanymi widokami SUMA, MODUŁY OK i MODUŁY NOK, wybór grupy i eksport korzystają z tej samej listy wczytanej do pamięci.',
-        'Aby sprawdzić zmiany wykonane na innym urządzeniu, użyj „Odśwież” w panelu danych testowych lub synchronizacji Office. Dane testowe nie są stanami produkcyjnymi.',
-        'Opcja „Wyczyść dane testowe” administratora usuwa całą ewidencję testową Belleville po potwierdzeniu, nie tylko widoczne moduły.'
-      ]}
+  "bellevilleStockSum": {
+    "title": "Stany magazynowe — SUMA — Belleville",
+    "sections": [
+      {
+        "title": "Przeznaczenie zakładki",
+        "text": "Zbiorcze zestawienie liczby modułów OK i NOK aktualnie znajdujących się w ewidencji magazynu Belleville. Nie jest to historia przyjęć i wydań ani zestawienie stanów części. Ilości pochodzą z ewidencji D1 Belleville."
+      },
+      {
+        "title": "Tabela i grupy modułów",
+        "items": [
+          "Typ modułu — nazwa typu z katalogu, w odpowiedniej grupie. Grupy i typy pochodzą z aktualnego katalogu; aktywne typy bez modułów również są widoczne.",
+          "OK — liczba modułów ze statusem OK. NOK — liczba modułów ze statusem NOK. SUMA — łączna liczba modułów OK i NOK danego typu.",
+          "Wiersz ŁĄCZNIE i licznik na dole pokazują sumę sztuk dla aktualnie wyświetlanych grup. Po wybraniu konkretnej grupy nie jest to suma całego magazynu.",
+          "Przyciski grup zawężają zestawienie do wybranej grupy. Ponownie kliknij główną zakładkę SUMA, aby wrócić do wszystkich grup.",
+          "Grupa NIEPRZYPISANE pojawia się, jeśli ewidencja zawiera moduły bez dopasowania do aktualnego katalogu. Takie moduły nie są pomijane."
+        ]
+      },
+      {
+        "title": "Eksport i ręczne dodawanie",
+        "items": [
+          "Kliknij „Eksport”, wybierz jedną lub kilka grup (możesz zaznaczyć wszystkie), kliknij „Dalej”, a następnie wybierz typy modułów. Na drugim etapie widoczna jest liczba sztuk oraz licznik wybranych modułów.",
+          "„Pobierz CSV (Excel)” zapisuje wykaz z kolumnami Grupa, Typ, Stan i Numer seryjny. W widoku SUMA obejmuje moduły OK oraz NOK z wybranych grup i typów. Eksport nie jest kopią tabeli sumarycznej; każdy moduł zajmuje osobny wiersz.",
+          "Administrator JJ może użyć przycisku „+”, aby ręcznie dodać moduł: numer seryjny, typ z katalogu oraz status OK lub NOK. Zapis dotyczy ewidencji magazynowej i nie tworzy PZ. Dodany moduł będzie oznaczony gwiazdką na liście numerów seryjnych."
+        ]
+      },
+      {
+        "title": "Aktualność danych",
+        "items": [
+          "Przełączanie pomiędzy załadowanymi widokami SUMA, MODUŁY OK i MODUŁY NOK, wybór grupy i eksport korzystają z tej samej listy wczytanej do pamięci.",
+          "Aby sprawdzić zmiany wykonane na innym urządzeniu, użyj synchronizacji Office."
+        ]
+      }
     ]
   },
-  bellevilleStockOk:{
-    title:'Stany magazynowe — MODUŁY OK — Belleville',
-    sections:[
-      {title:'Przeznaczenie zakładki',text:'Lista numerów seryjnych modułów oznaczonych aktualnie w ewidencji jako OK. Widok przedstawia stan magazynowy, a nie wszystkie moduły kiedykolwiek przyjęte. Obecnie korzysta z danych D1 TEST.'},
-      {title:'Lista i wyszukiwanie',items:[
-        'Moduły są podzielone na grupy katalogowe, a w każdej grupie typy mają własne kolumny. Nagłówek kolumny pokazuje liczbę wszystkich modułów OK danego typu w wybranej grupie, nawet gdy wyszukiwanie ogranicza listę.',
-        'Każdy numer seryjny oznacza jeden moduł. Pusta komórka nie oznacza dodatkowego modułu ani braku danych o konkretnym numerze.',
-        'Wybierz grupę, aby zawęzić listę. Ponowne kliknięcie głównej zakładki MODUŁY OK przywraca wszystkie grupy.',
-        'Wyszukiwarka przyjmuje cały lub fragment numeru seryjnego oraz nazwę typu. Sortowanie A–Z / Z–A zmienia kolejność numerów i kolumn. Licznik na dole pokazuje liczbę wyświetlonych sztuk.',
-        'Najedź kursorem na numer seryjny na około sekundę, aby zobaczyć datę przyjęcia i trasę, o ile zostały zapisane w PZ. Podwójne kliknięcie komórki kopiuje numer seryjny do schowka.',
-        'Gwiazdka przy numerze oznacza moduł dodany ręcznie. NIEPRZYPISANE oznacza moduły niedopasowane do katalogu.'
-      ]},
-      {title:'Dodawanie, edycja i usuwanie modułów',items:[
-        'Administrator JJ może kliknąć „+”, podać numer seryjny, typ i stan. Domyślny stan w tej zakładce to OK. Zapis ręczny nie tworzy dokumentu PZ.',
-        'Kliknij ikonę ołówka przy numerze, aby zmienić numer seryjny, typ lub status. Przy edycji możesz dodać komentarz. Zmiana na NOK przenosi moduł do listy MODUŁY NOK.',
-        'Usunięcie modułu wymaga potwierdzenia. Nie jest to wydanie WZ; usuwa moduł ze stanu testowego. Gdy moduł ma powiązane przyjęcie, opis korekty może zostać dopisany w PZ, bez zmiany pierwotnych pozycji dokumentu.',
-        'System nie pozwala dodać drugiego modułu o istniejącym numerze seryjnym ani nadpisać nieaktualnych danych korekty. Po zapisie lista korzysta z wyniku zwróconego przez serwer.'
-      ]},
-      {title:'Eksport',items:[
-        'Kliknij „Eksport”, wybierz grupy, następnie typy, i pobierz CSV zgodny z Excelem. Plik zawiera Grupę, Typ, Stan i Numer seryjny, po jednym wierszu na moduł OK.',
-        'Zakres eksportu określasz w oknie eksportu; bieżące wyszukiwanie i filtr grupy na ekranie nie ograniczają automatycznie pliku.'
-      ]},
-      {title:'Dane i synchronizacja',text:'Przełączanie załadowanych widoków modułów, filtrowanie, sortowanie, kopiowanie i eksport odbywają się lokalnie. Dodawanie, korekta i usuwanie wymagają zapisu do D1 TEST. Użyj „Odśwież” lub synchronizacji, aby pobrać zmiany z innych urządzeń. Czyszczenie danych testowych usuwa całą ewidencję testową Belleville, nie tylko moduły OK.'}
+  "bellevilleStockOk": {
+    "title": "Stany magazynowe — MODUŁY OK — Belleville",
+    "sections": [
+      {
+        "title": "Przeznaczenie zakładki",
+        "text": "Lista numerów seryjnych modułów oznaczonych aktualnie w ewidencji jako OK. Widok przedstawia stan magazynowy, a nie wszystkie moduły kiedykolwiek przyjęte. Korzysta z ewidencji D1 Belleville."
+      },
+      {
+        "title": "Lista i wyszukiwanie",
+        "items": [
+          "Moduły są podzielone na grupy katalogowe, a w każdej grupie typy mają własne kolumny. Nagłówek kolumny pokazuje liczbę wszystkich modułów OK danego typu w wybranej grupie, nawet gdy wyszukiwanie ogranicza listę.",
+          "Każdy numer seryjny oznacza jeden moduł. Pusta komórka nie oznacza dodatkowego modułu ani braku danych o konkretnym numerze.",
+          "Wybierz grupę, aby zawęzić listę. Ponowne kliknięcie głównej zakładki MODUŁY OK przywraca wszystkie grupy.",
+          "Wyszukiwarka przyjmuje cały lub fragment numeru seryjnego oraz nazwę typu. Sortowanie A–Z / Z–A zmienia kolejność numerów i kolumn. Licznik na dole pokazuje liczbę wyświetlonych sztuk.",
+          "Najedź kursorem na numer seryjny na około sekundę, aby zobaczyć datę przyjęcia i trasę, o ile zostały zapisane w PZ. Podwójne kliknięcie komórki kopiuje numer seryjny do schowka.",
+          "Gwiazdka przy numerze oznacza moduł dodany ręcznie. NIEPRZYPISANE oznacza moduły niedopasowane do katalogu."
+        ]
+      },
+      {
+        "title": "Dodawanie, edycja i usuwanie modułów",
+        "items": [
+          "Administrator JJ może kliknąć „+”, podać numer seryjny, typ i stan. Domyślny stan w tej zakładce to OK. Zapis ręczny nie tworzy dokumentu PZ.",
+          "Kliknij ikonę ołówka przy numerze, aby zmienić numer seryjny, typ lub status. Przy edycji możesz dodać komentarz. Zmiana na NOK przenosi moduł do listy MODUŁY NOK.",
+          "Usunięcie modułu wymaga potwierdzenia. Nie jest to wydanie WZ; usuwa moduł ze stanu magazynowego. Gdy moduł ma powiązane przyjęcie, opis korekty może zostać dopisany w PZ, bez zmiany pierwotnych pozycji dokumentu.",
+          "System nie pozwala dodać drugiego modułu o istniejącym numerze seryjnym ani nadpisać nieaktualnych danych korekty. Po zapisie lista korzysta z wyniku zwróconego przez serwer."
+        ]
+      },
+      {
+        "title": "Eksport",
+        "items": [
+          "Kliknij „Eksport”, wybierz grupy, następnie typy, i pobierz CSV zgodny z Excelem. Plik zawiera Grupę, Typ, Stan i Numer seryjny, po jednym wierszu na moduł OK.",
+          "Zakres eksportu określasz w oknie eksportu; bieżące wyszukiwanie i filtr grupy na ekranie nie ograniczają automatycznie pliku."
+        ]
+      },
+      {
+        "title": "Dane i synchronizacja",
+        "text": "Przełączanie załadowanych widoków modułów, filtrowanie, sortowanie, kopiowanie i eksport odbywają się lokalnie. Dodawanie, korekta i usuwanie wymagają zapisu do D1. Użyj synchronizacji, aby pobrać zmiany z innych urządzeń."
+      }
     ]
   },
-  bellevilleStockNok:{
-    title:'Stany magazynowe — MODUŁY NOK — Belleville',
-    sections:[
-      {title:'Przeznaczenie zakładki',text:'Lista numerów seryjnych modułów oznaczonych obecnie jako NOK w ewidencji Belleville. Jest to stan magazynowy, a nie lista zleceń naprawy. Ilości pochodzą obecnie z D1 TEST.'},
-      {title:'Lista i wyszukiwanie',items:[
-        'Grupy i typy pochodzą z katalogu modułów. Nagłówek typu pokazuje całkowitą liczbę modułów NOK danego typu w wybranej grupie, także podczas wyszukiwania.',
-        'Każdy numer seryjny to jeden moduł. Pusta komórka nie oznacza modułu. Grupa NIEPRZYPISANE zawiera numery bez dopasowania do katalogu.',
-        'Wybierz grupę, aby zawęzić listę; ponowne kliknięcie MODUŁY NOK przywraca wszystkie grupy. Wyszukuj po numerze seryjnym lub typie; sortowanie A–Z / Z–A zmienia kolejność numerów i kolumn.',
-        'Licznik na dole pokazuje liczbę wyświetlonych modułów NOK. Najedź na numer na około sekundę, aby zobaczyć zapisaną datę przyjęcia i trasę. Podwójne kliknięcie komórki kopiuje numer seryjny.',
-        'Gwiazdka oznacza moduł dodany ręcznie.'
-      ]},
-      {title:'Dodawanie, korekta i usuwanie',items:[
-        'Administrator JJ może kliknąć „+” i ręcznie dodać moduł z numerem seryjnym, typem i statusem. Domyślny status w tym widoku to NOK. Zapis nie tworzy PZ.',
-        'Ikona ołówka pozwala poprawić numer seryjny, typ lub stan oraz dopisać komentarz. Zmiana statusu na OK przenosi moduł do listy MODUŁY OK. Nie tworzy to osobnego raportu naprawy.',
-        'Usunięcie wymaga potwierdzenia i usuwa moduł z testowego stanu, bez dokumentu WZ. Jeżeli moduł ma powiązane PZ, korekta może dopisać informację do przyjęcia; pierwotny wykaz pozycji PZ pozostaje bez zmian.',
-        'Powtórzony numer seryjny i nieaktualna korekta są odrzucane. Po udanym zapisie serwer zwraca aktualne dane do wyświetlenia.'
-      ]},
-      {title:'Eksport',items:[
-        'Wybierz „Eksport”, grupy, następnie typy modułów i pobierz CSV (Excel). Plik zawiera Grupę, Typ, Stan oraz Numer seryjny wybranych modułów NOK.',
-        'W oknie eksportu samodzielnie wybierasz zakres. Wyszukiwanie i wybrana na ekranie grupa nie ograniczają automatycznie pliku.'
-      ]},
-      {title:'Dane i synchronizacja',text:'Filtrowanie, sortowanie, kopiowanie, eksport i przełączanie załadowanych widoków modułów są lokalne. Dodawanie, edycja i usuwanie zapisują dane w D1 TEST. Użyj „Odśwież” lub synchronizacji, aby pobrać zmiany z innych urządzeń. Czyszczenie danych testowych usuwa całą ewidencję testową Belleville, nie tylko moduły NOK.'}
+  "bellevilleStockNok": {
+    "title": "Stany magazynowe — MODUŁY NOK — Belleville",
+    "sections": [
+      {
+        "title": "Przeznaczenie zakładki",
+        "text": "Lista numerów seryjnych modułów oznaczonych obecnie jako NOK w ewidencji Belleville. Jest to stan magazynowy, a nie lista zleceń naprawy. Ilości pochodzą z ewidencji D1 Belleville."
+      },
+      {
+        "title": "Lista i wyszukiwanie",
+        "items": [
+          "Grupy i typy pochodzą z katalogu modułów. Nagłówek typu pokazuje całkowitą liczbę modułów NOK danego typu w wybranej grupie, także podczas wyszukiwania.",
+          "Każdy numer seryjny to jeden moduł. Pusta komórka nie oznacza modułu. Grupa NIEPRZYPISANE zawiera numery bez dopasowania do katalogu.",
+          "Wybierz grupę, aby zawęzić listę; ponowne kliknięcie MODUŁY NOK przywraca wszystkie grupy. Wyszukuj po numerze seryjnym lub typie; sortowanie A–Z / Z–A zmienia kolejność numerów i kolumn.",
+          "Licznik na dole pokazuje liczbę wyświetlonych modułów NOK. Najedź na numer na około sekundę, aby zobaczyć zapisaną datę przyjęcia i trasę. Podwójne kliknięcie komórki kopiuje numer seryjny.",
+          "Gwiazdka oznacza moduł dodany ręcznie."
+        ]
+      },
+      {
+        "title": "Dodawanie, korekta i usuwanie",
+        "items": [
+          "Administrator JJ może kliknąć „+” i ręcznie dodać moduł z numerem seryjnym, typem i statusem. Domyślny status w tym widoku to NOK. Zapis nie tworzy PZ.",
+          "Ikona ołówka pozwala poprawić numer seryjny, typ lub stan oraz dopisać komentarz. Zmiana statusu na OK przenosi moduł do listy MODUŁY OK. Nie tworzy to osobnego raportu naprawy.",
+          "Usunięcie wymaga potwierdzenia i usuwa moduł z stanu magazynowego, bez dokumentu WZ. Jeżeli moduł ma powiązane PZ, korekta może dopisać informację do przyjęcia; pierwotny wykaz pozycji PZ pozostaje bez zmian.",
+          "Powtórzony numer seryjny i nieaktualna korekta są odrzucane. Po udanym zapisie serwer zwraca aktualne dane do wyświetlenia."
+        ]
+      },
+      {
+        "title": "Eksport",
+        "items": [
+          "Wybierz „Eksport”, grupy, następnie typy modułów i pobierz CSV (Excel). Plik zawiera Grupę, Typ, Stan oraz Numer seryjny wybranych modułów NOK.",
+          "W oknie eksportu samodzielnie wybierasz zakres. Wyszukiwanie i wybrana na ekranie grupa nie ograniczają automatycznie pliku."
+        ]
+      },
+      {
+        "title": "Dane i synchronizacja",
+        "text": "Filtrowanie, sortowanie, kopiowanie, eksport i przełączanie załadowanych widoków modułów są lokalne. Dodawanie, edycja i usuwanie zapisują dane w D1. Użyj synchronizacji, aby pobrać zmiany z innych urządzeń."
+      }
     ]
   },
-  bellevilleStockParts:{
-    title:'Stany magazynowe — CZĘŚCI — Belleville',
-    sections:[
-      {title:'Przeznaczenie zakładki',text:'Lista części z katalogu oraz ilości znajdujących się w ewidencji Belleville. Katalog jest rzeczywisty i wspólny dla magazynów francuskich; prezentowane ilości Belleville pochodzą obecnie z wydzielonej ewidencji D1 TEST.'},
-      {title:'Tabela części',items:[
-        'Indeks SAP — indeks części w katalogu. Kreska oznacza brak uzupełnionego indeksu.',
-        'Nazwa części — nazwa z katalogu lub nazwa pozycji występującej tylko w testowej ewidencji.',
-        'Stan — liczba sztuk. Zero oznacza brak sztuk w aktualnie wczytanej ewidencji testowej. Kreska oznacza, że dane o stanie nie są dostępne, a nie zero sztuk.',
-        'Wyszukuj według SAP lub nazwy. Przycisk A–Z / Z–A zmienia kolejność nazw części. Licznik na dole pokazuje liczbę widocznych pozycji, a nie sumę sztuk.',
-        'Stany minimalne i ilości do zamówienia znajdują się w osobnej zakładce „Do zamówienia”. Ta lista nie służy do ręcznej zmiany ilości.'
-      ]},
-      {title:'Karta części',items:[
-        'Kliknij wiersz lub nazwę części, aby otworzyć jej kartę po prawej stronie. Pozycje występujące wyłącznie w ewidencji testowej, bez odpowiednika katalogowego, nie mają takiej karty.',
-        'Karta pokazuje nazwę, SAP, zdjęcie (jeśli dodano), aktualną ilość i identyfikator magazynowy. Kliknij zdjęcie, aby je powiększyć.',
-        'W zależności od uprawnień przycisk „Dodaj do druku” zwiększa liczbę etykiet części w kolejce o jedną, maksymalnie do 20 sztuk. Wymagany jest indeks GPBS (identyfikator magazynowy). Etykiety można przygotować w zakładce „Drukowanie etykiet”.'
-      ]},
-      {title:'Dodawanie części do katalogu',items:[
-        'Kliknij „+ Dodaj część”. Najpierw upewnij się, że nie istnieje już taka pozycja w katalogu.',
-        'Podaj nazwę części (najlepiej oryginalną nazwę InPost), opcjonalnie SAP oraz jedno zdjęcie do 20 MB w obsługiwanym formacie.',
-        'Kliknij „Zapisz część”. Ta operacja dodaje część do rzeczywistego wspólnego katalogu FR, a nie wyłącznie do danych testowych. Nie jest przyjęciem magazynowym i nie zwiększa liczby sztuk.'
-      ]},
-      {title:'Aktualizacja stanów i D1',items:[
-        'Ilości testowe wynikają z zapisanych przyjęć, wydań, zaopatrzenia ekip i inwentaryzacji części. Przeglądanie listy nie zmienia stanów.',
-        'Wyszukiwanie i sortowanie pracują lokalnie. Otwarcie karty części może wymagać pobrania jej szczegółów i zdjęcia; dane katalogowe korzystają z pamięci podręcznej Office.',
-        'Aby zobaczyć zmiany z innych urządzeń, użyj „Odśwież” lub synchronizacji. Czyszczenie danych testowych Belleville po potwierdzeniu usuwa testowe ilości i historię, nie usuwa wspólnego katalogu części.'
-      ]}
+  "bellevilleStockParts": {
+    "title": "Stany magazynowe — CZĘŚCI — Belleville",
+    "sections": [
+      {
+        "title": "Przeznaczenie zakładki",
+        "text": "Lista części z katalogu oraz ilości znajdujących się w ewidencji Belleville. Katalog jest wspólny dla magazynów francuskich; ilości pochodzą z ewidencji D1 Belleville."
+      },
+      {
+        "title": "Tabela części",
+        "items": [
+          "Indeks SAP — indeks części w katalogu. Kreska oznacza brak uzupełnionego indeksu.",
+          "Nazwa części — nazwa z katalogu lub pozycja zachowana w ewidencji bez aktualnego odpowiednika katalogowego.",
+          "Stan — liczba sztuk. Zero oznacza brak sztuk w aktualnie wczytanej ewidencji. Kreska oznacza, że dane o stanie nie są dostępne, a nie zero sztuk.",
+          "Wyszukuj według SAP lub nazwy. Przycisk A–Z / Z–A zmienia kolejność nazw części. Licznik na dole pokazuje liczbę widocznych pozycji, a nie sumę sztuk.",
+          "Stany minimalne i ilości do zamówienia znajdują się w osobnej zakładce „Do zamówienia”. Ta lista nie służy do ręcznej zmiany ilości."
+        ]
+      },
+      {
+        "title": "Karta części",
+        "items": [
+          "Kliknij wiersz lub nazwę części, aby otworzyć jej kartę po prawej stronie. Pozycje występujące wyłącznie w ewidencji, bez odpowiednika katalogowego, nie mają takiej karty.",
+          "Karta pokazuje nazwę, SAP, zdjęcie (jeśli dodano), aktualną ilość i identyfikator magazynowy. Kliknij zdjęcie, aby je powiększyć.",
+          "W zależności od uprawnień przycisk „Dodaj do druku” zwiększa liczbę etykiet części w kolejce o jedną, maksymalnie do 20 sztuk. Wymagany jest indeks GPBS (identyfikator magazynowy). Etykiety można przygotować w zakładce „Drukowanie etykiet”."
+        ]
+      },
+      {
+        "title": "Dodawanie części do katalogu",
+        "items": [
+          "Kliknij „+ Dodaj część”. Najpierw upewnij się, że nie istnieje już taka pozycja w katalogu.",
+          "Podaj nazwę części (najlepiej oryginalną nazwę InPost), opcjonalnie SAP oraz jedno zdjęcie do 20 MB w obsługiwanym formacie.",
+          "Kliknij „Zapisz część”. Ta operacja dodaje część do wspólnego katalogu FR. Nie jest przyjęciem magazynowym i nie zwiększa liczby sztuk."
+        ]
+      },
+      {
+        "title": "Aktualizacja stanów i D1",
+        "items": [
+          "Ilości magazynowe wynikają z zapisanych przyjęć, wydań, zaopatrzenia ekip i inwentaryzacji części. Przeglądanie listy nie zmienia stanów.",
+          "Wyszukiwanie i sortowanie pracują lokalnie. Otwarcie karty części może wymagać pobrania jej szczegółów i zdjęcia; dane katalogowe korzystają z pamięci podręcznej Office.",
+          "Aby zobaczyć zmiany z innych urządzeń, użyj synchronizacji Office."
+        ]
+      }
     ]
   }
 };
