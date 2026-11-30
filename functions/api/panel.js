@@ -2087,6 +2087,38 @@ async function route(request,env) {
       return fail('Nie udało się wyłączyć starego indeksu.',503);
     }
   }
+  if(body?.action==='deletePartPhoto'){
+    if(session.role!=='ADMIN')return fail('Brak uprawnień.',403);
+    const id=String(body.partId||'');
+    if(!/^[A-Za-z0-9_-]{1,100}$/.test(id))return fail('Nieprawidłowa część.',400);
+    try{
+      const part=await env.DB.prepare('SELECT id FROM parts WHERE id=? AND active=1').bind(id).first();
+      if(!part)return fail('Nie znaleziono części.',404);
+      const tables=(await env.DB.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name IN ('pl_part_photo_objects','pl_part_photos')").all()).results||[];
+      const names=new Set(tables.map(t=>t.name));
+      const ref=names.has('pl_part_photo_objects')?await getPhotoObject(env.DB,id):null;
+      const legacy=names.has('pl_part_photos')?await env.DB.prepare('SELECT 1 FROM pl_part_photos WHERE part_id=?').bind(id).first():null;
+      if(!ref&&!legacy)return respond({ok:true,message:'Część nie ma zdjęcia.'});
+      const statements=[];
+      if(ref){
+        if(!env.PART_PHOTOS||typeof env.PART_PHOTOS.delete!=='function')return fail('Magazyn zdjęć R2 jest niedostępny.',503);
+        await ensurePhotoTables(env.DB);
+        // Keep the reference on failure so a retry can safely finish the removal.
+        await env.PART_PHOTOS.delete(ref.object_key);
+        statements.push(env.DB.prepare('UPDATE pl_r2_photo_quota SET used_bytes=MAX(0,used_bytes-?) WHERE id=1 AND EXISTS (SELECT 1 FROM pl_part_photo_objects WHERE part_id=? AND object_key=?)').bind(Number(ref.size_bytes),id,ref.object_key));
+        statements.push(env.DB.prepare('DELETE FROM pl_part_photo_objects WHERE part_id=? AND object_key=?').bind(id,ref.object_key));
+      }
+      if(legacy)statements.push(env.DB.prepare('DELETE FROM pl_part_photos WHERE part_id=?').bind(id));
+      statements.push(env.DB.prepare('INSERT INTO panel_audit_log(id,actor_id,action,target_type,target_id,details) VALUES (?,?,?,?,?,?)').bind(crypto.randomUUID(),session.id,'PART_PHOTO_DELETE','PART',id,JSON.stringify({r2Removed:Boolean(ref),legacyCleared:Boolean(legacy)})));
+      await env.DB.batch(statements);
+      // A replacement uploaded concurrently must not be hidden or removed.
+      if(names.has('pl_part_photo_objects')&&await getPhotoObject(env.DB,id))return fail('Zdjęcie zostało w międzyczasie zastąpione. Odśwież katalog.',409);
+      return respond({ok:true,message:'Zdjęcie usunięto. Dane i stany części pozostały bez zmian.'});
+    }catch(error){
+      console.error('Admin photo deletion failed',error?.name||'Error');
+      return fail('Nie udało się zakończyć usuwania zdjęcia. Spróbuj ponownie.',503);
+    }
+  }
   if(body?.action==='deletePart') {
     if(session.role!=='ADMIN')return fail('Brak uprawnień.',403);
     const id=String(body.partId||'');
