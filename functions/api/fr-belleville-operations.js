@@ -165,6 +165,38 @@ async function prepareOpeningModules(raw,catalogue){
  const mappingDigest=await openingHash(JSON.stringify(mapping));
  return {opening,digest,mapping,mappingDigest};
 }
+function openingPartsAllowed(rows){
+ const kinds=rows.map(r=>(typeof r.payload==='string'?JSON.parse(r.payload):r.payload).kind);
+ return kinds[0]==='OPENING_MODULES'&&kinds.slice(1).every(k=>k==='MODULE_CORRECTION');
+}
+async function prepareOpeningParts(db,raw){
+ const seen=new Set(),source=array(raw,1000).map(r=>{
+  const index=str(r?.sourceIndex,120,true),sap=str(r?.sourceSap,120),qty=r?.sourceQty;
+  if(index!==r.sourceIndex||sap!==r.sourceSap||seen.has(index)||!(qty===null||Number.isSafeInteger(qty)&&Math.abs(qty)<=100000))throw Error('Nieprawidłowy lub powtórzony indeks części.');
+  seen.add(index);return [index,qty,sap];
+ }).sort((a,b)=>a[0]<b[0]?-1:a[0]>b[0]?1:0);
+ const digest=await openingHash(JSON.stringify(source));
+ if(digest!=='bcea92ae51bbc70f7ff845e6531b2d6643711798b4309e3e34313d013f01a6ae')return {error:'Dane różnią się od sprawdzonego arkusza MagBelleville. Import nie został wykonany.'};
+ const catalogue=(await db.prepare('SELECT id,name,part_number,sap_number,active FROM parts').all()).results||[];
+ const indices=new Map();
+ for(const p of catalogue){const k=String(p.part_number??'').trim();if(k){const list=indices.get(k)||[];list.push(p);indices.set(k,list);}}
+ const opening=[],mapping=[],errors=[],used=new Set();
+ for(const [index,sourceQty,sourceSap] of source){
+  const found=indices.get(index)||[];
+  if(found.length!==1||!Number(found[0].active)){errors.push(index+' (brak jednoznacznej aktywnej części)');continue;}
+  const p=found[0],sap=String(p.sap_number??'').trim();
+  if(sourceSap&&sap&&sourceSap!==sap){errors.push(index+' (różny SAP: '+sourceSap+' / '+sap+')');continue;}
+  if(used.has(p.id)){errors.push(index+' (powtórzony identyfikator)');continue;}
+  used.add(p.id);
+  const qty=sourceQty===null?null:Math.max(0,sourceQty);
+  opening.push({key:'PART:'+p.id,name:p.name,sap,qty,sourceIndex:index,sourceQty,sourceSap});
+  mapping.push({sourceIndex:index,partId:p.id,name:p.name,sap,sourceQty,qty});
+ }
+ if(errors.length)return {error:'Niezgodność katalogu: '+errors.join('; ')+'. Nic nie zapisano.'};
+ const summary={positions:opening.length,positive:opening.filter(p=>p.qty>0).length,zero:opening.filter(p=>p.qty===0).length,unknown:opening.filter(p=>p.qty===null).length,corrected:opening.filter(p=>p.sourceQty<0).length,total:opening.reduce((n,p)=>n+(p.qty??0),0)};
+ if(summary.positions!==198||summary.positive!==114||summary.zero!==74||summary.unknown!==10||summary.corrected!==9||summary.total!==12428)throw Error('Niezgodne podsumowanie importu.');
+ return {opening,digest,mapping,mappingDigest:await openingHash(JSON.stringify(mapping)),summary};
+}
 export async function onRequestGet({request,env}){
  try{
   if(!workerAuthReady(env)||!env.DB)return fail('D1 niedostępne.',503);
@@ -176,7 +208,7 @@ export async function onRequestGet({request,env}){
   const rows=await read(env.DB,u);
   const catalogue=await listModuleCatalog(env.DB);
   const projection=projectBelleville(rows);
-  return workerJson({ok:true,production:true,openingModulesAvailable:owner(u)&&rows.length===0,...projection,moduleCatalogue:{groups:catalogue.groups,types:catalogue.types},modules:projection.modules.map(m=>{const t=resolveCatalogueModule(catalogue,m);return {...m,catalogueTypeId:t?.id||null};})});
+  return workerJson({ok:true,production:true,openingModulesAvailable:owner(u)&&rows.length===0,openingPartsAvailable:owner(u)&&openingPartsAllowed(rows),...projection,moduleCatalogue:{groups:catalogue.groups,types:catalogue.types},modules:projection.modules.map(m=>{const t=resolveCatalogueModule(catalogue,m);return {...m,catalogueTypeId:t?.id||null};})});
  }catch(e){return fail('Nie udało się odczytać danych Belleville.',503);}
 }
 export async function onRequestPost({request,env}){
@@ -188,9 +220,23 @@ export async function onRequestPost({request,env}){
   const b=JSON.parse(raw);
   if(!b||typeof b!=='object')return fail('Nieprawidłowe dane.');
   if(b.kind==='RESET')return fail('Czyszczenie danych produkcyjnych jest niedozwolone.',403);
-  const u=await verifyWorkerSession(request,env)||(['COMMENT','LABELS','MODULE_CORRECTION','OPENING_MODULES','OPENING_MODULES_PREVIEW'].includes(b.kind)?await verifyRememberSession(request,env):null);
-  if(!await allowed(env.DB,u)||!(['COMMENT','MODULE_CORRECTION','OPENING_MODULES','OPENING_MODULES_PREVIEW'].includes(b.kind)?owner(u)&&u.apps?.office:b.kind==='LABELS'?u.apps?.office:u.apps?.mobile))return fail('Brak uprawnień do operacji Belleville.',403);
+  const u=await verifyWorkerSession(request,env)||(['COMMENT','LABELS','MODULE_CORRECTION','OPENING_MODULES','OPENING_MODULES_PREVIEW','OPENING_PARTS','OPENING_PARTS_PREVIEW'].includes(b.kind)?await verifyRememberSession(request,env):null);
+  if(!await allowed(env.DB,u)||!(['COMMENT','MODULE_CORRECTION','OPENING_MODULES','OPENING_MODULES_PREVIEW','OPENING_PARTS','OPENING_PARTS_PREVIEW'].includes(b.kind)?owner(u)&&u.apps?.office:b.kind==='LABELS'?u.apps?.office:u.apps?.mobile))return fail('Brak uprawnień do operacji Belleville.',403);
   await ensure(env.DB);
+  if(['OPENING_PARTS_PREVIEW','OPENING_PARTS'].includes(b.kind)){
+   const rows=await read(env.DB);
+   if(!openingPartsAllowed(rows))return fail('Import części wymaga zakończonego importu modułów i braku późniejszych operacji magazynowych.',409);
+   const prepared=await prepareOpeningParts(env.DB,b.rows);
+   if(prepared.error)return fail(prepared.error,409);
+   const {opening,digest,mapping,mappingDigest,summary}=prepared;
+   if(b.kind==='OPENING_PARTS_PREVIEW')return workerJson({ok:true,mapping,mappingDigest,...summary});
+   if(b.mappingDigest!==mappingDigest)return fail('Katalog części zmienił się. Wczytaj plik ponownie.',409);
+   const last=rows.at(-1)?.seq||0,e={...await meta(env.DB,u),kind:'OPENING_PARTS',source:'MagBelleville',sourceDigest:digest,rows:opening};
+   projectBelleville([...rows,{seq:last+1,payload:e}]);
+   const result=await env.DB.prepare("INSERT OR IGNORE INTO belleville_operations(owner,request_id,payload) SELECT ?,?,? WHERE (SELECT COALESCE(MAX(seq),0) FROM belleville_operations)=?").bind(u.id,'OPENING_PARTS:MagBelleville:2026-11-30',JSON.stringify(e),last).run();
+   if(!result.meta?.changes)return fail('W międzyczasie zapisano dane. Import nie został wykonany.',409);
+   return workerJson({ok:true,mapping,mappingDigest,...summary});
+  }
   if(['OPENING_MODULES_PREVIEW','OPENING_MODULES'].includes(b.kind)){
    // Preflight and commit share the same validation, with no user-controlled catalogue overrides.
    const rows=await read(env.DB);
