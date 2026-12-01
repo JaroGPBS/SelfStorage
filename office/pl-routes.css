@@ -1105,7 +1105,7 @@
    inside the image bounds and can be dragged with mouse or touch. */
 .pl-route-crop-panel[hidden],.pl-route-crop-host[hidden],#plRoutePhotoOpen[hidden]{display:none!important}
 .pl-route-crop-panel{min-width:0}
-.pl-route-crop-instruction{margin:8px 0 12px;color:#42566a;font-size:12px;line-height:1.55}
+.pl-route-crop-instruction{margin:8px 0 12px;color:#42566a;font-size:14px;font-weight:500;line-height:1.55}
 .pl-route-crop-host{min-width:0;display:flex;justify-content:center;align-items:flex-start;background:#25282c;border-radius:6px;padding:8px}
 .pl-route-crop-stage{position:relative;display:inline-block;max-width:100%;overflow:hidden;line-height:0;user-select:none;touch-action:none}
 .pl-route-crop-stage>.pl-route-crop-image{display:block;width:auto!important;max-width:100%;height:auto;max-height:58dvh;object-fit:initial;object-position:initial;border:0;border-radius:0;pointer-events:none}
