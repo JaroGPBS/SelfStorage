@@ -1355,3 +1355,21 @@
   .pl-route-dialog .pl-route-part-row{grid-template-columns:minmax(0,1fr) minmax(66px,1fr) 32px;row-gap:3px}
   .pl-route-dialog .pl-route-part-code{max-width:50%}
 }
+
+/* Extra compact fields, with a quiet outline and visible focus/review states. */
+.pl-route-dialog .pl-route-edit-fields label{gap:2px}
+.pl-route-dialog .pl-route-date-field>label{margin-bottom:2px}
+.pl-route-dialog .pl-route-edit-fields input:not([type=file]):not([type=checkbox]){min-height:27px;padding-top:2px;padding-bottom:2px;margin-top:0;margin-bottom:0;border-color:#e1e6eb;border-radius:5px}
+.pl-route-dialog .pl-route-edit-fields .pl-route-part-row input:not([type=file]):not([type=checkbox]){min-height:25px;padding-top:1px;padding-bottom:1px}
+.pl-route-dialog .pl-route-edit-fields .pl-route-part-row.ai-review input:not([type=file]):not([type=checkbox]){border-color:#e5d7bd;background:#fffaf2}
+.pl-route-dialog .pl-route-edit-fields .pl-route-part-row.ai-missing input:not([type=file]):not([type=checkbox]){border-color:#e5cdbb;background:#fff4e8}
+.pl-route-dialog .pl-route-edit-fields input:not([type=file]):not([type=checkbox]):focus{border-color:#8ba8c0;box-shadow:0 0 0 2px #4a86ba18}
+.pl-route-dialog .pl-route-grid{margin-bottom:8px;row-gap:3px}
+.pl-route-dialog .pl-route-location-head{margin-bottom:3px}
+.pl-route-dialog .pl-route-location-group{padding-top:3px;padding-bottom:4px;border-top-color:#e5e9ed}
+.pl-route-dialog .pl-route-parts.is-located{gap:5px}
+.pl-route-dialog .pl-route-group-parts{gap:2px}
+.pl-route-dialog .pl-route-part-row .pl-route-remove-part{height:25px;min-height:25px;border-color:#e1e6eb;border-radius:5px}
+.pl-route-dialog .pl-route-location-remove{height:27px;min-height:27px;border-color:#e1e6eb;border-radius:5px}
+.pl-route-dialog .pl-route-location-actions{padding-top:3px}
+.pl-route-dialog .pl-route-manual-actions{padding-top:3px;border-top-color:#e5e9ed}
