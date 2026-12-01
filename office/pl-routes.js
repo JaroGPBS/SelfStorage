@@ -2085,6 +2085,110 @@
     event.preventDefault();changePhotoZoom(event.deltaY<0?.25:-.25);
   },{passive:false});
   window.addEventListener('resize',setPhotoZoom);
+
+  // Diagnostic test never changes the route form or uploads a document to R2.
+  function setupStructuredOcrTest(){
+    const open=byId('plRouteOcrTestOpen');
+    if(!open)return;
+    const dialog=byId('plRouteOcrTestDialog'),fileInput=byId('plRouteOcrTestPhoto');
+    const read=byId('plRouteOcrTestRead'),close=byId('plRouteOcrTestClose');
+    const output=byId('plRouteOcrTestOutput'),status=byId('plRouteOcrTestStatus');
+    const image=byId('plRouteOcrTestPreview'),copy=byId('plRouteOcrTestCopy');
+    let preview=null,inFlight=false,raw='',lastResult='';
+    function reset(){
+      if(preview)URL.revokeObjectURL(preview);
+      preview=null;image.removeAttribute('src');image.hidden=true;
+      fileInput.value='';output.textContent='Wybierz zdjęcie dokumentu.';
+      status.textContent='Tryb testowy. Wynik nie zostanie zapisany.';
+      raw='';lastResult='';read.disabled=true;copy.disabled=true;
+    }
+    function renderResult(data){
+      const lines=['TRASA: '+(data.routeNumber||'—')+'    DATA: '+(data.routeDate||'—'),
+        'Lokalizacje: '+(data.locations||[]).length+' / '+(data.expectedPositions??'?'),''];
+      for(const row of data.locations||[]){
+        lines.push('Lp. '+(row.position??'?')+' · '+(row.locationCode||'BRAK KODU')+(row.review?' [SPRAWDŹ]':''),
+          row.moduleType||'Brak odczytu typu', 'S/N: '+(row.serialNumbers?.join(', ')||'—'));
+        for(const part of row.parts||[])lines.push('  '+(part.quantity??'?')+' × '+part.name+(part.review?' [SPRAWDŹ]':''));
+        if(!row.parts?.length)lines.push('  Brak rozpoznanych części');
+        lines.push('');
+      }
+      if(data.additional?.length){
+        lines.push('DODATKOWE CZĘŚCI');
+        for(const part of data.additional)lines.push('  '+(part.quantity??'?')+' × '+part.name+(part.review?' [SPRAWDŹ]':''));
+        lines.push('');
+      }
+      lines.push('SUMA CZĘŚCI – DO WERYFIKACJI');
+      for(const part of data.totals||[])lines.push('  '+part.quantity+' × '+part.name+(part.review?' [SPRAWDŹ]':''));
+      if(data.warnings?.length)lines.push('','UWAGI',...data.warnings);
+      output.textContent=lines.join('\n');
+      lastResult=output.textContent;
+      raw=data.rawAiText||'';
+      copy.disabled=false;
+      const usage=data.usage||{};
+      status.textContent='Odczyt zakończony. Przebiegi modelu: '+(usage.passes??'brak danych')+
+        ' · Tokeny wejściowe: '+(usage.inputTokens??'brak danych')+
+        ' · Szacowane Neurons: '+(usage.estimatedNeurons??'brak danych')+'. Porównaj wszystkie pozycje ze zdjęciem.';
+    }
+    async function prepareTestPhoto(file){
+      // Avoid unnecessary image tokens, but do not upscale small source photos.
+      await validateRoutePhoto(file);
+      const ready=await visionReadyPhoto(file);
+      let bitmap=null,url=null;
+      try{
+        if(typeof createImageBitmap==='function')bitmap=await createImageBitmap(ready);
+        else{
+          url=URL.createObjectURL(ready);
+          bitmap=await new Promise((resolve,reject)=>{
+            const i=new Image();i.onload=()=>resolve(i);i.onerror=()=>reject(Error('Nie udało się otworzyć zdjęcia.'));i.src=url;
+          });
+        }
+        const w=bitmap.width||bitmap.naturalWidth,h=bitmap.height||bitmap.naturalHeight;
+        if(!w||!h||w*h>48000000)throw Error('Nieobsługiwane wymiary zdjęcia.');
+        const scale=Math.min(1,2048/Math.max(w,h));
+        if(scale===1)return ready;
+        const canvas=document.createElement('canvas');
+        canvas.width=Math.max(1,Math.round(w*scale));canvas.height=Math.max(1,Math.round(h*scale));
+        const ctx=canvas.getContext('2d',{alpha:false});
+        if(!ctx)throw Error('Nie można przygotować zdjęcia.');
+        ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);
+        ctx.drawImage(bitmap,0,0,canvas.width,canvas.height);
+        const blob=await new Promise((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(Error('Konwersja nie powiodła się.')),'image/jpeg',.92));
+        return new File([blob],'test-wz.jpg',{type:'image/jpeg'});
+      }finally{if(url)URL.revokeObjectURL(url);bitmap?.close?.();}
+    }
+    open.addEventListener('click',()=>{if(inFlight)return;reset();dialog.showModal();});
+    close.addEventListener('click',()=>{if(!inFlight)dialog.close();});
+    dialog.addEventListener('cancel',e=>{if(inFlight)e.preventDefault();});
+    dialog.addEventListener('close',reset);
+    fileInput.addEventListener('change',()=>{
+      if(preview)URL.revokeObjectURL(preview);
+      preview=null;image.hidden=true;image.removeAttribute('src');
+      raw='';lastResult='';copy.disabled=true;
+      const f=fileInput.files?.[0];read.disabled=!f;
+      output.textContent=f?'Zdjęcie wybrane. Kliknij Odczytaj.':'Wybierz zdjęcie dokumentu.';
+      status.textContent='Tryb testowy. Wynik nie zostanie zapisany.';
+      if(f){preview=URL.createObjectURL(f);image.src=preview;image.hidden=false;}
+    });
+    read.addEventListener('click',async()=>{
+      const file=fileInput.files?.[0];if(!file||inFlight)return;
+      inFlight=true;read.disabled=true;fileInput.disabled=true;close.disabled=true;copy.disabled=true;
+      status.textContent='Odczyt AI…';output.textContent='';raw='';lastResult='';
+      try{
+        const prepared=await prepareTestPhoto(file);
+        const form=new FormData();form.append('photo',prepared);form.append('mode','structured-test');
+        const result=await jsonResponse(await fetch('/api/pl-routes-recognize',{method:'POST',credentials:'same-origin',body:form}));
+        if(result.mode!=='structured-test')throw Error('Nowy tryb AI nie jest jeszcze dostępny na serwerze.');
+        renderResult(result);
+      }catch(error){status.textContent=error.message||'Odczyt nie powiódł się.';}
+      finally{inFlight=false;read.disabled=false;fileInput.disabled=false;close.disabled=false;}
+    });
+    copy.addEventListener('click',async()=>{
+      try{await navigator.clipboard.writeText(lastResult+'\n\nSUROWY ODCZYT AI\n'+raw);copy.textContent='Skopiowano';}
+      catch{copy.textContent='Skopiuj tekst ręcznie';}
+    });
+  }
+  setupStructuredOcrTest();
+
   byId('plRouteCopyAi').addEventListener('click',copyRawAiResult);
   byId('plRoutePhotoPick').addEventListener('click',()=>byId('plRoutePhoto').click());
   byId('plRoutePhoto').addEventListener('change',selectedPhoto);
