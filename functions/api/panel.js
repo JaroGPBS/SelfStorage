@@ -1,4 +1,5 @@
 // GPBS Storage: guarded web-panel API, independent from production /api.
+import {projectBelleville} from '../../lib/belleville-ledger.js';
 import {cmrTemplateStatus,cmrTemplatePdf,changeCmrTemplate} from '../../lib/cmr-template.js';
 import {readInventoryPinStatus,saveInventoryPin} from '../../lib/belleville-inventory-pin.js';
 import {readBoxSupplyPinStatus,saveBoxSupplyPin} from '../../lib/box-supply-pin.js';
@@ -1767,6 +1768,38 @@ async function route(request,env) {
       }
       return fail(error?.message||'Nie udało się zapisać powiązania.',400);
     }
+  }
+  if(body?.action==='repairBellevilleModules'){
+    if(session.role!=='ADMIN')return fail('Brak uprawnień.',403);
+    if(request.headers.get('Origin')!==url.origin)return fail('Niedozwolona domena.',403);
+    const raw=body.serials;
+    if(!Array.isArray(raw)||!raw.length||raw.length>100||raw.some(v=>typeof v!=='string'||v.length>100))return fail('Wklej od 1 do 100 numerów seryjnych.');
+    const serials=[...new Set(raw.map(v=>v.trim().toUpperCase()))];
+    if(serials.some(v=>!v||!/^[A-Z0-9][A-Z0-9._/-]*$/.test(v)||!/\d/.test(v)))return fail('Lista zawiera nieprawidłowy numer seryjny.');
+    try{
+      const exists=await env.DB.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='belleville_operations'").first();
+      if(!exists)return fail('Brak ewidencji produkcyjnej Belleville.',409);
+      const rows=(await env.DB.prepare('SELECT seq,owner,request_id,payload FROM belleville_operations ORDER BY seq').all()).results||[];
+      const stock=projectBelleville(rows),bySerial=new Map(stock.modules.map(m=>[m.serial,m]));
+      const moved=[],alreadyOk=[],notFound=[],otherStatus=[];
+      for(const serial of serials){
+        const m=bySerial.get(serial);
+        if(!m)notFound.push(serial);
+        else if(m.status==='OK')alreadyOk.push(serial);
+        else if(m.status==='NOK')moved.push(serial);
+        else otherStatus.push(serial);
+      }
+      const result={ok:true,moved,alreadyOk,notFound,otherStatus,duplicates:raw.length-serials.length};
+      if(!moved.length)return respond(result);
+      const last=rows.at(-1)?.seq||0;
+      const now=new Date(),date=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Paris',year:'numeric',month:'2-digit',day:'2-digit'}).format(now);
+      const time=new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/Paris',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(now);
+      const event={kind:'MODULE_REPAIR_BATCH',serials:moved,date,time,worker:'Administrator',actor:session.ownerUserId||session.id,source:'Admin'};
+      projectBelleville([...rows,{seq:last+1,payload:event}]);
+      const saved=await env.DB.prepare('INSERT INTO belleville_operations(owner,request_id,payload) SELECT ?,?,? WHERE (SELECT COALESCE(MAX(seq),0) FROM belleville_operations)=?').bind(session.ownerUserId||session.id,'MODULE_REPAIR_BATCH:'+crypto.randomUUID(),JSON.stringify(event),last).run();
+      if(saved.meta?.changes!==1)return fail('Stan magazynu zmienił się w międzyczasie. Nic nie zapisano. Ponów operację.',409);
+      return respond(result);
+    }catch(error){console.error('Belleville repair batch failed',error?.name||'Error');return fail('Nie udało się potwierdzić zapisu napraw. Sprawdź stan i ponów operację.',503);}
   }
   if(body?.action==='saveBoxSupplyPin'){
     if(session.role!=='ADMIN')return fail('Brak uprawnień.',403);
