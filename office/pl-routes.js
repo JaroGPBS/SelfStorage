@@ -2108,10 +2108,11 @@
     }
     function renderResult(data){
       const lines=['TRASA: '+(data.routeNumber||'—')+'    DATA: '+(data.routeDate||'—'),
-        'Lokalizacje: '+(data.locations||[]).length+' / '+(data.expectedPositions??'?'),''];
+        'Lokalizacje: '+(data.locations||[]).length+' / '+(data.expectedPositions??'?'),
+        'Odczytane numery seryjne: '+new Set((data.locations||[]).flatMap(row=>row.serialNumbers||[])).size,''];
       for(const row of data.locations||[]){
         lines.push('Lp. '+(row.position??'?')+' · '+(row.locationCode||'BRAK KODU')+(row.review?' [SPRAWDŹ]':''),
-          (row.moduleQuantity??'?')+' × '+(row.moduleType||'Brak odczytu typu'), 'S/N: '+(row.serialNumbers?.join(', ')||'—'));
+          (row.moduleType||'Brak odczytu typu')+' (zestaw)', 'S/N: '+(row.serialNumbers?.join(', ')||'—'));
         if(row.address)lines.push('Adres: '+row.address);
         for(const part of row.parts||[])lines.push('  '+(part.quantity??'?')+' × '+part.name+(part.review?' [SPRAWDŹ]':''));
         if(!row.parts?.length)lines.push('  Brak rozpoznanych części');
@@ -2122,10 +2123,10 @@
         for(const part of data.additional)lines.push('  '+(part.quantity??'?')+' × '+part.name+(part.review?' [SPRAWDŹ]':''));
         lines.push('');
       }
-      lines.push('SUMA MODUŁÓW – DO WERYFIKACJI');
+      lines.push('SUMA ZESTAWÓW WG TYPU – DO WERYFIKACJI');
       for(const module of data.moduleTotals||[])lines.push('  '+module.quantity+' × '+module.name+(module.review?' [SPRAWDŹ]':''));
       lines.push('','SUMA CZĘŚCI – DO WERYFIKACJI');
-      for(const part of data.totals||[])lines.push('  '+part.quantity+' × '+part.name+(part.review?' [SPRAWDŹ]':''));
+      for(const part of data.totals||[])lines.push('  '+(part.quantity||((part.unknownCount||0)>0?'?':0))+' × '+part.name+((part.unknownCount||0)>0?' · '+part.unknownCount+' poz. bez potwierdzonej ilości':'')+(part.review?' [SPRAWDŹ]':''));
       if(data.warnings?.length)lines.push('','UWAGI',...data.warnings);
       output.textContent=lines.join('\n');
       lastResult=output.textContent;
