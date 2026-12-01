@@ -97,76 +97,90 @@
     byId('plRouteSubmit').disabled=next||photoRecognitionBusy||photoAwaitingCrop;
     byId('plRouteCropRead').disabled=next||photoRecognitionBusy||!mainRouteCrop?.ready||Boolean(savedRouteId);
     byId('plRoutePhotoPick').disabled=next||photoRecognitionBusy;
-    byId('plRouteOcrTestOpen').disabled=next||photoRecognitionBusy||Boolean(savedRouteId);
-    byId('plRouteCancel').disabled=next;
-    byId('plRouteClose').disabled=next;
+    byId('plRouteCancel').disabled=next||photoRecognitionBusy;
+    byId('plRouteClose').disabled=next||photoRecognitionBusy;
     byId('plRouteSubmit').textContent=next?'Zapisywanie…':
       (savedRouteId?'Ponów zapis zdjęcia':editingRouteId?'Zapisz zmiany':'Zapisz trasę');
   }
-  function photoZoomOpen(){return !byId('plRoutePhotoLightbox').hidden;}
+  function photoZoomOpen(){
+    return Boolean(photoPreviewUrl)&&!byId('plRoutePhotoViewer').hidden;
+  }
+  let photoPan=null;
   function setPhotoZoom(){
     if(!photoZoomOpen())return;
-    const viewport=byId('plRoutePhotoZoomViewport'),img=byId('plRoutePhotoZoomImage');
-    if(!img.naturalWidth||!img.naturalHeight)return;
-    const maxW=Math.max(180,viewport.clientWidth-30);
-    const maxH=Math.max(180,viewport.clientHeight-30);
+    const viewport=byId('plRoutePhotoZoomViewport'),img=byId('plRoutePhotoPreview');
+    if(!img.naturalWidth||!img.naturalHeight||!viewport.clientWidth||!viewport.clientHeight)return;
+    const maxW=Math.max(1,viewport.clientWidth-16),maxH=Math.max(1,viewport.clientHeight-16);
     const fit=Math.min(img.naturalWidth,maxW,maxH*img.naturalWidth/img.naturalHeight);
-    img.style.width=Math.round(fit*photoZoomFactor)+'px';
+    img.style.width=Math.max(1,Math.round(fit*photoZoomFactor))+'px';
     img.style.height='auto';
     byId('plRouteZoomReset').textContent=Math.round(photoZoomFactor*100)+'%';
     byId('plRouteZoomOut').disabled=photoZoomFactor<=1;
     byId('plRouteZoomIn').disabled=photoZoomFactor>=6;
+    viewport.classList.toggle('is-zoomed',photoZoomFactor>1);
   }
-  function changePhotoZoom(change){
+  function changePhotoZoom(change,point){
     if(!photoZoomOpen())return;
-    const v=byId('plRoutePhotoZoomViewport'),w=v.scrollWidth,h=v.scrollHeight;
-    const cx=v.scrollLeft+v.clientWidth/2,cy=v.scrollTop+v.clientHeight/2;
+    const v=byId('plRoutePhotoZoomViewport'),img=byId('plRoutePhotoPreview');
+    const before=img.getBoundingClientRect(),vr=v.getBoundingClientRect();
+    const cx=point?.x??vr.left+v.clientWidth/2,cy=point?.y??vr.top+v.clientHeight/2;
+    const fx=Math.max(0,Math.min(1,(cx-before.left)/Math.max(1,before.width)));
+    const fy=Math.max(0,Math.min(1,(cy-before.top)/Math.max(1,before.height)));
     photoZoomFactor=Math.max(1,Math.min(6,Math.round((photoZoomFactor+change)*100)/100));
     setPhotoZoom();
-    v.scrollLeft=cx*v.scrollWidth/Math.max(1,w)-v.clientWidth/2;
-    v.scrollTop=cy*v.scrollHeight/Math.max(1,h)-v.clientHeight/2;
+    const after=img.getBoundingClientRect();
+    v.scrollLeft+=after.left+after.width*fx-cx;
+    v.scrollTop+=after.top+after.height*fy-cy;
   }
-  function openPhotoZoom(){
-    if(!photoPreviewUrl)return;
-    byId('plRoutePhotoLightbox').hidden=false;
-    byId('plRouteForm').inert=true;
+  function resetPhotoZoom(){
+    photoPan=null;
     photoZoomFactor=1;
-    const img=byId('plRoutePhotoZoomImage');
-    img.src=photoPreviewUrl;
-    if(img.complete)setPhotoZoom();
-    byId('plRouteZoomClose').focus();
+    const v=byId('plRoutePhotoZoomViewport');
+    v.classList.remove('is-panning');
+    setPhotoZoom();
+    v.scrollLeft=0;v.scrollTop=0;
   }
-  function closePhotoZoom(refocus=true){
-    if(!photoZoomOpen())return;
-    byId('plRoutePhotoLightbox').hidden=true;
-    byId('plRouteForm').inert=false;
-    photoZoomFactor=1;
-    if(refocus&&byId('plRouteDialog').open)byId('plRoutePhotoOpen').focus();
+  function showPhotoViewer(){
+    byId('plRoutePhotoViewer').hidden=false;
+    byId('plRouteCropPanel').hidden=true;
+    byId('plRouteCropRead').disabled=true;
+    resetPhotoZoom();
+    requestAnimationFrame(setPhotoZoom);
+  }
+  function setOcrReading(reading){
+    byId('plRouteOcrLoading').hidden=!reading;
+    const fields=byId('plRouteEditFields');
+    fields.inert=reading;
+    fields.classList.toggle('is-reading',reading);
+    fields.setAttribute('aria-busy',String(reading));
+    byId('plRouteCancel').disabled=reading||busy;
+    byId('plRouteClose').disabled=reading||busy;
+    if(reading){
+      setRouteCalendarOpen(false);
+      partRows().forEach(hidePartSuggestions);
+    }
   }
   function clearPhoto(){
     resetRawAiCopy();
     recognitionSequence++;
     photoRecognitionBusy=false;
     photoAwaitingCrop=false;
+    setOcrReading(false);
     byId('plRoutePhotoPick').disabled=busy;
-    byId('plRouteOcrTestOpen').disabled=busy;
-    byId('plRouteOcrLoading').hidden=true;
     mainRouteCrop?.clear();
     byId('plRouteCropPanel').hidden=true;
     byId('plRouteCropRead').disabled=true;
-    byId('plRoutePhotoOpen').hidden=false;
-    closePhotoZoom(false);
+    byId('plRoutePhotoViewer').hidden=true;
+    byId('plRouteDocumentEmpty').hidden=false;
+    resetPhotoZoom();
     if(photoPreviewUrl)URL.revokeObjectURL(photoPreviewUrl);
     photoPreviewUrl=null;
     byId('plRoutePhoto').value='';
     byId('plRoutePhotoFile').textContent='Nie wybrano zdjęcia.';
     byId('plRoutePhotoPreview').removeAttribute('src');
-    byId('plRoutePhotoZoomImage').removeAttribute('src');
+    byId('plRoutePhotoPreview').style.removeProperty('width');
     byId('plRouteAiStatus').textContent='';
     byId('plRouteAiStatus').className='pl-route-ai-status';
-    byId('plRoutePhotoStage').classList.add('hidden');
-    byId('plRouteEditLayout').classList.remove('has-photo');
-    byId('plRouteDialog').classList.remove('has-photo');
     byId('plRouteSubmit').disabled=busy;
   }
   const partRows=()=>[...byId('plRouteParts').querySelectorAll('.pl-route-part-row')];
@@ -380,7 +394,7 @@
     )?focused:row.querySelector('[data-pl-route-part-name]');
     const input=field.getBoundingClientRect();
     const frame=dialog.getBoundingClientRect();
-    const scroller=dialog.querySelector('.pl-route-form-body').getBoundingClientRect();
+    const scroller=byId('plRouteEditFields').getBoundingClientRect();
     if(input.bottom<=scroller.top||input.top>=scroller.bottom){
       hidePartSuggestions(row);
       return;
@@ -494,6 +508,8 @@
     byId('plRouteDate').value=date;
     setRouteCalendarOpen(false);
     dialog.showModal();
+    byId('plRouteEditFields').scrollTop=0;
+    byId('plRoutePhotoStage').scrollTop=0;
     byId('plRouteNumber').focus();
   }
   async function editRoute(button){
@@ -552,7 +568,7 @@
     }
   }
   function closeForm(){
-    if(busy)return;
+    if(busy||photoRecognitionBusy)return;
     byId('plRouteDialog').close();
   }
   async function validateRoutePhoto(file){
@@ -870,8 +886,7 @@
     byId('plRouteCropRead').disabled=true;
     byId('plRoutePhotoPick').disabled=true;
     mainRouteCrop.lock(true);
-    byId('plRouteOcrTestOpen').disabled=true;
-    byId('plRouteOcrLoading').hidden=false;
+    setOcrReading(true);
     photoAiStatus('');
     let completed=false;
     try{
@@ -904,14 +919,12 @@
     }finally{
       if(recognitionSequence===seq){
         photoRecognitionBusy=false;
-        byId('plRouteOcrLoading').hidden=true;
-        byId('plRouteOcrTestOpen').disabled=busy||Boolean(savedRouteId);
+        setOcrReading(false);
         byId('plRoutePhotoPick').disabled=busy;
         byId('plRouteSubmit').disabled=busy;
         mainRouteCrop.lock(false);
         if(completed){
-          byId('plRouteCropPanel').hidden=true;
-          byId('plRoutePhotoOpen').hidden=false;
+          showPhotoViewer();
         }else byId('plRouteCropRead').disabled=busy||!mainRouteCrop.ready;
       }
     }
@@ -924,8 +937,9 @@
     mainRouteCrop.clear();
     byId('plRouteCropPanel').hidden=true;
     byId('plRouteCropRead').disabled=true;
-    byId('plRoutePhotoOpen').hidden=false;
-    closePhotoZoom(false);
+    byId('plRoutePhotoViewer').hidden=true;
+    byId('plRouteDocumentEmpty').hidden=false;
+    resetPhotoZoom();
     if(photoPreviewUrl)URL.revokeObjectURL(photoPreviewUrl);
     photoPreviewUrl=null;
     if(!file){clearPhoto();return;}
@@ -943,17 +957,14 @@
     }
     photoPreviewUrl=URL.createObjectURL(file);
     byId('plRoutePhotoPreview').src=photoPreviewUrl;
-    byId('plRoutePhotoOpen').href=photoPreviewUrl;
-    byId('plRoutePhotoStage').classList.remove('hidden');
-    byId('plRouteEditLayout').classList.add('has-photo');
-    byId('plRouteDialog').classList.add('has-photo');
+    byId('plRouteDocumentEmpty').hidden=true;
     byId('plRoutePhotoFile').textContent='Wybrano: '+file.name+
       ' (po zatwierdzeniu zdjęcie będzie archiwizowane w R2)';
     errorMessage();
-    if(savedRouteId){photoAiStatus('Zdjęcie zostanie dołączone do zapisanej trasy.');return;}
+    if(savedRouteId){showPhotoViewer();photoAiStatus('Zdjęcie zostanie dołączone do zapisanej trasy.');return;}
     photoAwaitingCrop=true;
     byId('plRouteSubmit').disabled=true;
-    byId('plRoutePhotoOpen').hidden=true;
+    byId('plRoutePhotoViewer').hidden=true;
     byId('plRouteCropPanel').hidden=false;
     photoAiStatus('');
     try{
@@ -963,8 +974,7 @@
     }catch(error){
       if(recognitionSequence!==seq)return;
       photoAwaitingCrop=false;
-      byId('plRouteCropPanel').hidden=true;
-      byId('plRoutePhotoOpen').hidden=false;
+      showPhotoViewer();
       byId('plRouteSubmit').disabled=busy;
       photoAiStatus(error.message,'error');
     }
@@ -975,7 +985,7 @@
     const crewSymbol=byId('plRouteCrewSymbol').value.trim().toUpperCase();
     if(!/^\d{4}-\d{2}-\d{2}$/.test(routeDate)){
       byId('plRouteDate').focus();
-      throw Error('Nie odczytano daty załadunku. Wybierz prawidłową datę w kalendarzu.');
+      throw Error('Uzupełnij datę rozpoczęcia trasy w kalendarzu.');
     }
     const lines=[];
     const groupInfo=new Map();let nextPosition=0;
@@ -2346,6 +2356,7 @@
   }
   byId('plRouteDialog').querySelector('.pl-route-form-body')
     .addEventListener('scroll',repositionVisiblePartSuggestions,{passive:true});
+  byId('plRouteEditFields').addEventListener('scroll',repositionVisiblePartSuggestions,{passive:true});
   window.addEventListener('resize',repositionVisiblePartSuggestions);
   byId('plRouteParts').addEventListener('focusin',event=>{
     const input=event.target;
@@ -2412,276 +2423,43 @@
     }
     updateDraftSummary();
   });
-  byId('plRoutePhotoOpen').addEventListener('click',openPhotoZoom);
-  byId('plRoutePhotoZoomImage').addEventListener('load',setPhotoZoom);
-  byId('plRouteZoomClose').addEventListener('click',()=>closePhotoZoom());
+  byId('plRoutePhotoPreview').addEventListener('load',setPhotoZoom);
   byId('plRouteZoomOut').addEventListener('click',()=>changePhotoZoom(-.5));
   byId('plRouteZoomIn').addEventListener('click',()=>changePhotoZoom(.5));
-  byId('plRouteZoomReset').addEventListener('click',()=>{
-    photoZoomFactor=1;setPhotoZoom();
-    const v=byId('plRoutePhotoZoomViewport');
-    v.scrollLeft=0;v.scrollTop=0;
-  });
-  byId('plRoutePhotoZoomViewport').addEventListener('wheel',event=>{
-    if(!event.ctrlKey&&!event.metaKey)return;
-    event.preventDefault();changePhotoZoom(event.deltaY<0?.25:-.25);
+  byId('plRouteZoomReset').addEventListener('click',resetPhotoZoom);
+  const photoViewport=byId('plRoutePhotoZoomViewport');
+  photoViewport.addEventListener('wheel',event=>{
+    if(!photoZoomOpen()||photoRecognitionBusy)return;
+    event.preventDefault();
+    changePhotoZoom(event.deltaY<0?.25:-.25,{x:event.clientX,y:event.clientY});
   },{passive:false});
+  photoViewport.addEventListener('dblclick',event=>{
+    if(photoRecognitionBusy)return;
+    event.preventDefault();resetPhotoZoom();
+  });
+  photoViewport.addEventListener('pointerdown',event=>{
+    if(event.button!==0||event.pointerType==='touch'||photoZoomFactor<=1||!event.target.closest('img'))return;
+    event.preventDefault();
+    photoPan={id:event.pointerId,x:event.clientX,y:event.clientY,left:photoViewport.scrollLeft,top:photoViewport.scrollTop};
+    photoViewport.setPointerCapture(event.pointerId);
+    photoViewport.classList.add('is-panning');
+  });
+  photoViewport.addEventListener('pointermove',event=>{
+    if(photoPan?.id!==event.pointerId)return;
+    photoViewport.scrollLeft=photoPan.left-(event.clientX-photoPan.x);
+    photoViewport.scrollTop=photoPan.top-(event.clientY-photoPan.y);
+  });
+  for(const type of ['pointerup','pointercancel','lostpointercapture'])photoViewport.addEventListener(type,event=>{
+    if(photoPan?.id===event.pointerId){photoPan=null;photoViewport.classList.remove('is-panning');}
+  });
   window.addEventListener('resize',setPhotoZoom);
+  if(typeof ResizeObserver==='function')new ResizeObserver(setPhotoZoom).observe(photoViewport);
 
-  // Diagnostic test never changes the route form or uploads a document to R2.
-  function summarizeOcrParts(groups){
-    const sums=new Map();
-    for(const group of groups)for(const part of group.parts||[]){
-      const name=String(part.name||'').trim();
-      const quantity=part.quantity;
-      if(!name||!Number.isSafeInteger(quantity)||quantity<1)continue;
-      const key=partKey(name);
-      const old=sums.get(key)||{name,quantity:0};
-      old.quantity+=quantity;sums.set(key,old);
-    }
-    return [...sums.values()];
-  }
-  function setupStructuredOcrTest(){
-    const open=byId('plRouteOcrTestOpen');
-    if(!open)return;
-    const dialog=byId('plRouteOcrTestDialog'),fileInput=byId('plRouteOcrTestPhoto');
-    const read=byId('plRouteOcrTestRead'),close=byId('plRouteOcrTestClose');
-    const output=byId('plRouteOcrTestOutput'),status=byId('plRouteOcrTestStatus');
-    const crop=createRouteCrop(byId('plRouteOcrTestCrop')),copy=byId('plRouteOcrTestCopy');
-    const transfer=byId('plRouteOcrApply'),pick=byId('plRouteOcrPick'),loading=byId('plRouteOcrLoadingStandalone');
-    const empty=byId('plRouteOcrEmpty'),error=byId('plRouteOcrError'),fileName=byId('plRouteOcrFileName');
-    const groups=byId('plRouteOcrGroups'),number=byId('plRouteOcrNumber'),date=byId('plRouteOcrDate');
-    const summary=byId('plRouteOcrSummary'),rawDetails=byId('plRouteOcrRawDetails'),rawText=byId('plRouteOcrRawText');
-    let preview=null,inFlight=false,raw='',hasResult=false;
-    const showError=message=>{error.textContent=message||'';error.hidden=!message;};
-    function setWorking(value,reading=false){
-      inFlight=value;
-      pick.disabled=value;fileInput.disabled=value;close.disabled=value;
-      read.disabled=value||hasResult||!crop.ready;
-      copy.disabled=value||!hasResult;
-      transfer.disabled=value||!hasResult||!byId('plRouteDialog').open||Boolean(savedRouteId);
-      loading.hidden=!(value&&reading);
-      output.inert=value;
-      crop.lock(value||hasResult);
-    }
-    function clearResult(){
-      hasResult=false;raw='';groups.replaceChildren();number.value='';date.value='';
-      summary.replaceChildren();output.hidden=true;empty.hidden=false;
-      rawText.textContent='';rawDetails.hidden=true;rawDetails.open=false;
-      copy.textContent='Kopiuj wynik';showError('');
-    }
-    function reset(){
-      if(preview)URL.revokeObjectURL(preview);
-      preview=null;crop.clear();
-      byId('plRouteOcrTestCropPanel').hidden=true;
-      byId('plRouteOcrDocumentEmpty').hidden=false;
-      fileInput.value='';fileName.textContent='Nie wybrano zdjęcia.';
-      empty.textContent='Wybierz zdjęcie dokumentu, aby rozpocząć.';
-      status.textContent='';
-      clearResult();setWorking(false);
-    }
-    function addRow(group,part={}){
-      const row=document.createElement('div');
-      row.className='pl-ocr-edit-row';
-      row.innerHTML='<input data-ocr-name type="text" maxlength="180" aria-label="Nazwa części" placeholder="Nazwa części" autocomplete="off">'+
-        '<input data-ocr-qty type="number" min="1" max="999999" step="1" inputmode="numeric" aria-label="Ilość" placeholder="Ilość">'+
-        '<button type="button" class="pl-ocr-row-remove" data-ocr-remove-part aria-label="Usuń część">×</button>';
-      row.querySelector('[data-ocr-name]').value=part.name||'';
-      row.querySelector('[data-ocr-qty]').value=part.quantity??'';
-      row.classList.toggle('needs-review',part.review===true);
-      group.querySelector('.pl-ocr-edit-rows').append(row);
-      return row;
-    }
-    function renumber(){
-      let n=0;
-      for(const group of groups.children){
-        group.querySelector('[data-ocr-group-label]').textContent=group.dataset.additional==='true'?'Dodatkowe części':'Lp. '+(++n);
-      }
-    }
-    function addGroup(data={},additional=false){
-      if(additional){
-        const existing=groups.querySelector('[data-additional="true"]');
-        if(existing)return existing;
-      }
-      const group=document.createElement('section');
-      group.className='pl-ocr-edit-group';group.dataset.additional=String(additional);
-      group.innerHTML='<div class="pl-ocr-edit-group-head"><strong data-ocr-group-label></strong>'+
-        (additional?'':'<input data-ocr-code type="text" maxlength="40" aria-label="Kod lokalizacji – porównaj z oryginałem" placeholder="Kod lokalizacji" autocomplete="off" spellcheck="false">')+
-        '<button type="button" class="btn outline" data-ocr-add-part>+ Część</button><button type="button" class="pl-ocr-row-remove" data-ocr-remove-group aria-label="Usuń grupę">×</button></div>'+
-        (additional?'':'<p class="pl-ocr-location-check">— Sprawdź, porównaj z oryginałem, czy numer się zgadza.</p>')+
-        (data.workNotes?.length?'<p class="pl-ocr-work-note">'+html(data.workNotes.join(', '))+'</p>':'')+
-        '<div class="pl-ocr-edit-rows"></div>';
-      group._workNotes=Array.isArray(data.workNotes)?data.workNotes:[];
-      const input=group.querySelector('[data-ocr-code]');
-      if(input)input.value=data.locationCode||'';
-      groups.insertBefore(group,additional?null:groups.querySelector('[data-additional="true"]'));
-      (data.parts?.length?data.parts:[{}]).forEach(part=>addRow(group,part));
-      renumber();
-      return group;
-    }
-    function collect(strict=false){
-      const routeNumber=number.value.trim().toUpperCase(),routeDate=date.value;
-      if(strict&&(!routeNumber||!routeDate||!date.validity.valid))throw Error('Uzupełnij numer i datę trasy.');
-      const locations=[],additional=[];
-      let count=0;
-      for(const group of groups.children){
-        const extra=group.dataset.additional==='true';
-        const locationCode=extra?'':group.querySelector('[data-ocr-code]').value.trim().toUpperCase();
-        if(strict&&!extra&&!/^[A-Z0-9][A-Z0-9-]{0,39}$/.test(locationCode))throw Error('Uzupełnij poprawny kod lokalizacji.');
-        const parts=[];
-        for(const row of group.querySelectorAll('.pl-ocr-edit-row')){
-          const name=row.querySelector('[data-ocr-name]').value.trim();
-          const rawQty=row.querySelector('[data-ocr-qty]').value;
-          const qty=rawQty===''?null:Number(rawQty);
-          const valid=Boolean(name)&&Number.isSafeInteger(qty)&&qty>0&&qty<=999999;
-          if(strict&&!valid)throw Error('Uzupełnij nazwę i prawidłową ilość każdej części albo usuń pusty wiersz.');
-          count++;
-          parts.push({name,quantity:valid?qty:null,review:!valid});
-        }
-        if(strict&&!parts.length)throw Error('Dodaj część lub usuń pustą grupę.');
-        if(extra)additional.push(...parts);
-        else locations.push({position:locations.length+1,locationCode,parts,workNotes:group._workNotes});
-      }
-      if(strict&&(!count||count>150))throw Error('Trasa musi zawierać od 1 do 150 pozycji części.');
-      return {routeNumber,routeDate,locations,additional,expectedPositions:locations.length,
-        totals:summarizeOcrParts([...locations,{parts:additional}]),warnings:[],rawAiText:raw};
-    }
-    function refreshSummary(){
-      const data=collect();
-      const totals=data.totals;
-      summary.innerHTML='<div class="pl-ocr-summary-head"><strong>Zbiorcza lista części</strong><span>'+data.locations.length+' lokalizacji · '+totals.reduce((sum,p)=>sum+p.quantity,0)+' szt.</span></div>'+
-        (totals.length?'<table><thead><tr><th>Nazwa części</th><th>Ilość</th></tr></thead><tbody>'+totals.map(p=>'<tr><td>'+html(p.name)+'</td><td>'+html(p.quantity)+'</td></tr>').join('')+'</tbody></table>':'<p>Brak uzupełnionych pozycji.</p>');
-    }
-    function renderResult(data){
-      number.value=data.routeNumber||'';date.value=data.routeDate||'';
-      groups.replaceChildren();
-      const rows=(data.locations||[]).slice();
-      const expected=Number(data.expectedPositions)||0;
-      const seen=new Set(rows.map(row=>Number(row.position)));
-      for(let i=1;i<=Math.min(expected,150);i++)if(!seen.has(i))rows.push({position:i,locationCode:'',parts:[]});
-      rows.sort((a,b)=>(a.position||999)-(b.position||999));
-      rows.forEach(row=>addGroup(row));
-      if(data.additional?.length)addGroup({parts:data.additional},true);
-      raw=data.rawAiText||'';
-      rawText.textContent=raw;rawDetails.hidden=!raw;
-      hasResult=true;output.hidden=false;empty.hidden=true;
-      refreshSummary();
-      if(data.warnings?.length)showError(data.warnings.join(' '));
-      const usage=data.usage||{};
-      status.textContent='Neurons (szacunek): '+(usage.estimatedNeurons??'—')+
-        ' · Tokeny: '+(usage.inputTokens??'—')+' wej. / '+(usage.outputTokens??'—')+' wyj.';
-    }
-    function correctedText(data){
-      const lines=['TRASA: '+data.routeNumber+'    DATA: '+data.routeDate,'Lokalizacje: '+data.locations.length,''];
-      for(const group of data.locations){
-        lines.push('Lp. '+group.position+' · '+group.locationCode);
-        if(group.workNotes?.length)lines.push('Uwagi montażowe: '+group.workNotes.join(', '));
-        for(const part of group.parts)lines.push('  '+part.quantity+' × '+part.name);
-        lines.push('');
-      }
-      if(data.additional.length){
-        lines.push('DODATKOWE CZĘŚCI');
-        for(const part of data.additional)lines.push('  '+part.quantity+' × '+part.name);
-        lines.push('');
-      }
-      lines.push('SUMA CZĘŚCI');
-      for(const part of data.totals)lines.push('  '+part.quantity+' × '+part.name);
-      return lines.join('\n');
-    }
-    open.addEventListener('click',()=>{if(inFlight||busy||photoRecognitionBusy||savedRouteId)return;reset();dialog.showModal();});
-    close.addEventListener('click',()=>{if(!inFlight)dialog.close();});
-    dialog.addEventListener('cancel',e=>{if(inFlight)e.preventDefault();});
-    dialog.addEventListener('close',reset);
-    pick.addEventListener('click',()=>fileInput.click());
-    fileInput.addEventListener('change',async()=>{
-      if(preview)URL.revokeObjectURL(preview);
-      preview=null;crop.clear();clearResult();
-      byId('plRouteOcrTestCropPanel').hidden=true;
-      byId('plRouteOcrDocumentEmpty').hidden=false;
-      const f=fileInput.files?.[0];fileName.textContent=f?.name||'Nie wybrano zdjęcia.';
-      read.disabled=true;copy.disabled=true;transfer.disabled=true;status.textContent='';
-      empty.textContent=f?'Wykadruj dokument i kliknij Odczytaj.':'Wybierz zdjęcie dokumentu, aby rozpocząć.';
-      if(!f)return;
-      try{
-        await validateRoutePhoto(f);
-        if(fileInput.files?.[0]!==f||!dialog.open)return;
-        preview=URL.createObjectURL(f);
-        byId('plRouteOcrTestCropPanel').hidden=false;
-        byId('plRouteOcrDocumentEmpty').hidden=true;
-        const ready=await crop.setImage(preview);
-        if(fileInput.files?.[0]===f&&dialog.open&&ready)read.disabled=false;
-      }catch(err){if(fileInput.files?.[0]===f&&dialog.open)showError(err.message);}
-    });
-    read.addEventListener('click',async()=>{
-      const file=fileInput.files?.[0];if(!file||inFlight||!crop.ready||hasResult)return;
-      showError('');empty.hidden=true;status.textContent='';setWorking(true,true);
-      try{
-        const prepared=await crop.prepare(file);
-        const form=new FormData();form.append('photo',prepared.file);form.append('mode','structured-test');
-        const result=await jsonResponse(await fetch('/api/pl-routes-recognize',{method:'POST',credentials:'same-origin',body:form}));
-        if(result.mode!=='structured-test'||result.model!=='@cf/qwen/qwen3.8-27b'||result.scope!=='parts-locations')throw Error('Odczyt OCR nie jest jeszcze dostępny na serwerze.');
-        renderResult(result);
-        status.textContent+=' · '+prepared.width+' × '+prepared.height+' px';
-      }catch(err){empty.hidden=false;empty.textContent='Nie udało się odczytać dokumentu. Możesz ponowić odczyt.';showError(err.message||'Odczyt nie powiódł się.');}
-      finally{setWorking(false);}
-    });
-    output.addEventListener('input',event=>{
-      event.target.closest('.pl-ocr-edit-row')?.classList.remove('needs-review');
-      copy.textContent='Kopiuj wynik';refreshSummary();
-    });
-    output.addEventListener('click',event=>{
-      const button=event.target.closest('button');
-      if(!button||inFlight)return;
-      const group=button.closest('.pl-ocr-edit-group');
-      if(button.hasAttribute('data-ocr-add-part'))addRow(group).querySelector('[data-ocr-name]').focus();
-      else if(button.hasAttribute('data-ocr-remove-part'))button.closest('.pl-ocr-edit-row').remove();
-      else if(button.hasAttribute('data-ocr-remove-group'))group.remove();
-      else if(button.id==='plRouteOcrAddLocation')addGroup().querySelector('[data-ocr-code]').focus();
-      else if(button.id==='plRouteOcrAddExtra')addGroup({},true);
-      else return;
-      renumber();refreshSummary();
-    });
-    copy.addEventListener('click',async()=>{
-      try{await navigator.clipboard.writeText(correctedText(collect(true)));copy.textContent='Skopiowano';}
-      catch(err){showError(err.message||'Nie udało się skopiować wyniku.');}
-    });
-    transfer.addEventListener('click',async()=>{
-      if(inFlight||savedRouteId||busy||photoRecognitionBusy||!byId('plRouteDialog').open)return;
-      try{
-        const data=collect(true),file=fileInput.files?.[0];
-        if(!file)throw Error('Brak zdjęcia źródłowego.');
-        // Prepare the original attachment before replacing any route fields.
-        const files=new DataTransfer();files.items.add(file);
-        const seq=recognitionSequence;
-        setWorking(true);
-        const applied=await applyRecognizedRoute(data,seq);
-        if(!applied)return;
-        if(!byId('plRouteDialog').open||seq!==recognitionSequence)throw Error('Formularz trasy został zamknięty.');
-        const crew=byId('plRouteCrewSymbol').value;
-        clearPhoto();
-        const original=byId('plRoutePhoto');
-        original.files=files.files;
-        photoPreviewUrl=URL.createObjectURL(file);
-        byId('plRoutePhotoPreview').src=photoPreviewUrl;
-        byId('plRoutePhotoOpen').href=photoPreviewUrl;
-        byId('plRoutePhotoStage').classList.remove('hidden');
-        byId('plRouteEditLayout').classList.add('has-photo');
-        byId('plRouteDialog').classList.add('has-photo');
-        byId('plRoutePhotoFile').textContent='Wybrano: '+file.name+' (do archiwizacji po zapisie trasy)';
-        byId('plRouteCrewSymbol').value=crew;
-        setRawAiCopy(raw);
-        photoAiStatus('Przeniesiono poprawione dane OCR. Sprawdź dopasowanie części do katalogu i zapisz trasę.',applied.unmatched?'warning':'success');
-        dialog.close();
-      }catch(err){showError(err.message||'Nie udało się przenieść wyniku.');}
-      finally{setWorking(false);}
-    });
-  }
   mainRouteCrop=createRouteCrop(byId('plRouteCrop'));
   byId('plRouteCropRead').addEventListener('click',()=>{
     const file=byId('plRoutePhoto').files?.[0];
     if(file)recognizeRoutePhoto(file,recognitionSequence);
   });
-  setupStructuredOcrTest();
 
   byId('plRouteCopyAi').addEventListener('click',copyRawAiResult);
   byId('plRoutePhotoPick').addEventListener('click',()=>byId('plRoutePhoto').click());
@@ -2689,8 +2467,7 @@
   byId('plRouteForm').addEventListener('submit',saveRoute);
   byId('plRouteDialog').addEventListener('close',clearPhoto);
   byId('plRouteDialog').addEventListener('cancel',event=>{
-    if(photoZoomOpen()){event.preventDefault();closePhotoZoom();return;}
-    if(busy){event.preventDefault();return;}
+    if(busy||photoRecognitionBusy){event.preventDefault();return;}
     if(!byId('plRouteCalendar').classList.contains('hidden')){
       event.preventDefault();
       setRouteCalendarOpen(false);
