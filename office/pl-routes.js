@@ -56,14 +56,14 @@
     const button=byId('plRouteCopyAi');
     button.hidden=true;
     button.disabled=true;
-    button.textContent='Kopiuj wynik AI';
+    button.textContent='Kopiuj wynik';
   }
   function setRawAiCopy(value){
     rawAiText=typeof value==='string'?value:'';
     const button=byId('plRouteCopyAi');
     button.hidden=!rawAiText;
     button.disabled=!rawAiText;
-    button.textContent='Kopiuj wynik AI';
+    button.textContent='Kopiuj wynik';
   }
   async function copyRawAiResult(){
     if(!rawAiText||photoRecognitionBusy)return;
