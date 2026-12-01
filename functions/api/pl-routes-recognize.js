@@ -434,17 +434,20 @@ function structuredPart(raw){
   if(!source)return null;
   const prefix=source.match(/^(\d{1,5})\s*[x×]\s*(.+)$/i);
   const name=(prefix?prefix[2]:source).trim();
+  const uncertain=/\[\?\]|NIECZYTELN/i.test(source)||/^\?/.test(source);
   const plate=name.match(/^(\d+(?:[,.]\d+)?)\s*m\s+p[lł]yta(?:\s+betonowa)?$/i);
   if(plate){
     const meters=Number(plate[1].replace(',','.'));
-    const quantity=prefix&&Number(prefix[1])>0?Number(prefix[1]):null;
+    const quantity=uncertain?null:prefix?(Number(prefix[1])>0?Number(prefix[1]):null):1;
     if([2,2.5,3].includes(meters))return {source,name:'Płyta betonowa '+String(meters).replace('.',',')+' m',quantity,review:quantity===null};
   }
   // An OCR-corrupted plate length must not become a new valid part.
   if(/p[lł]yta/i.test(name)&&/\d/.test(name))return {source,name,quantity:null,review:true};
   if(isSerialCode(name)||isLocationText(name)||/^(?:standard|monta[zż]|dostawa|brukowanie)\b/i.test(name))
     return {source,name,quantity:null,review:true};
-  const quantity=prefix?Number(prefix[1]):null;
+  // User's WZ convention: a readable part without an explicit multiplier is one unit.
+  const malformedQuantity=/^\d+\s*[x×]/i.test(source)&&!prefix;
+  const quantity=uncertain||malformedQuantity?null:prefix?Number(prefix[1]):1;
   return {source,name:name.replace(/\*+/g,'').trim(),quantity:quantity!==null&&quantity>0?quantity:null,review:quantity===null||quantity<1};
 }
 function structuredPreview(answer){
@@ -477,12 +480,17 @@ function structuredPreview(answer){
     // a module quantity column. Count sets and individual S/N separately.
     const moduleQuantity=moduleType?1:null;
     const address=clean(entry.address,250);
-    const serialNumbers=clean(entry.serialNumbers,600).toUpperCase().split(/[,;\s]+/).filter(Boolean);
+    const serialTokens=clean(entry.serialNumbers,600).toUpperCase().split(/[,;\s]+/).filter(Boolean);
+    // Preserve annotations without treating them as module serials. Unknown tokens remain for review.
+    const serialNotes=serialTokens.filter(sn=>sn==='MZ');
+    const serialNumbers=serialTokens.filter(sn=>sn!=='MZ');
     const source=String(entry.partsText??'').slice(0,4000);
     // Source fragments are separated by / or ;, but not inside a serial
     // or index. Also support adjacent marked fragments copied verbatim.
-    const parts=source.replace(/\*\*\s*\/\s*\*\*/g,'**;**')
-      .split(/\s+\/\s+|[;\n]+|\*\*\s+(?=\*\*)/).map(structuredPart).filter(Boolean);
+    const fragments=source.replace(/\*\*\s*\/\s*\*\*/g,'**;**')
+      .split(/\s+\/\s+|[;\n]+|\*\*\s+(?=\*\*)/);
+    const workNotes=fragments.filter(v=>/^\s*\**\s*brukowanie\s*\**\s*$/i.test(v)).map(v=>v.replace(/\*/g,'').trim());
+    const parts=fragments.filter(v=>!/^\s*\**\s*brukowanie\s*\**\s*$/i.test(v)).map(structuredPart).filter(Boolean);
     const duplicatePosition=position!==null&&seen.has(position);
     const duplicateSerial=serialNumbers.map(sn=>{
       const already=serialSeen.has(sn);
@@ -506,7 +514,7 @@ function structuredPreview(answer){
         moduleTotals.set(key,prev);
       }
     }
-    locations.push({position,locationCode,address,moduleType,moduleQuantity,serialNumbers,parts,review,source:clean(entry.sourceRow,1200)});
+    locations.push({position,locationCode,address,moduleType,moduleQuantity,serialNumbers,serialNotes,workNotes,parts,review,source:clean(entry.sourceRow,1200)});
   }
   if(expected&&(locations.length!==expected||Array.from({length:expected},(_,i)=>i+1).some(n=>!seen.has(n))))
     warnings.push('Liczba odczytanych lokalizacji nie zgadza się z Lp. na dokumencie.');
