@@ -8,9 +8,9 @@
   <meta name="referrer" content="no-referrer">
   <title>GPBS Storage - Admin</title>
   <link rel="icon" href="/icons/app-icon-192.png?v=8">
-  <link rel="stylesheet" href="./panel.css?v=59">
+  <link rel="stylesheet" href="./panel.css?v=60">
   <script src="./qrcode.min.js?v=1" defer></script>
-  <script src="./panel.js?v=97" defer></script>
+  <script src="./panel.js?v=98" defer></script>
 </head>
 <body>
   <div class="login-wrap" id="loginWrap">
@@ -53,6 +53,7 @@
         <div class="side-section administrative">ADMINISTRACJA</div>
         <button data-view="users" class="nav-item" type="button"><svg class="nav-symbol" xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="9" cy="8" r="3"/><path d="M3 20v-2a6 6 0 0 1 12 0v2M16 5a3 3 0 0 1 0 6m2 3a5 5 0 0 1 3 4v2"/></svg> Użytkownicy</button>
         <button data-view="modulePrefixes" class="nav-item" type="button"><svg class="nav-symbol" xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="3" width="18" height="18" rx="1.5"/><path d="M9 3v18m6-18v18M3 9h18M3 15h18"/></svg> Katalog modułów</button>
+        <button data-view="repairedModules" class="nav-item" type="button"><svg class="nav-symbol" xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="m7 12 3 3 7-7"/></svg> Naprawione moduły</button>
         <button data-view="cmrModuleWeights" class="nav-item" type="button"><svg class="nav-symbol" xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 3v17m-5 1h10M4 7h16M6 7l-4 7a4 4 0 0 0 8 0L6 7Zm12 0-4 7a4 4 0 0 0 8 0l-4-7Z"/></svg> Wagi modułów</button>
         <button data-view="loadingListParts" class="nav-item" type="button"><svg class="nav-symbol" xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="5" y="4" width="14" height="17" rx="2"/><rect x="9" y="2" width="6" height="4" rx="1"/><path d="m8 11 1.5 1.5L12 10m2 2h2m-8 5h8"/></svg> Części listy załadunkowej</button>
         <button data-view="frWeeklySettings" class="nav-item" type="button"><svg class="nav-symbol" xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9m-8 12a2 2 0 0 0 4 0"/></svg> Powiadomienia FR</button>
@@ -64,7 +65,7 @@
       </nav>
       <div class="sidebar-footer">
         <div class="role-dot"></div>
-        <div><strong>Administrator</strong><small>Pełny dostęp</small><small class="panel-version" id="panelVersion">Admin v1.05</small></div>
+        <div><strong>Administrator</strong><small>Pełny dostęp</small><small class="panel-version" id="panelVersion">Admin v1.06</small></div>
         <button title="Wyloguj" aria-label="Wyloguj" class="icon-button" id="logoutBtn" type="button"><svg class="nav-action-icon" xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M10 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h5m5-5 4-4-4-4m-7 4h11"/></svg></button>
       </div>
     </aside>
@@ -325,6 +326,18 @@
                 <tbody id="modulePrefixRows"></tbody>
               </table>
             </div>
+          </div>
+        </section>
+        <section id="repairedModulesView" class="view hidden">
+          <div class="table-panel">
+            <div class="table-title"><div><h2>Belleville — NOK → OK</h2><p>Wklej numery seryjne naprawionych modułów, np. z komórki H2 arkusza Generator.</p></div></div>
+            <form id="repairModulesForm" class="repair-modules-form">
+              <label for="repairSerials">Numery seryjne</label>
+              <textarea id="repairSerials" rows="8" maxlength="11000" required spellcheck="false" autocapitalize="characters" autocomplete="off" placeholder="Wpisz lub wklej numery seryjne, po jednym w wierszu."></textarea>
+              <div class="repair-form-actions"><span class="hint" id="repairCount" aria-live="polite">Numery seryjne: 0</span><button type="submit" class="btn primary" id="repairSubmit" disabled>Przenieś do naprawionych</button></div>
+              <p class="hint">Maksymalnie 100 numerów jednorazowo. Przenoszone są tylko moduły znajdujące się obecnie na stanie NOK w Belleville. Pozostałe pozostają bez zmian.</p>
+              <div id="repairResult" role="status" aria-live="polite"></div>
+            </form>
           </div>
         </section>
         <section id="documentTemplatesView" class="view hidden">
