@@ -96,6 +96,7 @@
     busy=next;
     byId('plRouteSubmit').disabled=next||photoRecognitionBusy||photoAwaitingCrop;
     byId('plRouteCropRead').disabled=next||photoRecognitionBusy||!mainRouteCrop?.ready||Boolean(savedRouteId);
+    byId('plRoutePhotoPick').disabled=next||photoRecognitionBusy;
     byId('plRouteCancel').disabled=next;
     byId('plRouteClose').disabled=next;
     byId('plRouteSubmit').textContent=next?'Zapisywanie…':
@@ -146,6 +147,7 @@
     recognitionSequence++;
     photoRecognitionBusy=false;
     photoAwaitingCrop=false;
+    byId('plRoutePhotoPick').disabled=busy;
     mainRouteCrop?.clear();
     byId('plRouteCropPanel').hidden=true;
     byId('plRouteCropRead').disabled=true;
@@ -919,6 +921,8 @@
     if(photoPreviewUrl)URL.revokeObjectURL(photoPreviewUrl);
     photoPreviewUrl=null;
     if(!file){clearPhoto();return;}
+    photoAwaitingCrop=!savedRouteId;
+    byId('plRouteSubmit').disabled=busy||photoAwaitingCrop;
     try{
       await validateRoutePhoto(file);
       if(recognitionSequence!==seq||byId('plRoutePhoto').files?.[0]!==file)return;
