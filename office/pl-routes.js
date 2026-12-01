@@ -1053,7 +1053,7 @@
       );
       if(seq!==loadSeq)return;
       byId('plRoutesClearPresentation').classList.toggle('hidden',
-        history||role!=='ADMIN');
+        history||role!=='ADMIN'||result.presentationMode!==true);
       const showDemo=!history&&role==='ADMIN'&&result.presentationMode===true;
       const demoCount=Number(result.demoWeek48Count||0);
       byId('plRoutesSeedDemo48').classList.toggle('hidden',!showDemo||demoCount>=8);
@@ -1687,10 +1687,9 @@
     async function clearPresentationRoutes(){
     if(busy||routeContext()?.role!=='ADMIN')return;
     if(!await window.GPBSDialogs.confirm(
-      'RESET TESTÓW PL\n\nUsunąć wyłącznie trasy oznaczone jako testowe (w tym historyczne), '+
-      'ich rozliczenia i zdjęcia?\n\n'+
-      'Katalogi części, stany Tychy, etykiety, konta i rynek francuski pozostaną bez zmian. '+
-      'Tryb prezentacji pozostanie aktywny, jeśli był włączony.\n\n'+
+      'PEŁNY RESET TESTÓW PL\n\nUsunąć trasy testowe, ich rozliczenia i zdjęcia oraz WSZYSTKIE dane operacyjne magazynu Tychy (stany, PZ/WZ, inwentaryzacje, części niekompletne i historię wydruków)?\n\n'+
+      'Katalogi części, indeksy, szablony, konta i rynek francuski pozostaną bez zmian. '+
+      'Tryb prezentacji pozostanie aktywny. Zakończ pracę wszystkich ekip i magazynierów przed resetem.\n\n'+
       'Tej operacji nie można cofnąć.'
     ))return;
     const confirmation=await window.GPBSDialogs.prompt('Wpisz dokładnie RESET TRAS PL, aby potwierdzić:',{title:'Potwierdzenie resetu'});
@@ -1722,8 +1721,10 @@
       status.classList.remove('is-error');
       status.textContent='Reset zakończony: usunięto '+Number(result.deletedRoutes||0)+
         ' tras testowych i '+Number(result.deletedPhotos||0)+
-        ' zdjęć. Katalogi i stany Tychy bez zmian.'+
-        (result.presentationMode?' Tryb prezentacji nadal aktywny.':'');
+        ' zdjęć. Wyczyszczono '+Number(result.warehouseReset?.warehouse_stock||0)+
+        ' zapisów stanów Tychy, '+Number(result.warehouseReset?.pl_warehouse_sessions||0)+
+        ' sesji PZ/WZ oraz '+Number(result.warehouseReset?.pl_warehouse_inventories||0)+
+        ' inwentaryzacji. Katalogi zachowane. Tryb prezentacji nadal aktywny.';
     }catch(error){
       status.classList.add('is-error');
       status.textContent=error.message||'Nie udało się wyczyścić tras.';
