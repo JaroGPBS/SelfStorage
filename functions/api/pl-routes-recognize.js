@@ -458,7 +458,7 @@ function structuredPreview(answer){
   const expected=validRowNumber(d.printedPositions);
   const rawRows=extractValue(answer,'locations');
   const rawExtras=extractValue(answer,'additional_parts');
-  const warnings=[],locations=[],seen=new Set(),serialSeen=new Set(),totals=new Map(),moduleTotals=new Map();
+  const warnings=[],locations=[],seen=new Set(),totals=new Map();
   if(!routeNumber||!routeDate)warnings.push('Sprawdź numer i datę trasy.');
   if(!expected)warnings.push('Nie rozpoznano liczby pozycji Lp.');
   if(!Array.isArray(rawRows))warnings.push('Nie rozpoznano tabeli lokalizacji.');
@@ -475,15 +475,6 @@ function structuredPreview(answer){
     if(!entry||typeof entry!=='object')continue;
     const position=validRowNumber(entry.position);
     const locationCode=clean(entry.locationCode,40).toUpperCase().replace(/\s+/g,'');
-    const moduleType=clean(entry.moduleType,140).replace(/^\*+\s*|\s*\*+$/g,'').trim();
-    // InPost's main table has one location/set per numbered row, not
-    // a module quantity column. Count sets and individual S/N separately.
-    const moduleQuantity=moduleType?1:null;
-    const address=clean(entry.address,250);
-    const serialTokens=clean(entry.serialNumbers,600).toUpperCase().split(/[,;\s]+/).filter(Boolean);
-    // Preserve annotations without treating them as module serials. Unknown tokens remain for review.
-    const serialNotes=serialTokens.filter(sn=>sn==='MZ');
-    const serialNumbers=serialTokens.filter(sn=>sn!=='MZ');
     const source=String(entry.partsText??'').slice(0,4000);
     // Source fragments are separated by / or ;, but not inside a serial
     // or index. Also support adjacent marked fragments copied verbatim.
@@ -492,29 +483,15 @@ function structuredPreview(answer){
     const workNotes=fragments.filter(v=>/^\s*\**\s*brukowanie\s*\**\s*$/i.test(v)).map(v=>v.replace(/\*/g,'').trim());
     const parts=fragments.filter(v=>!/^\s*\**\s*brukowanie\s*\**\s*$/i.test(v)).map(structuredPart).filter(Boolean);
     const duplicatePosition=position!==null&&seen.has(position);
-    const duplicateSerial=serialNumbers.map(sn=>{
-      const already=serialSeen.has(sn);
-      serialSeen.add(sn);
-      return already;
-    }).some(Boolean);
     const missingParts=parts.length===0;
-    const review=!position||duplicatePosition||!locationCode||!moduleType||
-      !serialNumbers.length||serialNumbers.some(sn=>!isSerialCode(sn))||duplicateSerial||missingParts||parts.some(p=>p.review);
+    const review=!position||duplicatePosition||!locationCode||!/^[A-Z0-9]+$/.test(locationCode)||missingParts||parts.some(p=>p.review);
     if(duplicatePosition)warnings.push('Powtórzone Lp. '+position+' – powtórzenie nie zostało doliczone do sum.');
-    if(duplicateSerial)warnings.push('Powtórzony numer seryjny – sprawdź Lp. '+(position??'?')+'.');
     if(missingParts)warnings.push('Brak odczytanych akcesoriów w Lp. '+(position??'?')+' – sprawdź źródło, nie zakładaj że wydano zero.');
     if(position)seen.add(position);
     if(review)warnings.push('Sprawdź Lp. '+(position??'?')+' – '+(locationCode||'brak identyfikatora'));
-    if(!duplicatePosition){
-      parts.forEach(addTotal);
-      if(moduleType&&moduleQuantity!==null){
-        const key=normalizeRoutePart(moduleType);
-        const prev=moduleTotals.get(key)||{name:moduleType,quantity:0,review:false};
-        prev.quantity+=moduleQuantity;prev.review=prev.review||duplicateSerial;
-        moduleTotals.set(key,prev);
-      }
-    }
-    locations.push({position,locationCode,address,moduleType,moduleQuantity,serialNumbers,serialNotes,workNotes,parts,review,source:clean(entry.sourceRow,1200)});
+    if(!duplicatePosition)parts.forEach(addTotal);
+    locations.push({position,locationCode,workNotes,parts,review});
+
   }
   if(expected&&(locations.length!==expected||Array.from({length:expected},(_,i)=>i+1).some(n=>!seen.has(n))))
     warnings.push('Liczba odczytanych lokalizacji nie zgadza się z Lp. na dokumencie.');
@@ -540,20 +517,20 @@ function structuredPreview(answer){
   const usage={inputTokens:Number.isFinite(inputTokens)&&inputTokens>0?inputTokens:null,
     passes:Number.isFinite(passes)&&passes>0?passes:null,
     estimatedNeurons:Number.isFinite(inputTokens)&&inputTokens>0?Math.ceil(inputTokens*21818/1000000):null};
-  return {ok:true,mode:'structured-test',routeNumber,routeDate,expectedPositions:expected,locations,additional,totals:[...totals.values()],moduleTotals:[...moduleTotals.values()],warnings,usage,
+  return {ok:true,mode:'structured-test',routeNumber,routeDate,expectedPositions:expected,locations,additional,totals:[...totals.values()],warnings,usage,
     rawAiText:JSON.stringify({document:d,locations:rawRows,additional_parts:rawExtras},null,2)};
 }
 const QWEN_MODEL='@cf/qwen/qwen3.8-27b';
 async function runStructuredTest(env,photo){
   const prompt='Przepisz polski dokument WYDANIE PACZKOMATÓW InPost. Wyłącznie JSON: '+
-    '{"document":{"routeNumber":null,"routeDate":null,"printedPositions":null},"locations":[{"position":1,"locationCode":null,"moduleType":null,"serialNumbers":"","partsText":""}],"additional_parts":[]}.\n'+
+    '{"document":{"routeNumber":null,"routeDate":null,"printedPositions":null},"locations":[{"position":1,"locationCode":null,"partsText":""}],"additional_parts":[]}.\n'+
     'Główna tabela ma Lp. i jedną szeroką kolumnę Rodzaj modułu / Numer seryjny / Lokalizacja. Jeden rekord na każdy Lp.; przepisuj wszystkie zawinięte linie tego samego wiersza. '+
     'Najważniejsze jest dosłowne odczytanie WSZYSTKICH akcesoriów. Po typie STANDARD..., adresie, kodzie paczkomatu i słowie Montaż lub Dostawka występuje blok części, a na końcu numery seryjne. '+
     'partsText: przepisz CAŁY blok pomiędzy Montaż/Dostawka (lub inną czynnością) a pierwszym numerem seryjnym. Teksty otoczone ** są nazwami części, nie pomijaj ich ani tych bez liczby. '+
     'Zachowaj każdy osobny fragment rozdzielony /, oryginalne ilości, kropki i długości. Przykład formatu (nie dane dokumentu): **NAZWA CZĘŚCI** / **3xINNA.CZĘŚĆ** / **2x2,5m Płyta**. Nie ograniczaj się do ostatniego fragmentu ani samych płyt. '+
     'Nie uzupełniaj brakujących części z przykładu. Jeśli nazwa albo ilość nieczytelna, zachowaj widoczny tekst i znak [?]. '+
-    'moduleType = pierwszy typ STANDARD lub inny model, bez dopisywania ilości. Jeden zestaw może mieć kilka numerów seryjnych. serialNumbers = wszystkie S/N z końca wiersza, dosłownie, oddzielone przecinkiem. '+
-    'locationCode = dokładny kod paczkomatu. routeNumber i routeDate z pola Numer Trasy i Data w stopce (YYYY-MM-DD), printedPositions = liczba wierszy głównej tabeli. '+
+    'Nie zwracaj typów modułów, numerów seryjnych, adresów ani dopisków do S/N. Numery seryjne służą wyłącznie jako granica bloku części. '+
+    'locationCode = dokładny kod paczkomatu, przepisz znak po znaku, nie dodawaj ani nie zamieniaj znaków (w szczególności O/0, I/1, S/5). Nie zgaduj. routeNumber i routeDate z pola Numer Trasy i Data w stopce (YYYY-MM-DD), printedPositions = liczba wierszy głównej tabeli. '+
     'Dodatkowe wydane elementy z osobnej tabeli jako [{"partName":"nazwa","quantity":1}], pomiń puste wiersze. Brak = null. Bez sumowania, bez podpisów i bez komentarzy.';
   const result=await env.AI.run(QWEN_MODEL,{
     messages:[{role:'user',content:[
@@ -584,7 +561,8 @@ async function runStructuredTest(env,photo){
   preview.usage={inputTokens,outputTokens,passes:1,
     estimatedNeurons:inputTokens!==null&&outputTokens!==null
       ?Math.round((inputTokens*40909+outputTokens*290909)/10000)/100:null};
-  preview.rawAiText=raw;
+  preview.scope='parts-locations';
+  preview.rawAiText=JSON.stringify({document:doc.document,locations:doc.locations.map(row=>({position:row?.position,locationCode:row?.locationCode,partsText:row?.partsText})),additional_parts:doc.additional_parts},null,2);
   if(!Array.isArray(doc.additional_parts))preview.warnings.push('Sprawdź tabelę dodatkowych części.');
   return preview;
 }
