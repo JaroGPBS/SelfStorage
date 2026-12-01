@@ -10,7 +10,7 @@
   <link rel="icon" href="/icons/app-icon-192.png">
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="stylesheet" href="./office.css?v=232">
-  <link rel="stylesheet" href="./pl-routes.css?v=63">
+  <link rel="stylesheet" href="./pl-routes.css?v=64">
   <link rel="stylesheet" href="./office-labels.css?v=5">
   <link rel="stylesheet" href="./belleville-loading-plans.css?v=1">
   <link rel="stylesheet" href="./belleville-team-supply-demo.css?v=10">
@@ -139,7 +139,7 @@
   <script defer src="./office.js?v=259"></script>
   <script defer src="./belleville-loading-plans.js?v=6"></script>
   <script defer src="./pl-routes-export.js?v=5"></script>
-  <script defer src="./pl-routes.js?v=76"></script>
+  <script defer src="./pl-routes.js?v=77"></script>
 </head>
 <body>
   <section id="loginScreen" class="login-screen" aria-labelledby="loginTitle">
@@ -208,7 +208,7 @@
           <p class="welcome-wish">Miłego dnia!</p>
           <div class="office-footer-bottom">
             <button type="button" id="logout" class="office-logout-button" title="Wyloguj" aria-label="Wyloguj">WYLOGUJ</button>
-            <div id="officeVersion" class="office-release-version">v.1.49</div>
+            <div id="officeVersion" class="office-release-version">v.1.50</div>
           </div>
         </div>
       </div>
@@ -511,11 +511,16 @@
           <button type="button" id="plRouteOcrTestOpen" class="btn outline">Test AI OCR</button>
           <input type="file" id="plRoutePhoto" accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.jpg,.jpeg,.png,.webp,.heic,.heif">
           <div class="pl-route-photo-file" id="plRoutePhotoFile" role="status">Nie wybrano zdjęcia.</div>
-          <small>Dozwolone: JPG, PNG, WEBP, HEIC/HEIF. Plik jest sprawdzany, a po zapisaniu trasy zamieniany na lekki JPEG w prywatnym R2. Qwen odczytuje numer trasy, lokalizacje i części. Zdjęcie do odczytu zachowuje rozdzielczość. Sprawdź każdy wiersz przed zapisem.</small>
+          <small>Dozwolone: JPG, PNG, WEBP, HEIC/HEIF. Plik jest sprawdzany, a po zapisaniu trasy zamieniany na lekki JPEG w prywatnym R2. Qwen odczytuje zaznaczony obszar zdjęcia bez zmniejszania rozdzielczości. Sprawdź każdy wiersz przed zapisem.</small>
         </div>
         <div class="pl-route-edit-layout" id="plRouteEditLayout">
           <aside class="pl-route-photo-stage hidden" id="plRoutePhotoStage" aria-label="Podgląd fotografii dokumentu">
-            <strong>Zdjęcie do porównania</strong>
+            <strong>Zdjęcie dokumentu</strong>
+            <div id="plRouteCropPanel" class="pl-route-crop-panel" hidden>
+              <p class="pl-route-crop-instruction">Wykadruj zdjęcie tak, aby w ramce znalazła się tabela z danymi, dodatkowe wydane elementy oraz numer i data trasy. Kadrowanie może przyspieszyć odczyt i poprawić jego dokładność.</p>
+              <div id="plRouteCrop" class="pl-route-crop-host" hidden></div>
+              <div class="pl-route-crop-actions"><button type="button" class="btn dark" id="plRouteCropRead" disabled>Odczytaj</button></div>
+            </div>
             <button type="button" id="plRoutePhotoOpen" class="pl-route-photo-zoom-trigger" aria-label="Powiększ zdjęcie w tym oknie">
               <img id="plRoutePhotoPreview" class="pl-route-ai-preview" alt="Wybrane zdjęcie WZ">
               <small><span aria-hidden="true">⌕</span> Powiększ zdjęcie</small>
@@ -905,11 +910,10 @@
     <div class="pl-ocr-test-head"><h2 id="plRouteOcrTestTitle">Test AI OCR – dokument wydania</h2><button type="button" class="btn outline" id="plRouteOcrTestClose">Zamknij</button></div>
     <div class="pl-ocr-test-controls">
       <input type="file" id="plRouteOcrTestPhoto" accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.jpg,.jpeg,.png,.webp,.heic,.heif" aria-label="Zdjęcie dokumentu do testu">
-      <button type="button" class="btn dark" id="plRouteOcrTestRead" disabled>Odczytaj</button>
       <button type="button" class="btn outline" id="plRouteOcrTestCopy" disabled>Kopiuj wynik</button>
     </div>
     <p class="pl-ocr-test-status" id="plRouteOcrTestStatus" role="status">Tryb testowy. Wynik nie zostanie zapisany.</p>
-    <div class="pl-ocr-test-body"><img id="plRouteOcrTestPreview" alt="Zdjęcie dokumentu do testu" hidden><pre class="pl-ocr-test-output" id="plRouteOcrTestOutput">Wybierz zdjęcie dokumentu.</pre></div>
+    <div class="pl-ocr-test-body"><div id="plRouteOcrTestCropPanel" class="pl-route-crop-panel" hidden><p class="pl-route-crop-instruction">Wykadruj zdjęcie tak, aby w ramce znalazła się tabela z danymi, dodatkowe wydane elementy oraz numer i data trasy. Kadrowanie może przyspieszyć odczyt i poprawić jego dokładność.</p><div id="plRouteOcrTestCrop" class="pl-route-crop-host" hidden></div><div class="pl-route-crop-actions"><button type="button" class="btn dark" id="plRouteOcrTestRead" disabled>Odczytaj</button></div></div><pre class="pl-ocr-test-output" id="plRouteOcrTestOutput">Wybierz zdjęcie dokumentu.</pre></div>
   </dialog>
 </body>
 </html>
