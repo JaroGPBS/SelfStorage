@@ -2108,13 +2108,9 @@
     }
     function renderResult(data){
       const lines=['TRASA: '+(data.routeNumber||'—')+'    DATA: '+(data.routeDate||'—'),
-        'Lokalizacje: '+(data.locations||[]).length+' / '+(data.expectedPositions??'?'),
-        'Odczytane numery seryjne: '+new Set((data.locations||[]).flatMap(row=>row.serialNumbers||[])).size,''];
+        'Lokalizacje: '+(data.locations||[]).length+' / '+(data.expectedPositions??'?'),''];
       for(const row of data.locations||[]){
-        lines.push('Lp. '+(row.position??'?')+' · '+(row.locationCode||'BRAK KODU')+(row.review?' [SPRAWDŹ]':''),
-          (row.moduleType||'Brak odczytu typu')+' (zestaw)', 'S/N: '+(row.serialNumbers?.join(', ')||'—'));
-        if(row.address)lines.push('Adres: '+row.address);
-        if(row.serialNotes?.length)lines.push('Dopisek S/N: '+row.serialNotes.join(', '));
+        lines.push('Lp. '+(row.position??'?')+' · '+(row.locationCode||'BRAK KODU')+(row.review?' [SPRAWDŹ]':''));
         if(row.workNotes?.length)lines.push('Uwagi montażowe: '+row.workNotes.join(', '));
         for(const part of row.parts||[])lines.push('  '+(part.quantity??'?')+' × '+part.name+(part.review?' [SPRAWDŹ]':''));
         if(!row.parts?.length)lines.push('  Brak rozpoznanych części');
@@ -2125,9 +2121,7 @@
         for(const part of data.additional)lines.push('  '+(part.quantity??'?')+' × '+part.name+(part.review?' [SPRAWDŹ]':''));
         lines.push('');
       }
-      lines.push('SUMA ZESTAWÓW WG TYPU – DO WERYFIKACJI');
-      for(const module of data.moduleTotals||[])lines.push('  '+module.quantity+' × '+module.name+(module.review?' [SPRAWDŹ]':''));
-      lines.push('','SUMA CZĘŚCI – DO WERYFIKACJI');
+      lines.push('SUMA CZĘŚCI – DO WERYFIKACJI');
       for(const part of data.totals||[])lines.push('  '+(part.quantity||((part.unknownCount||0)>0?'?':0))+' × '+part.name+((part.unknownCount||0)>0?' · '+part.unknownCount+' poz. bez potwierdzonej ilości':'')+(part.review?' [SPRAWDŹ]':''));
       if(data.warnings?.length)lines.push('','UWAGI',...data.warnings);
       output.textContent=lines.join('\n');
@@ -2141,30 +2135,33 @@
         ' · Szacowane Neurons: '+(usage.estimatedNeurons??'brak danych')+'. Porównaj wszystkie pozycje ze zdjęciem.';
     }
     async function prepareTestPhoto(file){
-      // Avoid unnecessary image tokens, but do not upscale small source photos.
-      await validateRoutePhoto(file);
-      const ready=await visionReadyPhoto(file);
+      // Preserve source pixels. Supported files within the endpoint limit
+      // are sent unchanged; otherwise re-encode at full resolution only.
+      const type=await validateRoutePhoto(file);
+      if(['image/jpeg','image/png','image/webp'].includes(type)&&file.size<=4*1024*1024)
+        return file;
       let bitmap=null,url=null;
       try{
-        if(typeof createImageBitmap==='function')bitmap=await createImageBitmap(ready);
+        if(typeof createImageBitmap==='function')bitmap=await createImageBitmap(file);
         else{
-          url=URL.createObjectURL(ready);
+          url=URL.createObjectURL(file);
           bitmap=await new Promise((resolve,reject)=>{
             const i=new Image();i.onload=()=>resolve(i);i.onerror=()=>reject(Error('Nie udało się otworzyć zdjęcia.'));i.src=url;
           });
         }
         const w=bitmap.width||bitmap.naturalWidth,h=bitmap.height||bitmap.naturalHeight;
         if(!w||!h||w*h>48000000)throw Error('Nieobsługiwane wymiary zdjęcia.');
-        const scale=Math.min(1,2048/Math.max(w,h));
-        if(scale===1)return ready;
         const canvas=document.createElement('canvas');
-        canvas.width=Math.max(1,Math.round(w*scale));canvas.height=Math.max(1,Math.round(h*scale));
+        canvas.width=w;canvas.height=h;
         const ctx=canvas.getContext('2d',{alpha:false});
         if(!ctx)throw Error('Nie można przygotować zdjęcia.');
-        ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);
-        ctx.drawImage(bitmap,0,0,canvas.width,canvas.height);
-        const blob=await new Promise((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(Error('Konwersja nie powiodła się.')),'image/jpeg',.92));
-        return new File([blob],'test-wz.jpg',{type:'image/jpeg'});
+        ctx.fillStyle='#fff';ctx.fillRect(0,0,w,h);
+        ctx.drawImage(bitmap,0,0,w,h);
+        for(const quality of [.98,.94,.9,.85,.8,.75]){
+          const blob=await new Promise((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(Error('Konwersja nie powiodła się.')),'image/jpeg',quality));
+          if(blob.size<=4*1024*1024)return new File([blob],'test-wz.jpg',{type:'image/jpeg'});
+        }
+        throw Error('Zdjęcie przekracza limit 4 MiB nawet po kompresji bez zmiany rozdzielczości.');
       }finally{if(url)URL.revokeObjectURL(url);bitmap?.close?.();}
     }
     open.addEventListener('click',()=>{if(inFlight)return;reset();dialog.showModal();});
@@ -2189,8 +2186,10 @@
         const prepared=await prepareTestPhoto(file);
         const form=new FormData();form.append('photo',prepared);form.append('mode','structured-test');
         const result=await jsonResponse(await fetch('/api/pl-routes-recognize',{method:'POST',credentials:'same-origin',body:form}));
-        if(result.mode!=='structured-test'||result.model!=='@cf/qwen/qwen3.8-27b')throw Error('Nowy tryb Qwen nie jest jeszcze dostępny na serwerze.');
-        renderResult(result);completed=true;
+        if(result.mode!=='structured-test'||result.model!=='@cf/qwen/qwen3.8-27b'||result.scope!=='parts-locations')throw Error('Nowy tryb Qwen nie jest jeszcze dostępny na serwerze.');
+        renderResult(result);
+        status.textContent+=' · Obraz: '+(prepared===file?'oryginalny plik':'kompresja JPEG bez zmniejszania rozdzielczości');
+        completed=true;
       }catch(error){status.textContent=error.message||'Odczyt nie powiódł się.';}
       finally{inFlight=false;read.disabled=completed;fileInput.disabled=false;close.disabled=false;}
     });
