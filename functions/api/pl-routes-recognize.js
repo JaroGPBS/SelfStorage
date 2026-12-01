@@ -528,30 +528,51 @@ function structuredPreview(answer){
   return {ok:true,mode:'structured-test',routeNumber,routeDate,expectedPositions:expected,locations,additional,totals:[...totals.values()],moduleTotals:[...moduleTotals.values()],warnings,usage,
     rawAiText:JSON.stringify({document:d,locations:rawRows,additional_parts:rawExtras},null,2)};
 }
+const QWEN_MODEL='@cf/qwen/qwen3.8-27b';
 async function runStructuredTest(env,photo){
-  const fields={
-    document:{type:'object',instructions:'Stopka dokumentu Wydanie paczkomatów. Nie zgaduj.',properties:{
-      routeNumber:{type:'text',instructions:'Numer Trasy, dokładnie z pola stopki.'},
-      routeDate:{type:'text',instructions:'Data wydania z pola Data w stopce. Zapisz YYYY-MM-DD, tylko jeśli widoczna cała data. Brak = null.'},
-      printedPositions:{type:'number',integer:true,instructions:'Liczba numerowanych pozycji w głównej tabeli paczkomatów, nie w tabeli uwag.'}
-    }},
-    locations:{type:'list',max_items:60,instructions:'Jeden rekord dla KAŻDEGO numerowanego wiersza głównej tabeli, w kolejności Lp. Nie łącz lokalizacji i nie pomijaj wierszy dostaw.',items:{type:'object',properties:{
-      position:{type:'number',integer:true,instructions:'Lp. z lewej kolumny.'},
-      locationCode:{type:'text',instructions:'Identyfikator paczkomatu, np. BGV02M, GAW04M; nie adres ani numer trasy.'},
-      moduleType:{type:'text',instructions:'Typ i model z początku wiersza, zachowaj dokładną nazwę.'},
-      moduleQuantity:{type:'number',integer:true,instructions:'Liczba sztuk z kolumny Ilość w tym samym wierszu, nie liczba akcesoriów. Null jeśli nieczytelna.'},
-      address:{type:'text',instructions:'Adres/miejscowość i nazwa sklepu z tego wiersza, jeśli widoczne. Nie zgaduj.'},
-      serialNumbers:{type:'text',instructions:'Wszystkie numery seryjne z końca tego wiersza, dokładnie, oddziel przecinkiem. Nie zamieniaj znaków.'},
-      partsText:{type:'text',instructions:'Przepisz wszystkie części i akcesoria z tego wiersza bez typów maszyn, adresów, nazw sklepów, czynności i numerów seryjnych. Zachowaj oryginalne ilości, np. 4xKOTWA TRÓJKĄTNA / 1xUBER RYNNA+USZCZELKA / 2x2,5m Płyta. Oddziel elementy znakiem / . Jeśli brak części, null.'},
-      sourceRow:{type:'text',instructions:'Pełny tekst źródłowy wiersza, bez zgadywania. Do weryfikacji.'}
-    }}},
-    additional_parts:{type:'list',max_items:30,instructions:'Tylko wypełnione pozycje w oddzielnej tabeli UWAGI/INNE DODATKOWE WYDANE ELEMENTY/TOWARY. Pusty wiersz pomiń.',items:{type:'object',properties:{
-      partName:{type:'text',instructions:'Nazwa dodatkowej części.'},
-      quantity:{type:'number',integer:true,instructions:'Ilość z kolumny Ilość, null jeśli nieczytelna.'}
-    }}}
-  };
-  const answer=await aiRead(env,photo,fields,'Polski dokument Wydanie paczkomatów. Odczyt do weryfikacji człowieka, nie sumuj, nie uzupełniaj danych z domysłu. Zachowaj podział na Lp. oraz wszystkie oznaczenia i ilości. 2x2m Płyta oznacza dwie płyty długości 2 m; zachowaj zapis. Nie przepisuj podpisów.');
-  return structuredPreview(answer);
+  const prompt='Odczytaj polski dokument wydania paczkomatów InPost. Zwróć wyłącznie poprawny JSON: '+
+    '{"document":{"routeNumber":null,"routeDate":null,"printedPositions":null},"locations":[{"position":1,"locationCode":null,"moduleType":null,"moduleQuantity":null,"serialNumbers":"","partsText":""}],"additional_parts":[]}.\n'+
+    'Jeden rekord locations na każdy drukowany Lp. głównej tabeli. Zachowaj wszystkie wiersze. '+
+    'routeNumber i routeDate z pola Numer Trasy i Data w stopce (YYYY-MM-DD). printedPositions = liczba Lp. '+
+    'locationCode = identyfikator paczkomatu (np. BGV02M), moduleType = dokładny typ/model, moduleQuantity = ilość z kolumny Ilość. '+
+    'serialNumbers = wszystkie numery seryjne z danego wiersza, przepisane dokładnie, oddzielone przecinkiem. '+
+    'partsText = wszystkie akcesoria z tego wiersza, w oryginalnym zapisie ilości, oddzielone średnikami. '+
+    'Np. 4x kotwa trójkątna; 1x dach uniwersalny; 2x2,5m Płyta. 2x2m oznacza dwie płyty 2 m. '+
+    'Nie umieszczaj adresów, nazw sklepów, typu paczkomatu i numerów seryjnych w partsText. '+
+    'Nie sumuj, nie powtarzaj tekstu dokumentu. Dodatkowe wydane elementy z oddzielnej tabeli: additional_parts jako [{"partName":"nazwa","quantity":1}]. '+
+    'Pomiń puste wiersze dodatkowej tabeli. Nie zgaduj: nieczytelne pola = null, nieczytelna ilość części bez prefiksu ilości. Bez podpisów.';
+  const result=await env.AI.run(QWEN_MODEL,{
+    messages:[{role:'user',content:[
+      {type:'text',text:prompt},
+      {type:'image_url',image_url:{url:'data:'+photo.type+';base64,'+base64Image(photo.bytes)}}
+    ]}],
+    stream:false,temperature:0,max_completion_tokens:3000,
+    chat_template_kwargs:{enable_thinking:false}
+  });
+  const choice=result?.choices?.[0];
+  const content=choice?.message?.content??result?.response;
+  if(typeof content!=='string')throw Error('Qwen did not return text');
+  const raw=content.trim().replace(/^<think>[\s\S]*?<\/think>\s*/,'').replace(/^\x60\x60\x60(?:json)?\s*/i,'').replace(/\s*\x60\x60\x60$/,'');
+  let doc;
+  try{doc=JSON.parse(raw);}
+  catch{throw Object.assign(Error('Qwen returned incomplete or invalid JSON'),{code:'QWEN_JSON'});}
+  if(!doc||typeof doc!=='object'||Array.isArray(doc)||!doc.document||!Array.isArray(doc.locations))
+    throw Object.assign(Error('Qwen returned invalid JSON structure'),{code:'QWEN_JSON'});
+  const preview=structuredPreview({answers:{
+    document:{value:doc.document},locations:{value:doc.locations},
+    additional_parts:{value:doc.additional_parts}
+  },truncated:choice?.finish_reason==='length'});
+  const usage=result?.usage||{};
+  const tokenCount=v=>Number.isSafeInteger(v)&&v>=0?v:null;
+  const inputTokens=tokenCount(usage.prompt_tokens??usage.input_tokens);
+  const outputTokens=tokenCount(usage.completion_tokens??usage.output_tokens);
+  preview.model=QWEN_MODEL;
+  preview.usage={inputTokens,outputTokens,passes:1,
+    estimatedNeurons:inputTokens!==null&&outputTokens!==null
+      ?Math.round((inputTokens*40909+outputTokens*290909)/10000)/100:null};
+  preview.rawAiText=raw;
+  if(!Array.isArray(doc.additional_parts))preview.warnings.push('Sprawdź tabelę dodatkowych części.');
+  return preview;
 }
 
 export async function onRequestPost({request,env}){
@@ -582,7 +603,7 @@ export async function onRequestPost({request,env}){
   }catch(error){return fail(error?.message||'Nieprawidłowe zdjęcie.',error?.status||400);}
   if(form.get('mode')==='structured-test'){
     try{return workerJson(await runStructuredTest(env,full));}
-    catch(error){const issue=aiFailureKind(error);return fail(issue.message,issue.status);}
+    catch(error){if(error?.code==='QWEN_JSON')return fail('Qwen zwrócił niekompletny lub nieprawidłowy JSON. Sprawdź limit i jakość zdjęcia. Nie zapisano trasy.',503);const issue=aiFailureKind(error);return fail(issue.message,issue.status);}
   }
   try{
     const headerFields={
