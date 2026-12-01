@@ -10440,3 +10440,19 @@
 #belPartCorrectionDialog textarea{resize:vertical;min-height:70px}
 #belPartCorrectionError{margin:9px 0 0;color:#a12626;font-size:12px;white-space:pre-wrap}
 #belPartCorrectionDialog .bel-correction-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:16px}
+
+/* Belleville parts: slightly more SAP/name separation, regular names and
+   zeroes; reserve an independent gutter for overlay/native scrollbars. */
+.app.view-stocks.view-belleville-stock:not(.view-modules) .stock-parts-list{
+  width:max-content;max-width:100%;box-sizing:border-box;
+  scrollbar-gutter:stable;padding-right:16px;
+}
+.app.view-stocks.view-belleville-stock:not(.view-modules) .table.part-stock-table th:nth-child(2),
+.app.view-stocks.view-belleville-stock:not(.view-modules) .table.part-stock-table td:nth-child(2){
+  padding-left:25px;
+}
+.app.view-stocks.view-belleville-stock:not(.view-modules) .table.part-stock-table td:nth-child(2),
+.app.view-stocks.view-belleville-stock:not(.view-modules) .table.part-stock-table td:nth-child(2) .row-link,
+.app.view-stocks.view-belleville-stock:not(.view-modules) .table.part-stock-table td.num .stock-zero{
+  font-weight:400;
+}
