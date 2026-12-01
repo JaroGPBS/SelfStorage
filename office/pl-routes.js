@@ -2104,14 +2104,15 @@
       preview=null;image.removeAttribute('src');image.hidden=true;
       fileInput.value='';output.textContent='Wybierz zdjęcie dokumentu.';
       status.textContent='Tryb testowy. Wynik nie zostanie zapisany.';
-      raw='';lastResult='';read.disabled=true;copy.disabled=true;
+      raw='';lastResult='';read.disabled=true;copy.disabled=true;copy.textContent='Kopiuj wynik';
     }
     function renderResult(data){
       const lines=['TRASA: '+(data.routeNumber||'—')+'    DATA: '+(data.routeDate||'—'),
         'Lokalizacje: '+(data.locations||[]).length+' / '+(data.expectedPositions??'?'),''];
       for(const row of data.locations||[]){
         lines.push('Lp. '+(row.position??'?')+' · '+(row.locationCode||'BRAK KODU')+(row.review?' [SPRAWDŹ]':''),
-          row.moduleType||'Brak odczytu typu', 'S/N: '+(row.serialNumbers?.join(', ')||'—'));
+          (row.moduleQuantity??'?')+' × '+(row.moduleType||'Brak odczytu typu'), 'S/N: '+(row.serialNumbers?.join(', ')||'—'));
+        if(row.address)lines.push('Adres: '+row.address);
         for(const part of row.parts||[])lines.push('  '+(part.quantity??'?')+' × '+part.name+(part.review?' [SPRAWDŹ]':''));
         if(!row.parts?.length)lines.push('  Brak rozpoznanych części');
         lines.push('');
@@ -2121,7 +2122,9 @@
         for(const part of data.additional)lines.push('  '+(part.quantity??'?')+' × '+part.name+(part.review?' [SPRAWDŹ]':''));
         lines.push('');
       }
-      lines.push('SUMA CZĘŚCI – DO WERYFIKACJI');
+      lines.push('SUMA MODUŁÓW – DO WERYFIKACJI');
+      for(const module of data.moduleTotals||[])lines.push('  '+module.quantity+' × '+module.name+(module.review?' [SPRAWDŹ]':''));
+      lines.push('','SUMA CZĘŚCI – DO WERYFIKACJI');
       for(const part of data.totals||[])lines.push('  '+part.quantity+' × '+part.name+(part.review?' [SPRAWDŹ]':''));
       if(data.warnings?.length)lines.push('','UWAGI',...data.warnings);
       output.textContent=lines.join('\n');
@@ -2131,7 +2134,7 @@
       const usage=data.usage||{};
       status.textContent='Odczyt zakończony. Przebiegi modelu: '+(usage.passes??'brak danych')+
         ' · Tokeny wejściowe: '+(usage.inputTokens??'brak danych')+
-        ' · Szacowane Neurons: '+(usage.estimatedNeurons??'brak danych')+'. Porównaj wszystkie pozycje ze zdjęciem.';
+        ' · Szacowane Neurons (stawka standardowa): '+(usage.estimatedNeurons??'brak danych')+'. Porównaj wszystkie pozycje ze zdjęciem.';
     }
     async function prepareTestPhoto(file){
       // Avoid unnecessary image tokens, but do not upscale small source photos.
@@ -2167,7 +2170,7 @@
     fileInput.addEventListener('change',()=>{
       if(preview)URL.revokeObjectURL(preview);
       preview=null;image.hidden=true;image.removeAttribute('src');
-      raw='';lastResult='';copy.disabled=true;
+      raw='';lastResult='';copy.disabled=true;copy.textContent='Kopiuj wynik';
       const f=fileInput.files?.[0];read.disabled=!f;
       output.textContent=f?'Zdjęcie wybrane. Kliknij Odczytaj.':'Wybierz zdjęcie dokumentu.';
       status.textContent='Tryb testowy. Wynik nie zostanie zapisany.';
@@ -2177,14 +2180,15 @@
       const file=fileInput.files?.[0];if(!file||inFlight)return;
       inFlight=true;read.disabled=true;fileInput.disabled=true;close.disabled=true;copy.disabled=true;
       status.textContent='Odczyt AI…';output.textContent='';raw='';lastResult='';
+      let completed=false;
       try{
         const prepared=await prepareTestPhoto(file);
         const form=new FormData();form.append('photo',prepared);form.append('mode','structured-test');
         const result=await jsonResponse(await fetch('/api/pl-routes-recognize',{method:'POST',credentials:'same-origin',body:form}));
         if(result.mode!=='structured-test')throw Error('Nowy tryb AI nie jest jeszcze dostępny na serwerze.');
-        renderResult(result);
+        renderResult(result);completed=true;
       }catch(error){status.textContent=error.message||'Odczyt nie powiódł się.';}
-      finally{inFlight=false;read.disabled=false;fileInput.disabled=false;close.disabled=false;}
+      finally{inFlight=false;read.disabled=completed;fileInput.disabled=false;close.disabled=false;}
     });
     copy.addEventListener('click',async()=>{
       try{await navigator.clipboard.writeText(lastResult+'\n\nSUROWY ODCZYT AI\n'+raw);copy.textContent='Skopiowano';}
