@@ -958,8 +958,7 @@
     photoPreviewUrl=URL.createObjectURL(file);
     byId('plRoutePhotoPreview').src=photoPreviewUrl;
     byId('plRouteDocumentEmpty').hidden=true;
-    byId('plRoutePhotoFile').textContent='Wybrano: '+file.name+
-      ' (po zatwierdzeniu zdjęcie będzie archiwizowane w R2)';
+    byId('plRoutePhotoFile').textContent='Wybrano: '+file.name;
     errorMessage();
     if(savedRouteId){showPhotoViewer();photoAiStatus('Zdjęcie zostanie dołączone do zapisanej trasy.');return;}
     photoAwaitingCrop=true;
