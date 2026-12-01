@@ -2114,6 +2114,8 @@
         lines.push('Lp. '+(row.position??'?')+' · '+(row.locationCode||'BRAK KODU')+(row.review?' [SPRAWDŹ]':''),
           (row.moduleType||'Brak odczytu typu')+' (zestaw)', 'S/N: '+(row.serialNumbers?.join(', ')||'—'));
         if(row.address)lines.push('Adres: '+row.address);
+        if(row.serialNotes?.length)lines.push('Dopisek S/N: '+row.serialNotes.join(', '));
+        if(row.workNotes?.length)lines.push('Uwagi montażowe: '+row.workNotes.join(', '));
         for(const part of row.parts||[])lines.push('  '+(part.quantity??'?')+' × '+part.name+(part.review?' [SPRAWDŹ]':''));
         if(!row.parts?.length)lines.push('  Brak rozpoznanych części');
         lines.push('');
