@@ -16,6 +16,7 @@
   let editingRouteId=null; // Existing route opened for corrections before team confirmation.
   let editingRouteRevision=0;
   let locationMode=false,routeCataloguePromise=null;
+  let mainRouteCrop=null,photoAwaitingCrop=false;
   const routeAuditCache=new Map();
   const crewCommentsCache=new Map();
   const returnApprovalsCache=new Map();
@@ -93,7 +94,8 @@
   }
   function setBusy(next){
     busy=next;
-    byId('plRouteSubmit').disabled=next||photoRecognitionBusy;
+    byId('plRouteSubmit').disabled=next||photoRecognitionBusy||photoAwaitingCrop;
+    byId('plRouteCropRead').disabled=next||photoRecognitionBusy||!mainRouteCrop?.ready||Boolean(savedRouteId);
     byId('plRouteCancel').disabled=next;
     byId('plRouteClose').disabled=next;
     byId('plRouteSubmit').textContent=next?'Zapisywanie…':
@@ -143,6 +145,11 @@
     resetRawAiCopy();
     recognitionSequence++;
     photoRecognitionBusy=false;
+    photoAwaitingCrop=false;
+    mainRouteCrop?.clear();
+    byId('plRouteCropPanel').hidden=true;
+    byId('plRouteCropRead').disabled=true;
+    byId('plRoutePhotoOpen').hidden=false;
     closePhotoZoom(false);
     if(photoPreviewUrl)URL.revokeObjectURL(photoPreviewUrl);
     photoPreviewUrl=null;
@@ -668,6 +675,122 @@
     target.textContent=message;
     target.className='pl-route-ai-status'+(kind?' is-'+kind:'');
   }
+  // Pixel coordinates are derived from normalized frame edges, never from
+  // a screenshot of the preview. Rendering size does not affect the crop.
+  function moveCrop(rect,edge,dx,dy){
+    const limit=(v,min,max)=>Math.min(max,Math.max(min,v));
+    let {left,top,right,bottom}=rect;
+    const min=.025;
+    if(edge==='move'){
+      dx=limit(dx,-left,1-right);dy=limit(dy,-top,1-bottom);
+      return {left:left+dx,top:top+dy,right:right+dx,bottom:bottom+dy};
+    }
+    if(edge.includes('w'))left=limit(left+dx,0,right-min);
+    if(edge.includes('e'))right=limit(right+dx,left+min,1);
+    if(edge.includes('n'))top=limit(top+dy,0,bottom-min);
+    if(edge.includes('s'))bottom=limit(bottom+dy,top+min,1);
+    return {left,top,right,bottom};
+  }
+  function cropPixelBounds(rect,width,height){
+    const x=Math.max(0,Math.min(width-1,Math.floor(rect.left*width+1e-8)));
+    const y=Math.max(0,Math.min(height-1,Math.floor(rect.top*height+1e-8)));
+    const right=Math.max(x+1,Math.min(width,Math.ceil(rect.right*width-1e-8)));
+    const bottom=Math.max(y+1,Math.min(height,Math.ceil(rect.bottom*height-1e-8)));
+    return {x,y,w:right-x,h:bottom-y};
+  }
+  function createRouteCrop(host){
+    host.innerHTML='<div class="pl-route-crop-stage"><img class="pl-route-crop-image" alt="Zdjęcie dokumentu do kadrowania" draggable="false"><div class="pl-route-crop-frame" tabindex="0" role="group" aria-label="Zaznaczony obszar. Przeciągnij krawędzie lub użyj strzałek.">'+
+      [['nw','lewy górny narożnik'],['n','górna krawędź'],['ne','prawy górny narożnik'],['w','lewa krawędź'],['e','prawa krawędź'],['sw','lewy dolny narożnik'],['s','dolna krawędź'],['se','prawy dolny narożnik']].map(([edge,label])=>'<button type="button" class="pl-route-crop-handle" data-crop-edge="'+edge+'" aria-label="Przesuń: '+label+'"></button>').join('')+
+      '</div></div>';
+    const stage=host.querySelector('.pl-route-crop-stage'),img=stage.querySelector('img'),frame=stage.querySelector('.pl-route-crop-frame');
+    let rect={left:0,top:0,right:1,bottom:1},drag=null,ready=false,locked=false,generation=0;
+    function draw(){
+      frame.style.left=(rect.left*100)+'%';frame.style.top=(rect.top*100)+'%';
+      frame.style.width=((rect.right-rect.left)*100)+'%';frame.style.height=((rect.bottom-rect.top)*100)+'%';
+    }
+    function lock(value){
+      locked=Boolean(value);drag=null;
+      host.classList.toggle('is-locked',locked);
+      frame.tabIndex=locked?-1:0;
+      frame.querySelectorAll('button').forEach(button=>button.disabled=locked);
+    }
+    function clear(){
+      generation++;ready=false;drag=null;lock(false);
+      img.removeAttribute('src');host.hidden=true;
+      rect={left:0,top:0,right:1,bottom:1};draw();
+    }
+    async function setImage(url){
+      clear();
+      const seq=generation;
+      host.hidden=false;
+      img.src=url;
+      try{
+        if(typeof img.decode==='function')await img.decode();
+        else if(!img.complete)await new Promise((resolve,reject)=>{
+          img.addEventListener('load',resolve,{once:true});img.addEventListener('error',reject,{once:true});
+        });
+        if(seq!==generation)return false;
+        if(!img.naturalWidth||!img.naturalHeight)throw Error('Nie można otworzyć obrazu.');
+        if(img.naturalWidth*img.naturalHeight>48000000)throw Error('Zdjęcie przekracza 48 megapikseli.');
+        ready=true;draw();return true;
+      }catch(error){
+        if(seq!==generation)return false;
+        host.hidden=true;
+        throw Error('Nie można wyświetlić zdjęcia do kadrowania. Wybierz czytelny plik JPG, PNG lub WEBP.');
+      }
+    }
+    frame.addEventListener('pointerdown',event=>{
+      if(locked||!ready||event.button!==0)return;
+      const bounds=stage.getBoundingClientRect();
+      if(!bounds.width||!bounds.height)return;
+      event.preventDefault();
+      drag={id:event.pointerId,edge:event.target.closest('[data-crop-edge]')?.dataset.cropEdge||'move',
+        x:event.clientX,y:event.clientY,w:bounds.width,h:bounds.height,start:{...rect}};
+      frame.setPointerCapture(event.pointerId);
+    });
+    frame.addEventListener('pointermove',event=>{
+      if(!drag||event.pointerId!==drag.id)return;
+      rect=moveCrop(drag.start,drag.edge,(event.clientX-drag.x)/drag.w,(event.clientY-drag.y)/drag.h);draw();
+    });
+    for(const type of ['pointerup','pointercancel','lostpointercapture'])frame.addEventListener(type,event=>{
+      if(drag?.id===event.pointerId)drag=null;
+    });
+    frame.addEventListener('keydown',event=>{
+      if(!ready||locked)return;
+      const vector={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[event.key];
+      if(!vector)return;
+      event.preventDefault();
+      const step=event.shiftKey?.05:.01;
+      rect=moveCrop(rect,event.target.closest('[data-crop-edge]')?.dataset.cropEdge||'move',vector[0]*step,vector[1]*step);draw();
+    });
+    async function prepare(file){
+      if(!ready)throw Error('Najpierw wybierz i wykadruj zdjęcie.');
+      const bounds=cropPixelBounds(rect,img.naturalWidth,img.naturalHeight);
+      const full=bounds.x===0&&bounds.y===0&&bounds.w===img.naturalWidth&&bounds.h===img.naturalHeight;
+      if(full)return {file:await prepareOriginalRoutePhoto(file),width:bounds.w,height:bounds.h,cropped:false};
+      const canvas=document.createElement('canvas');
+      canvas.width=bounds.w;canvas.height=bounds.h;
+      try{
+        const ctx=canvas.getContext('2d',{alpha:false});
+        if(!ctx)throw Error('Nie można przygotować zaznaczenia.');
+        ctx.fillStyle='#fff';ctx.fillRect(0,0,bounds.w,bounds.h);
+        ctx.drawImage(img,bounds.x,bounds.y,bounds.w,bounds.h,0,0,bounds.w,bounds.h);
+        const encode=(type,quality)=>new Promise((resolve,reject)=>canvas.toBlob(
+          blob=>blob?resolve(blob):reject(Error('Nie udało się zapisać zaznaczenia.')),type,quality));
+        // Prefer a lossless crop when possible. Keep the existing 4 MiB
+        // API limit; if necessary, compress but do not resize the pixels.
+        let blob=await encode('image/png');
+        if(blob.size<=4*1024*1024)return {file:new File([blob],'wz-kadr.png',{type:'image/png'}),width:bounds.w,height:bounds.h,cropped:true};
+        for(const quality of [.98,.94,.9,.85,.8,.75]){
+          blob=await encode('image/jpeg',quality);
+          if(blob.size<=4*1024*1024)return {file:new File([blob],'wz-kadr.jpg',{type:'image/jpeg'}),width:bounds.w,height:bounds.h,cropped:true};
+        }
+        throw Error('Zaznaczenie przekracza 4 MiB. Zmniejsz obszar kadru.');
+      }finally{canvas.width=0;canvas.height=0;}
+    }
+    clear();
+    return {get ready(){return ready;},setImage,clear,lock,prepare};
+  }
   async function prepareOriginalRoutePhoto(file){
     // Preserve source pixels. Supported files within the endpoint limit
     // are sent unchanged; otherwise re-encode at full resolution only.
@@ -734,11 +857,18 @@
     return {matched,unmatched,catalogueUnavailable:catalogue.unavailable===true};
   }
   async function recognizeRoutePhoto(file,seq){
+    if(photoRecognitionBusy||busy||savedRouteId||!mainRouteCrop?.ready)return;
+    photoAwaitingCrop=false;
     photoRecognitionBusy=true;
     byId('plRouteSubmit').disabled=true;
-    photoAiStatus('Odczytuję dokument Qwen…');
+    byId('plRouteCropRead').disabled=true;
+    byId('plRoutePhotoPick').disabled=true;
+    mainRouteCrop.lock(true);
+    photoAiStatus('Odczytuję zaznaczony obszar Qwen…');
+    let completed=false;
     try{
-      const visionFile=await prepareOriginalRoutePhoto(file);
+      const prepared=await mainRouteCrop.prepare(file);
+      const visionFile=prepared.file;
       if(recognitionSequence!==seq)return;
       const form=new FormData();
       form.append('photo',visionFile);
@@ -758,6 +888,7 @@
         '\nPorównaj dane ze zdjęciem przed zapisem.'+(result.warnings?.length?'\n'+result.warnings.join('\n'):'')
         :'Dotychczasowe dane formularza pozostawiono bez zmian.',
         applied?(applied.unmatched||result.warnings?.length?'warning':'success'):'');
+      completed=true;
       errorMessage();
     }catch(error){
       if(recognitionSequence!==seq)return;
@@ -765,7 +896,13 @@
     }finally{
       if(recognitionSequence===seq){
         photoRecognitionBusy=false;
+        byId('plRoutePhotoPick').disabled=busy;
         byId('plRouteSubmit').disabled=busy;
+        mainRouteCrop.lock(false);
+        if(completed){
+          byId('plRouteCropPanel').hidden=true;
+          byId('plRoutePhotoOpen').hidden=false;
+        }else byId('plRouteCropRead').disabled=busy||!mainRouteCrop.ready;
       }
     }
   }
@@ -773,6 +910,11 @@
     resetRawAiCopy();
     const file=byId('plRoutePhoto').files?.[0];
     const seq=++recognitionSequence;
+    photoRecognitionBusy=false;photoAwaitingCrop=false;
+    mainRouteCrop.clear();
+    byId('plRouteCropPanel').hidden=true;
+    byId('plRouteCropRead').disabled=true;
+    byId('plRoutePhotoOpen').hidden=false;
     closePhotoZoom(false);
     if(photoPreviewUrl)URL.revokeObjectURL(photoPreviewUrl);
     photoPreviewUrl=null;
@@ -796,7 +938,24 @@
     byId('plRoutePhotoFile').textContent='Wybrano: '+file.name+
       ' (po zatwierdzeniu zdjęcie będzie archiwizowane w R2)';
     errorMessage();
-    await recognizeRoutePhoto(file,seq);
+    if(savedRouteId){photoAiStatus('Zdjęcie zostanie dołączone do zapisanej trasy.');return;}
+    photoAwaitingCrop=true;
+    byId('plRouteSubmit').disabled=true;
+    byId('plRoutePhotoOpen').hidden=true;
+    byId('plRouteCropPanel').hidden=false;
+    photoAiStatus('');
+    try{
+      const ready=await mainRouteCrop.setImage(photoPreviewUrl);
+      if(recognitionSequence!==seq||!ready)return;
+      byId('plRouteCropRead').disabled=false;
+    }catch(error){
+      if(recognitionSequence!==seq)return;
+      photoAwaitingCrop=false;
+      byId('plRouteCropPanel').hidden=true;
+      byId('plRoutePhotoOpen').hidden=false;
+      byId('plRouteSubmit').disabled=busy;
+      photoAiStatus(error.message,'error');
+    }
   }
   function routeData(){
     const routeNumber=byId('plRouteNumber').value.trim().toUpperCase();
@@ -933,6 +1092,7 @@
     event.preventDefault();
     if(busy)return;
     if(photoRecognitionBusy){errorMessage('Poczekaj na zakończenie odczytu AI.');return;}
+    if(photoAwaitingCrop){errorMessage('Najpierw wykadruj zdjęcie i kliknij Odczytaj.');return;}
     if(!byId('plRouteForm').reportValidity())return;
     let payload;
     if(!savedRouteId){
@@ -2263,11 +2423,12 @@
     const dialog=byId('plRouteOcrTestDialog'),fileInput=byId('plRouteOcrTestPhoto');
     const read=byId('plRouteOcrTestRead'),close=byId('plRouteOcrTestClose');
     const output=byId('plRouteOcrTestOutput'),status=byId('plRouteOcrTestStatus');
-    const image=byId('plRouteOcrTestPreview'),copy=byId('plRouteOcrTestCopy');
+    const crop=createRouteCrop(byId('plRouteOcrTestCrop')),copy=byId('plRouteOcrTestCopy');
     let preview=null,inFlight=false,raw='',lastResult='';
     function reset(){
       if(preview)URL.revokeObjectURL(preview);
-      preview=null;image.removeAttribute('src');image.hidden=true;
+      preview=null;crop.clear();
+      byId('plRouteOcrTestCropPanel').hidden=true;
       fileInput.value='';output.textContent='Wybierz zdjęcie dokumentu.';
       status.textContent='Tryb testowy. Wynik nie zostanie zapisany.';
       raw='';lastResult='';read.disabled=true;copy.disabled=true;copy.textContent='Kopiuj wynik';
@@ -2304,36 +2465,50 @@
     close.addEventListener('click',()=>{if(!inFlight)dialog.close();});
     dialog.addEventListener('cancel',e=>{if(inFlight)e.preventDefault();});
     dialog.addEventListener('close',reset);
-    fileInput.addEventListener('change',()=>{
+    fileInput.addEventListener('change',async()=>{
       if(preview)URL.revokeObjectURL(preview);
-      preview=null;image.hidden=true;image.removeAttribute('src');
+      preview=null;crop.clear();
+      byId('plRouteOcrTestCropPanel').hidden=true;
       raw='';lastResult='';copy.disabled=true;copy.textContent='Kopiuj wynik';
-      const f=fileInput.files?.[0];read.disabled=!f;
-      output.textContent=f?'Zdjęcie wybrane. Kliknij Odczytaj.':'Wybierz zdjęcie dokumentu.';
+      const f=fileInput.files?.[0];read.disabled=true;
+      output.textContent=f?'Wykadruj zdjęcie i kliknij Odczytaj.':'Wybierz zdjęcie dokumentu.';
       status.textContent='Tryb testowy. Wynik nie zostanie zapisany.';
-      if(f){preview=URL.createObjectURL(f);image.src=preview;image.hidden=false;}
+      if(!f)return;
+      try{
+        await validateRoutePhoto(f);
+        if(fileInput.files?.[0]!==f||!dialog.open)return;
+        preview=URL.createObjectURL(f);
+        byId('plRouteOcrTestCropPanel').hidden=false;
+        const ready=await crop.setImage(preview);
+        if(fileInput.files?.[0]===f&&dialog.open&&ready)read.disabled=false;
+      }catch(error){if(fileInput.files?.[0]===f&&dialog.open)status.textContent=error.message;}
     });
     read.addEventListener('click',async()=>{
-      const file=fileInput.files?.[0];if(!file||inFlight)return;
-      inFlight=true;read.disabled=true;fileInput.disabled=true;close.disabled=true;copy.disabled=true;
+      const file=fileInput.files?.[0];if(!file||inFlight||!crop.ready)return;
+      inFlight=true;read.disabled=true;fileInput.disabled=true;close.disabled=true;copy.disabled=true;crop.lock(true);
       status.textContent='Odczyt AI…';output.textContent='';raw='';lastResult='';
       let completed=false;
       try{
-        const prepared=await prepareOriginalRoutePhoto(file);
-        const form=new FormData();form.append('photo',prepared);form.append('mode','structured-test');
+        const prepared=await crop.prepare(file);
+        const form=new FormData();form.append('photo',prepared.file);form.append('mode','structured-test');
         const result=await jsonResponse(await fetch('/api/pl-routes-recognize',{method:'POST',credentials:'same-origin',body:form}));
         if(result.mode!=='structured-test'||result.model!=='@cf/qwen/qwen3.8-27b'||result.scope!=='parts-locations')throw Error('Nowy tryb Qwen nie jest jeszcze dostępny na serwerze.');
         renderResult(result);
-        status.textContent+=' · Obraz: '+(prepared===file?'oryginalny plik':'kompresja JPEG bez zmniejszania rozdzielczości');
+        status.textContent+=' · Obraz: '+(prepared.cropped?'zaznaczony obszar':'pełna ramka')+' '+prepared.width+' × '+prepared.height+' px';
         completed=true;
       }catch(error){status.textContent=error.message||'Odczyt nie powiódł się.';}
-      finally{inFlight=false;read.disabled=completed;fileInput.disabled=false;close.disabled=false;}
+      finally{inFlight=false;read.disabled=completed;fileInput.disabled=false;close.disabled=false;crop.lock(completed);}
     });
     copy.addEventListener('click',async()=>{
       try{await navigator.clipboard.writeText(lastResult+'\n\nSUROWY ODCZYT AI\n'+raw);copy.textContent='Skopiowano';}
       catch{copy.textContent='Skopiuj tekst ręcznie';}
     });
   }
+  mainRouteCrop=createRouteCrop(byId('plRouteCrop'));
+  byId('plRouteCropRead').addEventListener('click',()=>{
+    const file=byId('plRoutePhoto').files?.[0];
+    if(file)recognizeRoutePhoto(file,recognitionSequence);
+  });
   setupStructuredOcrTest();
 
   byId('plRouteCopyAi').addEventListener('click',copyRawAiResult);
