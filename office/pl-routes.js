@@ -181,6 +181,7 @@
     byId('plRoutePhotoPreview').style.removeProperty('width');
     byId('plRouteAiStatus').textContent='';
     byId('plRouteAiStatus').className='pl-route-ai-status';
+    byId('plRouteReviewNotice').hidden=true;
     byId('plRouteSubmit').disabled=busy;
   }
   const partRows=()=>[...byId('plRouteParts').querySelectorAll('.pl-route-part-row')];
@@ -263,7 +264,6 @@
     group.innerHTML='<div class="pl-route-location-head"><strong data-pl-location-label></strong>'+
       (data.additional?'':'<label class="pl-route-location-code-field"><span>Nr lokalizacji</span><input data-pl-location-code maxlength="40" autocomplete="off" spellcheck="false" placeholder="Kod paczkomatu" aria-label="Numer lokalizacji"></label>')+
       '<button type="button" class="pl-route-location-remove" data-pl-location-remove aria-label="Usuń lokalizację"><svg width="12" height="12" viewBox="0 0 16 16" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg></button></div>'+ 
-      (!data.additional&&data.fromOcr?'<p class="pl-route-location-check">— Sprawdź, porównaj z oryginałem, czy numer się zgadza.</p>':'')+
       (data.workNotes?.length?'<p class="pl-route-location-note">'+html(data.workNotes.join(', '))+'</p>':'')+
       '<div class="pl-route-parts-columns pl-route-group-columns" aria-hidden="true"><span>Indeks</span><span>Nazwa części</span><span>Ilość</span><span></span></div>'+
       '<div class="pl-route-group-parts"></div><div class="pl-route-location-actions"><button type="button" class="btn outline" data-pl-location-add>+ Dodaj część</button></div>';
@@ -918,10 +918,11 @@
       setRawAiCopy(result.rawAiText);
       const applied=savedRouteId?false:await applyRecognizedRoute(result,seq);
       if(recognitionSequence!==seq||!byId('plRouteDialog').open)return;
+      if(applied)byId('plRouteReviewNotice').hidden=false;
       photoAiStatus(applied?'Rozpoznano '+(result.locations||[]).length+' lokalizacji. Dopasowano '+applied.matched+' pozycji części do katalogu.'+
         (applied.unmatched?' Do sprawdzenia: '+applied.unmatched+'.':'')+
         (applied.catalogueUnavailable?' Nie udało się pobrać katalogu.':'')+
-        '\nPorównaj dane ze zdjęciem przed zapisem.'+(result.warnings?.length?'\n'+result.warnings.join('\n'):'')
+        (result.warnings?.length?'\n'+result.warnings.join('\n'):'')
         :'Dotychczasowe dane formularza pozostawiono bez zmian.',
         applied?(applied.unmatched||result.warnings?.length?'warning':'success'):'');
       completed=true;
