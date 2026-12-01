@@ -10,7 +10,7 @@
   <link rel="icon" href="/icons/app-icon-192.png">
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="stylesheet" href="./office.css?v=232">
-  <link rel="stylesheet" href="./pl-routes.css?v=71">
+  <link rel="stylesheet" href="./pl-routes.css?v=72">
   <link rel="stylesheet" href="./office-labels.css?v=5">
   <link rel="stylesheet" href="./belleville-loading-plans.css?v=1">
   <link rel="stylesheet" href="./belleville-team-supply-demo.css?v=10">
@@ -139,7 +139,7 @@
   <script defer src="./office.js?v=259"></script>
   <script defer src="./belleville-loading-plans.js?v=6"></script>
   <script defer src="./pl-routes-export.js?v=5"></script>
-  <script defer src="./pl-routes.js?v=82"></script>
+  <script defer src="./pl-routes.js?v=83"></script>
 </head>
 <body>
   <section id="loginScreen" class="login-screen" aria-labelledby="loginTitle">
@@ -208,7 +208,7 @@
           <p class="welcome-wish">Miłego dnia!</p>
           <div class="office-footer-bottom">
             <button type="button" id="logout" class="office-logout-button" title="Wyloguj" aria-label="Wyloguj">WYLOGUJ</button>
-            <div id="officeVersion" class="office-release-version">v.1.58</div>
+            <div id="officeVersion" class="office-release-version">v.1.59</div>
           </div>
         </div>
       </div>
@@ -579,18 +579,17 @@
         </div>
         <div class="pl-route-parts-head">
           <div>
-            <h3>Lista części</h3>
-            <p id="plRoutePartsDescription">Wpisz części przypisane do trasy i ich ilości.</p>
+            <p id="plRoutePartsDescription">Uzupełnij dane trasy: numery lokalizacji, pobrane części i ich ilości.</p>
           </div>
         </div>
-        <div class="pl-route-parts-columns" aria-hidden="true">
-          <span>Indeks SAP / GPBS <small>(opcjonalnie)</small></span>
+        <div class="pl-route-parts-columns" id="plRouteFlatPartsColumns" aria-hidden="true" hidden>
+          <span>Indeks</span>
           <span>Nazwa części</span>
           <span>Ilość</span>
           <span></span>
         </div>
         <div class="pl-route-parts" id="plRouteParts"></div>
-        <div class="pl-route-parts-actions pl-route-manual-actions"><button type="button" class="btn outline" id="plRouteAddPart">+ Dodaj lokalizację</button><button type="button" class="btn outline" id="plRouteAddExtra">+ Części dodatkowe</button></div>
+        <div class="pl-route-parts-actions pl-route-manual-actions"><button type="button" class="btn outline" id="plRouteAddPart">+ Dodaj lokalizację</button><span class="pl-route-action-separator" id="plRouteExtraSeparator" aria-hidden="true"></span><button type="button" class="btn outline" id="plRouteAddExtra">+ Części dodatkowe</button></div>
         <details id="plRouteDraftSummary" hidden></details>
           </div>
         </div>
