@@ -10,7 +10,7 @@
   <link rel="icon" href="/icons/app-icon-192.png">
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="stylesheet" href="./office.css?v=232">
-  <link rel="stylesheet" href="./pl-routes.css?v=61">
+  <link rel="stylesheet" href="./pl-routes.css?v=62">
   <link rel="stylesheet" href="./office-labels.css?v=5">
   <link rel="stylesheet" href="./belleville-loading-plans.css?v=1">
   <link rel="stylesheet" href="./belleville-team-supply-demo.css?v=10">
@@ -139,7 +139,7 @@
   <script defer src="./office.js?v=259"></script>
   <script defer src="./belleville-loading-plans.js?v=6"></script>
   <script defer src="./pl-routes-export.js?v=5"></script>
-  <script defer src="./pl-routes.js?v=67"></script>
+  <script defer src="./pl-routes.js?v=68"></script>
 </head>
 <body>
   <section id="loginScreen" class="login-screen" aria-labelledby="loginTitle">
@@ -208,7 +208,7 @@
           <p class="welcome-wish">Miłego dnia!</p>
           <div class="office-footer-bottom">
             <button type="button" id="logout" class="office-logout-button" title="Wyloguj" aria-label="Wyloguj">WYLOGUJ</button>
-            <div id="officeVersion" class="office-release-version">v.1.40</div>
+            <div id="officeVersion" class="office-release-version">v.1.41</div>
           </div>
         </div>
       </div>
@@ -508,6 +508,7 @@
             <p>Wgraj czytelne zdjęcie dokumentu trasy. Zadbaj o ostrość, dobre oświetlenie i widoczne wszystkie pozycje.</p>
           </div>
           <button type="button" id="plRoutePhotoPick" class="btn outline">Załaduj ze zdjęcia</button>
+          <button type="button" id="plRouteOcrTestOpen" class="btn outline">Test AI OCR</button>
           <input type="file" id="plRoutePhoto" accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.jpg,.jpeg,.png,.webp,.heic,.heif">
           <div class="pl-route-photo-file" id="plRoutePhotoFile" role="status">Nie wybrano zdjęcia.</div>
           <small>Dozwolone: JPG, PNG, WEBP, HEIC/HEIF. Plik jest sprawdzany, a po zapisaniu trasy zamieniany na lekki JPEG w prywatnym R2. AI odczytuje cały dokument oraz powiększoną tabelę. Nieczytelne ilości pozostają puste; sprawdź każdy wiersz przed zapisem.</small>
@@ -900,5 +901,15 @@
  <button class="btn subtle" id="belOpeningCancel" type="button">Anuluj</button>
  </div>
 </dialog>
+  <dialog id="plRouteOcrTestDialog" class="pl-ocr-test-dialog" aria-labelledby="plRouteOcrTestTitle">
+    <div class="pl-ocr-test-head"><h2 id="plRouteOcrTestTitle">Test AI OCR – dokument wydania</h2><button type="button" class="btn outline" id="plRouteOcrTestClose">Zamknij</button></div>
+    <div class="pl-ocr-test-controls">
+      <input type="file" id="plRouteOcrTestPhoto" accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.jpg,.jpeg,.png,.webp,.heic,.heif" aria-label="Zdjęcie dokumentu do testu">
+      <button type="button" class="btn dark" id="plRouteOcrTestRead" disabled>Odczytaj</button>
+      <button type="button" class="btn outline" id="plRouteOcrTestCopy" disabled>Kopiuj wynik</button>
+    </div>
+    <p class="pl-ocr-test-status" id="plRouteOcrTestStatus" role="status">Tryb testowy. Wynik nie zostanie zapisany.</p>
+    <div class="pl-ocr-test-body"><img id="plRouteOcrTestPreview" alt="Zdjęcie dokumentu do testu" hidden><pre class="pl-ocr-test-output" id="plRouteOcrTestOutput">Wybierz zdjęcie dokumentu.</pre></div>
+  </dialog>
 </body>
 </html>
