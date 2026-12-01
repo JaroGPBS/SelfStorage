@@ -8,7 +8,7 @@ import {resolveRouteParts,routePartsLineColumnExists,routePartsTableExists} from
 
 const CAN_CREATE=new Set(['ADMIN','KIEROWNIK','KOORDYNATOR']);
 // TEMPORARY: true during initial presentation-data entry.
-// After Admin uses "Wyczyść trasy", switch this ONE value to false.
+// Test cleanup preserves the mode. Production switch requires a separate explicit decision.
 // The route schema, form and normal D1 writes remain unchanged.
 const ROUTE_PRESENTATION_MODE=true;
 const send=(message,status=400)=>workerJson({ok:false,error:message},status);
@@ -1051,129 +1051,61 @@ export async function onRequestPost({request,env}){
       return send('Nie udało się usunąć sześciu tras demo.',503);
     }
   }
-  if(body?.action==='resetPlDemoData'){
-    // This is the explicit transition from presentation to real PL routes.
-    // It removes ONLY route-module data; warehouse_stock and the shared GPBS
-    // parts catalogue are not touched. Existing crews are removed separately.
-    if(!routeMode||auth.user.role!=='ADMIN')
-      return send('Reset danych testowych jest dostępny tylko administratorowi w trybie prezentacji.',403);
-    if(body.confirm!=='RESET TRAS PL')
-      return send('Wpisz dokładnie RESET TRAS PL, aby potwierdzić wyczyszczenie.',400);
-    try{
-      if(!await verifyCleanupPin(env.DB,env,auth.user.id,body.pin))
-        return send('Nieprawidłowy PIN administratora.',403);
-      const hasRoutes=await exists(env.DB,'pl_routes');
-      const hasDocs=await exists(env.DB,'pl_route_documents');
-      const documents=hasDocs&&hasRoutes?(await env.DB.prepare(
-        'SELECT d.object_key,d.size_bytes FROM pl_route_documents d '+ 
-        'JOIN pl_routes r ON r.id=d.route_id'
-      ).all()).results||[]:[];
-      if(documents.length){
-        if(!env.PART_PHOTOS||typeof env.PART_PHOTOS.delete!=='function')
-          return send('Zdjęcia R2 są niedostępne. Niczego nie usunięto.',503);
-        for(let i=0;i<documents.length;i+=1000)
-          await env.PART_PHOTOS.delete(documents.slice(i,i+1000).map(d=>d.object_key));
-      }
-      await env.DB.prepare(
-        'CREATE TABLE IF NOT EXISTS pl_route_settings ('+
-        'id INTEGER PRIMARY KEY CHECK(id=1),presentation_mode INTEGER NOT NULL CHECK(presentation_mode IN (0,1)))'
-      ).run();
-      const statements=[];
-      if(documents.length&&await exists(env.DB,'pl_r2_photo_quota')){
-        const bytes=documents.reduce((n,d)=>n+Number(d.size_bytes||0),0);
-        statements.push(env.DB.prepare(
-          'UPDATE pl_r2_photo_quota SET used_bytes=MAX(0,used_bytes-?) WHERE id=1'
-        ).bind(bytes));
-      }
-      if(hasDocs)statements.push(env.DB.prepare('DELETE FROM pl_route_documents'));
-      if(await exists(env.DB,'pl_route_return_approvals'))
-        statements.push(env.DB.prepare('DELETE FROM pl_route_return_approvals'));
-      for(const table of ['pl_route_crew_notes','pl_route_reports','pl_route_pickups']){
-        if(await exists(env.DB,table))statements.push(env.DB.prepare('DELETE FROM '+table));
-      }
-      if(await exists(env.DB,'pl_route_audit'))
-        statements.push(env.DB.prepare('DELETE FROM pl_route_audit'));
-      if(await exists(env.DB,'pl_route_lines'))
-        statements.push(env.DB.prepare('DELETE FROM pl_route_lines'));
-      const routeIndex=hasRoutes?statements.length:-1;
-      if(hasRoutes)statements.push(env.DB.prepare('DELETE FROM pl_routes'));
-      const hasCatalog=await exists(env.DB,'pl_route_part_catalog');
-      const catalogIndex=hasCatalog?statements.length:-1;
-      if(hasCatalog)statements.push(env.DB.prepare('DELETE FROM pl_route_part_catalog'));
-      statements.push(env.DB.prepare(
-        'INSERT INTO pl_route_settings(id,presentation_mode) VALUES(1,0) '+
-        'ON CONFLICT(id) DO UPDATE SET presentation_mode=0'
-      ));
-      const results=await env.DB.batch(statements);
-      return workerJson({ok:true,deletedRoutes:routeIndex<0?0:
-        Number(results[routeIndex]?.meta?.changes||0),
-        deletedParts:catalogIndex<0?0:
-        Number(results[catalogIndex]?.meta?.changes||0),
-        presentationMode:false});
-    }catch(error){
-      console.error('PL demo reset failed',error?.name||'Error');
-      return send('Nie udało się wyczyścić testowych danych tras PL. Zmiana trybu nie została potwierdzona.',503);
-    }
-  }
-  if(body?.action==='deletePresentation'){
-    if(!routeMode)return send('Tryb wprowadzania tras prezentacyjnych jest wyłączony.',403);
-    // Cleanup is deliberately separate from ordinary route creation.
-    // Never run it for a non-Admin session or without a fresh D1 PIN check.
-    if(auth.user.role!=='ADMIN')return send('Tylko administrator może usuwać trasy prezentacyjne.',403);
-    if(body.confirm!=='USUŃ TRASY')return send('Potwierdzenie usuwania jest nieprawidłowe.',400);
+  if(body?.action==='resetPlDemoData'||body?.action==='deletePresentation'){
+    // Reusable PL test cleanup. Never delete unflagged routes, catalogues,
+    // users, warehouse balances, label data or any FR records.
+    if(auth.user.role!=='ADMIN')return send('Reset danych testowych jest dostępny tylko administratorowi.',403);
+    const confirmation=body.action==='resetPlDemoData'?'RESET TRAS PL':'USUŃ TRASY';
+    if(body.confirm!==confirmation)return send('Nieprawidłowe potwierdzenie resetu.',400);
     try{
       if(!await verifyCleanupPin(env.DB,env,auth.user.id,body.pin))
         return send('Nieprawidłowy PIN administratora.',403);
       if(!await exists(env.DB,'pl_routes')||!await hasPresentationFlag(env.DB))
-        return workerJson({ok:true,deleted:0});
-      // Demo cleanup also removes its linked R2 photos, not just D1 metadata.
-      // Delete remote files first so a database failure never leaves charged
-      // R2 orphans. Any failed R2 deletion aborts the D1 cleanup.
-      const hasDocuments=await exists(env.DB,'pl_route_documents');
-      const documents=hasDocuments
-        ?(await env.DB.prepare(
-          'SELECT d.object_key,d.size_bytes FROM pl_route_documents d '+
-          'JOIN pl_routes r ON r.id=d.route_id WHERE r.is_presentation=1'
-        ).all()).results||[]
-        :[];
-      if(documents.length){
-        if(!env.PART_PHOTOS||typeof env.PART_PHOTOS.delete!=='function')
-          return send('Nie można wyczyścić tras ze zdjęciami: R2 jest niedostępne.',503);
-        for(let i=0;i<documents.length;i+=1000){
-          await env.PART_PHOTOS.delete(documents.slice(i,i+1000).map(d=>d.object_key));
+        return workerJson({ok:true,deleted:0,deletedRoutes:0,deletedParts:0,presentationMode:routeMode});
+      const ids=(await env.DB.prepare('SELECT id FROM pl_routes WHERE is_presentation=1 ORDER BY id').all()).results||[];
+      const tables=[];
+      // Explicit allowlist of dependent route data. Extend when new PL test
+      // modules are implemented; never guess table names or delete all rows.
+      for(const table of ['pl_route_return_approvals','pl_route_crew_notes','pl_route_reports','pl_route_pickups','pl_route_audit','pl_route_lines','pl_route_documents']){
+        if(await exists(env.DB,table))tables.push(table);
+      }
+      const hasDocs=tables.includes('pl_route_documents');
+      const hasQuota=hasDocs&&await exists(env.DB,'pl_r2_photo_quota');
+      let deleted=0,deletedPhotos=0;
+      // Snapshot IDs; a concurrently created route is not silently removed.
+      // Chunk binds below D1's 100-parameter limit.
+      for(let offset=0;offset<ids.length;offset+=50){
+        const batchIds=ids.slice(offset,offset+50).map(row=>row.id);
+        const marks=batchIds.map(()=>'?').join(',');
+        const scope='SELECT id FROM pl_routes WHERE is_presentation=1 AND id IN ('+marks+')';
+        const docs=hasDocs?(await env.DB.prepare(
+          'SELECT object_key,size_bytes FROM pl_route_documents WHERE route_id IN ('+scope+')'
+        ).bind(...batchIds).all()).results||[]:[];
+        if(docs.length){
+          if(!env.PART_PHOTOS||typeof env.PART_PHOTOS.delete!=='function')
+            throw Error('R2 unavailable');
+          for(let i=0;i<docs.length;i+=1000)
+            await env.PART_PHOTOS.delete(docs.slice(i,i+1000).map(doc=>doc.object_key));
         }
-      }
-      const statements=[];
-      if(documents.length&&await exists(env.DB,'pl_r2_photo_quota')){
-        const bytes=documents.reduce((sum,d)=>sum+Number(d.size_bytes||0),0);
-        statements.push(env.DB.prepare(
+        const statements=[];
+        if(hasQuota&&docs.length)statements.push(env.DB.prepare(
           'UPDATE pl_r2_photo_quota SET used_bytes=MAX(0,used_bytes-?) WHERE id=1'
-        ).bind(bytes));
+        ).bind(docs.reduce((sum,doc)=>sum+Number(doc.size_bytes||0),0)));
+        for(const table of tables)statements.push(env.DB.prepare(
+          'DELETE FROM '+table+' WHERE route_id IN ('+scope+')'
+        ).bind(...batchIds));
+        statements.push(env.DB.prepare(
+          'DELETE FROM pl_routes WHERE is_presentation=1 AND id IN ('+marks+')'
+        ).bind(...batchIds));
+        const results=await env.DB.batch(statements);
+        deleted+=Number(results[results.length-1]?.meta?.changes||0);
+        deletedPhotos+=docs.length;
       }
-      if(hasDocuments)statements.push(env.DB.prepare(
-        'DELETE FROM pl_route_documents WHERE route_id IN ('+
-        'SELECT id FROM pl_routes WHERE is_presentation=1)'
-      ));
-      for(const table of ['pl_route_crew_notes','pl_route_reports','pl_route_pickups']){
-        if(await exists(env.DB,table))statements.push(env.DB.prepare(
-          'DELETE FROM '+table+' WHERE route_id IN ('+
-          'SELECT id FROM pl_routes WHERE is_presentation=1)'
-        ));
-      }
-      if(await exists(env.DB,'pl_route_audit'))statements.push(env.DB.prepare(
-        'DELETE FROM pl_route_audit WHERE route_id IN ('+
-        'SELECT id FROM pl_routes WHERE is_presentation=1)'
-      ));
-      statements.push(env.DB.prepare(
-        'DELETE FROM pl_route_lines WHERE route_id IN ('+
-        'SELECT id FROM pl_routes WHERE is_presentation=1)'
-      ));
-      statements.push(env.DB.prepare('DELETE FROM pl_routes WHERE is_presentation=1'));
-      const results=await env.DB.batch(statements);
-      return workerJson({ok:true,deleted:Number(results[results.length-1]?.meta?.changes||0)});
+      // Keep presentation mode unchanged: users may test again after cleanup.
+      return workerJson({ok:true,deleted,deletedRoutes:deleted,deletedParts:0,deletedPhotos,presentationMode:routeMode});
     }catch(error){
-      console.error('PL route presentation cleanup failed',error?.name||'Error');
-      return send('Nie udało się wyczyścić tras prezentacyjnych.',503);
+      console.error('PL scoped test reset failed',error?.name||'Error');
+      return send('Nie udało się dokończyć resetu testów PL. Sprawdź listę tras i ponów czyszczenie. Dane rzeczywiste i katalogi nie są objęte resetem.',503);
     }
   }
   if(body?.action==='update'){
