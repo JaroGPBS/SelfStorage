@@ -427,6 +427,105 @@ async function checkedPhoto(file){
     throw Object.assign(Error('Odczyt AI obsługuje JPG, PNG lub WEBP.'),{status:415});
   return photo;
 }
+
+// Stage 1 diagnostic. One AI request; no catalogue reads or stock writes.
+function structuredPart(raw){
+  const source=clean(raw,240).replace(/^\*+\s*|\s*\*+$/g,'').trim();
+  if(!source)return null;
+  const prefix=source.match(/^(\d{1,5})\s*[x×]\s*(.+)$/i);
+  const name=(prefix?prefix[2]:source).trim();
+  const plate=name.match(/^(\d+(?:[,.]\d+)?)\s*m\s+p[lł]yta(?:\s+betonowa)?$/i);
+  if(plate&&prefix){
+    const meters=Number(plate[1].replace(',','.'));
+    if([2,2.5,3].includes(meters)&&Number(prefix[1])>0)return {source,name:'Płyta betonowa '+String(meters).replace('.',',')+' m',quantity:Number(prefix[1]),review:false};
+  }
+  if(isSerialCode(name)||isLocationText(name)||/^(?:standard|monta[zż]|dostawa|brukowanie)\b/i.test(name))
+    return {source,name,quantity:null,review:true};
+  const quantity=prefix?Number(prefix[1]):1;
+  return {source,name,quantity:quantity>0?quantity:null,review:!prefix||quantity<1};
+}
+function structuredPreview(answer){
+  const d=extractValue(answer,'document')||{};
+  const date=clean(d.routeDate,20);
+  const routeDate=validISODate(date)?date:'';
+  const routeNumber=clean(d.routeNumber,80).toUpperCase();
+  const expected=validRowNumber(d.printedPositions);
+  const rawRows=extractValue(answer,'locations');
+  const rawExtras=extractValue(answer,'additional_parts');
+  const warnings=[],locations=[],seen=new Set(),totals=new Map();
+  if(!routeNumber||!routeDate)warnings.push('Sprawdź numer i datę trasy.');
+  if(!expected)warnings.push('Nie rozpoznano liczby pozycji Lp.');
+  if(!Array.isArray(rawRows))warnings.push('Nie rozpoznano tabeli lokalizacji.');
+  function addTotal(part){
+    if(!part||!part.quantity||part.quantity<1)return;
+    const key=normalizeRoutePart(part.name);
+    const prev=totals.get(key)||{name:part.name,quantity:0,review:false};
+    prev.quantity+=part.quantity;prev.review=prev.review||part.review;
+    totals.set(key,prev);
+  }
+  for(const entry of (Array.isArray(rawRows)?rawRows:[]).slice(0,MAX_ROWS)){
+    if(!entry||typeof entry!=='object')continue;
+    const position=validRowNumber(entry.position);
+    const locationCode=clean(entry.locationCode,40).toUpperCase().replace(/\s+/g,'');
+    const moduleType=clean(entry.moduleType,140);
+    const serialNumbers=clean(entry.serialNumbers,600).toUpperCase().split(/[,;\s]+/).filter(Boolean);
+    const source=String(entry.partsText??'').slice(0,4000);
+    const parts=source.split(/\s*\/\s*|[;\n]+/).map(structuredPart).filter(Boolean);
+    const review=!position||seen.has(position)||!locationCode||!moduleType||
+      !serialNumbers.length||serialNumbers.some(sn=>!isSerialCode(sn))||parts.some(p=>p.review);
+    if(position)seen.add(position);
+    if(review)warnings.push('Sprawdź Lp. '+(position??'?')+' – '+(locationCode||'brak identyfikatora'));
+    parts.forEach(addTotal);
+    locations.push({position,locationCode,moduleType,serialNumbers,parts,review,source:clean(entry.sourceRow,1200)});
+  }
+  if(expected&&(locations.length!==expected||Array.from({length:expected},(_,i)=>i+1).some(n=>!seen.has(n))))
+    warnings.push('Liczba odczytanych lokalizacji nie zgadza się z Lp. na dokumencie.');
+  const additional=[];
+  for(const item of (Array.isArray(rawExtras)?rawExtras:[]).slice(0,MAX_ROWS)){
+    const name=clean(item?.partName,180);
+    const n=Number(item?.quantity);
+    if(!name)continue;
+    const part={name,quantity:Number.isSafeInteger(n)&&n>0&&n<=999999?n:null,review:!Number.isSafeInteger(n)||n<1||n>999999};
+    if(part.review)warnings.push('Sprawdź ilość dodatkowej części: '+name);
+    additional.push(part);addTotal(part);
+  }
+  if(answer?.truncated)warnings.push('AI zgłosiło niekompletny odczyt.');
+  for(const key of ['document','locations','additional_parts']){
+    const field=answer?.answers?.[key];
+    if(field?.valid===false||field?.complete===false||Number(field?.confidence??1)<.75)
+      warnings.push('Pole '+key+' wymaga sprawdzenia.');
+  }
+  const inputTokens=Number(answer?.usage?.input_tokens),passes=Number(answer?.usage?.passes);
+  const usage={inputTokens:Number.isFinite(inputTokens)&&inputTokens>0?inputTokens:null,
+    passes:Number.isFinite(passes)&&passes>0?passes:null,
+    estimatedNeurons:Number.isFinite(inputTokens)&&inputTokens>0?Math.ceil(inputTokens*21818/1000000):null};
+  return {ok:true,mode:'structured-test',routeNumber,routeDate,expectedPositions:expected,locations,additional,totals:[...totals.values()],warnings,usage,
+    rawAiText:JSON.stringify({document:d,locations:rawRows,additional_parts:rawExtras},null,2)};
+}
+async function runStructuredTest(env,photo){
+  const fields={
+    document:{type:'object',instructions:'Stopka dokumentu Wydanie paczkomatów. Nie zgaduj.',properties:{
+      routeNumber:{type:'text',instructions:'Numer Trasy, dokładnie z pola stopki.'},
+      routeDate:{type:'text',instructions:'Data wydania z pola Data, zapisz YYYY-MM-DD. Brak = null.'},
+      printedPositions:{type:'number',integer:true,instructions:'Liczba numerowanych pozycji w głównej tabeli paczkomatów, nie w tabeli uwag.'}
+    }},
+    locations:{type:'list',max_items:60,instructions:'Jeden rekord dla KAŻDEGO numerowanego wiersza głównej tabeli, w kolejności Lp. Nie łącz lokalizacji i nie pomijaj wierszy dostaw.',items:{type:'object',properties:{
+      position:{type:'number',integer:true,instructions:'Lp. z lewej kolumny.'},
+      locationCode:{type:'text',instructions:'Identyfikator paczkomatu, np. BGV02M, GAW04M; nie adres ani numer trasy.'},
+      moduleType:{type:'text',instructions:'Typ maszyny z początku wiersza, zachowaj dokładną nazwę.'},
+      serialNumbers:{type:'text',instructions:'Wszystkie numery seryjne z końca tego wiersza, dokładnie, oddziel przecinkiem. Nie zamieniaj znaków.'},
+      partsText:{type:'text',instructions:'Przepisz wszystkie części i akcesoria z tego wiersza bez typów maszyn, adresów, nazw sklepów, czynności i numerów seryjnych. Zachowaj oryginalne ilości, np. 4xKOTWA TRÓJKĄTNA / 1xUBER RYNNA+USZCZELKA / 2x2,5m Płyta. Oddziel elementy znakiem / . Jeśli brak części, null.'},
+      sourceRow:{type:'text',instructions:'Pełny tekst źródłowy wiersza, bez zgadywania. Do weryfikacji.'}
+    }}},
+    additional_parts:{type:'list',max_items:30,instructions:'Tylko wypełnione pozycje w oddzielnej tabeli UWAGI/INNE DODATKOWE WYDANE ELEMENTY/TOWARY. Pusty wiersz pomiń.',items:{type:'object',properties:{
+      partName:{type:'text',instructions:'Nazwa dodatkowej części.'},
+      quantity:{type:'number',integer:true,instructions:'Ilość z kolumny Ilość, null jeśli nieczytelna.'}
+    }}}
+  };
+  const answer=await aiRead(env,photo,fields,'Polski dokument Wydanie paczkomatów. Odczyt do weryfikacji człowieka, nie sumuj, nie uzupełniaj danych z domysłu. Zachowaj podział na Lp. oraz wszystkie oznaczenia i ilości. 2x2m Płyta oznacza dwie płyty długości 2 m; zachowaj zapis. Nie przepisuj podpisów.');
+  return structuredPreview(answer);
+}
+
 export async function onRequestPost({request,env}){
   const url=new URL(request.url);
   if(request.headers.get('Origin')!==url.origin)
@@ -453,6 +552,10 @@ export async function onRequestPost({request,env}){
     full=await checkedPhoto(fullFile);
     table=tableFile?await checkedPhoto(tableFile):full;
   }catch(error){return fail(error?.message||'Nieprawidłowe zdjęcie.',error?.status||400);}
+  if(form.get('mode')==='structured-test'){
+    try{return workerJson(await runStructuredTest(env,full));}
+    catch(error){const issue=aiFailureKind(error);return fail(issue.message,issue.status);}
+  }
   try{
     const headerFields={
       route_number:{type:'text',instructions:'Wartość pola Numer Trasy, nie numer WZ ani indeks części.'},
