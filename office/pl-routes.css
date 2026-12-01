@@ -1405,3 +1405,9 @@
   .pl-route-dialog .pl-route-group-columns{display:none}
   .pl-route-dialog .pl-route-location-head>label.pl-route-location-code-field{flex-wrap:wrap}
 }
+
+/* One prominent review message instead of repeated location reminders. */
+.pl-route-dialog .pl-route-review-head{align-items:center;justify-content:space-between;gap:8px 18px}
+.pl-route-dialog .pl-route-review-notice{margin:0;flex:1 1 270px;color:#8b5b20;font-size:16px;font-weight:800;line-height:1.35;text-align:right}
+.pl-route-dialog .pl-route-location-actions{justify-content:flex-end}
+@media(max-width:1050px){.pl-route-dialog .pl-route-review-notice{flex-basis:100%;text-align:left}}
