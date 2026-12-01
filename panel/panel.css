@@ -1862,3 +1862,17 @@ tr:hover td{background:#ffffff04}
 .cmr-template-content>.hint{margin:8px 0 0}
 .cmr-template-actions{display:flex;flex-wrap:wrap;gap:8px;margin:18px 0}
 #cmrTemplateDelete{color:#e0525d}
+
+/* Belleville: bulk repair confirmation, independent of parts accounting. */
+.repair-modules-form{padding:18px 24px 24px;max-width:760px;display:grid;gap:12px}
+.repair-modules-form label{font-weight:650}
+.repair-modules-form textarea{width:100%;min-height:180px;box-sizing:border-box;resize:vertical;border:1px solid var(--edge2);background:var(--surface2);color:var(--white);border-radius:8px;padding:12px;font:inherit;line-height:1.55}
+.repair-modules-form textarea:focus{outline:2px solid #6089b4;outline-offset:1px}
+.repair-modules-form .hint{margin:0;line-height:1.5}
+.repair-form-actions{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.repair-result-group{padding:10px 0;border-top:1px solid var(--edge)}
+.repair-result-group ul{margin:5px 0 0;padding-left:22px;line-height:1.6}
+.repair-result-group.repair-success strong{color:#39a96b}
+.repair-result-group.repair-warning strong{color:#cf924c}
+#repairResult:empty{display:none}
+@media(max-width:600px){.repair-modules-form{padding:16px}}
