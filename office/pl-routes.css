@@ -1321,3 +1321,37 @@
 .pl-route-manual-actions .btn{font-size:12px;min-height:34px}
 .pl-route-photo-optional{font-size:12px;font-weight:500;color:#586b7f}
 .pl-route-dialog .pl-route-part-quantity input{text-align:right;font-variant-numeric:tabular-nums}
+
+/* Compact route entry, with more room for the part name. */
+.pl-route-dialog .pl-route-edit-fields label{gap:4px}
+.pl-route-dialog .pl-route-date-field>label{margin-bottom:4px}
+.pl-route-dialog .pl-route-edit-fields input:not([type=file]):not([type=checkbox]){box-sizing:border-box;min-height:31px;padding-top:4px;padding-bottom:4px}
+.pl-route-dialog .pl-route-date-control button{top:2px;bottom:2px;display:grid;place-items:center}
+.pl-route-dialog .pl-route-grid{margin-bottom:11px;row-gap:5px}
+.pl-route-dialog .pl-route-parts-head{margin-bottom:7px}
+.pl-route-dialog .pl-route-parts.is-located{gap:8px}
+.pl-route-dialog .pl-route-location-group{padding-top:5px;padding-bottom:6px}
+.pl-route-dialog .pl-route-location-head{margin-bottom:5px}
+.pl-route-dialog .pl-route-location-check{margin:0 0 5px}
+.pl-route-dialog .pl-route-group-parts{gap:3px}
+.pl-route-dialog .pl-route-part-row,.pl-route-dialog .pl-route-parts-columns{grid-template-columns:minmax(0, .38fr) minmax(0,1.9fr) minmax(66px,.43fr) 32px;column-gap:7px}
+.pl-route-dialog .pl-route-parts-columns{padding-left:0;margin-bottom:3px}
+.pl-route-dialog .pl-route-part-row{border-left:0;padding-left:0;align-items:center}
+.pl-route-dialog .pl-route-part-row.ai-review,.pl-route-dialog .pl-route-part-row.ai-missing{border-left:0;padding-left:0;background:transparent}
+.pl-route-dialog .pl-route-part-row.ai-review input{border-color:#d4b481;background:#fffaf2}
+.pl-route-dialog .pl-route-part-row.ai-missing input{border-color:#d3a27c;background:#fff4e8}
+.pl-route-dialog .pl-route-part-row input:not([type=file]){min-height:29px;padding:3px 7px}
+.pl-route-dialog .pl-route-part-quantity{margin-right:5px}
+.pl-route-dialog .pl-route-part-quantity input{padding-right:7px}
+.pl-route-dialog .pl-route-part-row .pl-route-remove-part{box-sizing:border-box;width:32px;height:29px;min-height:29px;display:grid;place-items:center;line-height:1;padding:0;margin:0;font-size:19px}
+.pl-route-dialog .pl-route-location-remove{box-sizing:border-box;width:32px;height:31px;min-height:31px;display:grid;place-items:center;line-height:1;padding:0;border:1px solid #dfe4ea;background:#fff;border-radius:6px}
+.pl-route-dialog .pl-route-location-remove:hover{background:#f9e9eb}
+.pl-route-dialog .pl-route-location-actions{padding:4px 0 0}
+.pl-route-dialog .pl-route-location-actions .btn{min-height:26px;padding-top:2px;padding-bottom:2px}
+.pl-route-dialog .pl-route-manual-actions{padding-top:5px}
+.pl-route-dialog .pl-route-manual-actions .btn{min-height:28px;padding-top:3px;padding-bottom:3px}
+.pl-route-dialog #plRouteDraftSummary{margin-top:8px;padding-top:5px;padding-bottom:5px}
+@media(max-width:1050px){
+  .pl-route-dialog .pl-route-part-row{grid-template-columns:minmax(0,1fr) minmax(66px,1fr) 32px;row-gap:3px}
+  .pl-route-dialog .pl-route-part-code{max-width:50%}
+}
