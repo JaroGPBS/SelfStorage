@@ -1138,3 +1138,9 @@
 .pl-route-crop-actions{display:flex;justify-content:flex-end;margin-top:12px}
 .pl-ocr-test-body .pl-route-crop-stage>.pl-route-crop-image{max-height:60dvh}
 @media(max-width:750px){.pl-route-crop-stage>.pl-route-crop-image,.pl-ocr-test-body .pl-route-crop-stage>.pl-route-crop-image{max-height:52dvh}}
+
+/* Always prompt visual verification of the recognized machine ID. */
+.pl-ocr-location-code{font-weight:800;color:#26384d}
+.pl-ocr-location-check,.pl-route-location-check{color:#8b5b20;font-weight:600}
+.pl-route-location-check{margin:-3px 0 9px;font-size:12px;line-height:1.45}
+.pl-route-location-head>label input[data-pl-location-code]{font-weight:800!important}
