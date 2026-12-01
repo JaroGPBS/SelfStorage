@@ -4,7 +4,7 @@ import {verifyRememberSession} from '../../lib/pl-office-remember.js';
 import {routeEditablePredicate,canEditRoute,ROUTE_SETTLEMENT_COLUMNS} from '../../lib/pl-route-editability.js';
 import {ensureRouteAuditSchema,auditEntry} from '../../lib/pl-route-audit.js';
 import {getPlRouteCrewNotes} from '../../lib/pl-route-crew.js';
-import {resolveRouteParts,routePartsLineColumnExists,routePartsTableExists} from '../../lib/pl-route-parts.js';
+import {resolveRouteParts,routePartsLineColumnExists,routePartsTableExists,routePartFields} from '../../lib/pl-route-parts.js';
 
 const CAN_CREATE=new Set(['ADMIN','KIEROWNIK','KOORDYNATOR']);
 // TEMPORARY: true during initial presentation-data entry.
@@ -291,6 +291,53 @@ function demo45Settlement(number,lines){
   }
   return {updates};
 }
+async function hasLocationPlanColumn(db){
+  return (await db.prepare('PRAGMA table_info(pl_routes)').all()).results?.some(c=>c.name==='location_plan_json')===true;
+}
+async function ensureLocationPlanColumn(db){
+  if(await hasLocationPlanColumn(db))return;
+  try{await db.prepare('ALTER TABLE pl_routes ADD COLUMN location_plan_json TEXT').run();}
+  catch(error){if(!await hasLocationPlanColumn(db))throw error;}
+}
+function parseLocationPlan(raw){
+  if(!raw)return null;
+  const plan=JSON.parse(raw);
+  if(plan?.version!==1||!Array.isArray(plan.locations))throw Error('Invalid saved location plan');
+  return plan;
+}
+// Keep the existing crew/warehouse contract: one aggregate line per canonical
+// part, and a separate planned allocation referencing those line positions.
+async function resolveRoutePlan(db,route){
+  if(!route.locationMode)return {catalogLines:await resolveRouteParts(db,route.lines),plan:null};
+  const unique=[],keys=new Map(),indexes=[];
+  for(const item of route.lines){
+    const fields=routePartFields(item);
+    const key=fields.id?'id:'+fields.id:fields.key;
+    if(!keys.has(key)){keys.set(key,unique.length);unique.push(item);}
+    indexes.push(keys.get(key));
+  }
+  const resolved=await resolveRouteParts(db,unique);
+  const catalogLines=[],parts=new Map(),groups=new Map();
+  route.lines.forEach((item,index)=>{
+    const part=resolved[indexes[index]];
+    let line=parts.get(part.catalogPartId);
+    if(!line){
+      line={...part,quantity:0,position:catalogLines.length+1};
+      parts.set(part.catalogPartId,line);catalogLines.push(line);
+    }
+    line.quantity+=item.quantity;
+    if(line.quantity>999999)throw Error('Suma części przekracza dozwoloną ilość.');
+    let group=groups.get(item.locationPosition);
+    if(!group){
+      group={position:item.locationPosition,locationCode:item.locationCode,parts:[]};
+      groups.set(item.locationPosition,group);
+    }
+    const existing=group.parts.find(p=>p.linePosition===line.position);
+    if(existing)existing.quantity+=item.quantity;
+    else group.parts.push({linePosition:line.position,quantity:item.quantity});
+  });
+  return {catalogLines,plan:{version:1,locations:[...groups.values()].sort((a,b)=>(a.position||999)-(b.position||999))}};
+}
 function parseRoute(body){
   if(!body||typeof body!=='object'||Array.isArray(body))return null;
   const routeNumber=String(body.routeNumber||'').trim().toUpperCase();
@@ -299,6 +346,8 @@ function parseRoute(body){
   if(!routeNumber||routeNumber.length>80||!validDate(routeDate)||
       !crewSymbol||crewSymbol.length>20)return null;
   if(!Array.isArray(body.lines)||body.lines.length<1||body.lines.length>150)return null;
+  const locationMode=body.locationMode===true;
+  const groups=new Map();
   const lines=[];
   for(const item of body.lines){
     if(!item||typeof item!=='object'||Array.isArray(item))return null;
@@ -309,9 +358,16 @@ function parseRoute(body){
        !Number.isSafeInteger(quantity)||quantity<1||quantity>999999)return null;
     const catalogPartId=String(item.catalogPartId||'').trim();
     if(catalogPartId&&!/^PL-RPART-[a-f0-9-]{36}$/.test(catalogPartId))return null;
-    lines.push({partCode,partName,quantity,catalogPartId});
+    const line={partCode,partName,quantity,catalogPartId};
+    if(locationMode){
+      const p=item.locationPosition,code=String(item.locationCode??'').trim().toUpperCase();
+      if(!Number.isSafeInteger(p)||p<0||p>150||(p===0?code!=='':! /^[A-Z0-9][A-Z0-9-]{0,39}$/.test(code)))return null;
+      if(groups.has(p)&&groups.get(p)!==code)return null;
+      groups.set(p,code);line.locationPosition=p;line.locationCode=code;
+    }
+    lines.push(line);
   }
-  return {routeNumber,routeDate,crewSymbol,lines};
+  return {routeNumber,routeDate,crewSymbol,lines,locationMode};
 }
 export async function onRequestGet({request,env}){
   const auth=await authorize(request,env);
@@ -333,12 +389,14 @@ export async function onRequestGet({request,env}){
       const routeRow=await env.DB.prepare(
         'SELECT r.id,r.route_number AS routeNumber,r.route_date AS routeDate,'+
         'r.crew_symbol AS crewSymbol,r.status,r.created_at AS createdAt,'+
-        revisionColumn+flag+','+authorColumns(hasAuthorProfiles)+
+        revisionColumn+(routeColumns.some(col=>col.name==='location_plan_json')?'r.location_plan_json AS locationPlanJson,':'NULL AS locationPlanJson,')+flag+','+authorColumns(hasAuthorProfiles)+
         ' FROM pl_routes r'+authorJoins(hasAuthorProfiles,'r.created_by')+
         ' WHERE r.id=?'
       ).bind(id).first();
       if(!routeRow)return send('Nie znaleziono trasy.',404);
       const route=withAuthorLabel(routeRow,'enteredBy');
+      const locationPlan=parseLocationPlan(route.locationPlanJson);
+      delete route.locationPlanJson;
       const columns=await routeLineColumns(env.DB);
       const hasCataloguePartColumn=await routePartsLineColumnExists(env.DB);
       const canonicalPartNames=hasCataloguePartColumn&&await routePartsTableExists(env.DB);
@@ -436,7 +494,7 @@ export async function onRequestGet({request,env}){
         ['KOORDYNATOR','ADMIN'].includes(auth.user.role);
       route.canEdit=canEditRoute(route.status,lines);
       const crewComments=await getPlRouteCrewNotes(env.DB,id);
-      return workerJson({ok:true,route,lines,documents,audit:history,
+      return workerJson({ok:true,route,lines,locationPlan,documents,audit:history,
         crewComments,crewActivity,returnApprovals,storageReady:true});
     }
     const scope=url.searchParams.get('scope')||'active';
@@ -1169,16 +1227,20 @@ export async function onRequestPost({request,env}){
       if(!await exists(env.DB,'pl_routes')||!await exists(env.DB,'pl_route_lines'))
         return send('Nie znaleziono trasy.',404);
       await ensureRouteAuditSchema(env.DB);
+      if(updated.locationMode)await ensureLocationPlanColumn(env.DB);
+      const hasPlanColumn=await hasLocationPlanColumn(env.DB);
       const current=await env.DB.prepare(
         'SELECT id,status,route_number AS routeNumber,route_date AS routeDate,'+
-        'crew_symbol AS crewSymbol,edit_revision AS revision FROM pl_routes WHERE id=?'
+        'crew_symbol AS crewSymbol,edit_revision AS revision,'+
+        (hasPlanColumn?'location_plan_json':'NULL')+' AS locationPlanJson FROM pl_routes WHERE id=?'
       ).bind(id).first();
       if(!current)return send('Nie znaleziono trasy.',404);
       if(current.status!=='AWAITING_CONFIRMATION')
         return send('Trasa została już potwierdzona lub zakończona. Edycja jest zablokowana.',409);
       if(Number(current.revision)!==revision)
         return send('Trasa została zmieniona w innym oknie. Otwórz edycję ponownie.',409);
-      const catalogLines=await resolveRouteParts(env.DB,updated.lines);
+      if(current.locationPlanJson&&!updated.locationMode)return send('Trasa zawiera plan lokalizacji. Odśwież Office i edytuj go w nowym formularzu.',409);
+      const {catalogLines,plan}=await resolveRoutePlan(env.DB,updated);
       const operationToken=crypto.randomUUID();
       const before=(await env.DB.prepare(
         'SELECT position,part_code AS partCode,part_name AS partName,quantity,'+
@@ -1189,9 +1251,9 @@ export async function onRequestPost({request,env}){
       const statements=[
         env.DB.prepare(
           'UPDATE pl_routes SET route_number=?,route_date=?,crew_symbol=?,'+
-          'edit_revision=edit_revision+1,edit_token=? '+
+          'edit_revision=edit_revision+1,edit_token=? '+(hasPlanColumn?',location_plan_json=? ':'')+
           'WHERE id=? AND edit_revision=? AND '+predicate
-        ).bind(updated.routeNumber,updated.routeDate,updated.crewSymbol,operationToken,id,revision),
+        ).bind(updated.routeNumber,updated.routeDate,updated.crewSymbol,operationToken,...(hasPlanColumn?[plan?JSON.stringify(plan):null]:[]),id,revision),
         env.DB.prepare(
           'DELETE FROM pl_route_lines WHERE route_id=? AND '+guard
         ).bind(id,id,revision+1,operationToken)
@@ -1208,9 +1270,9 @@ export async function onRequestPost({request,env}){
         actorId:auth.user.id,revision:revision+1,token:operationToken,
         details:{
           before:{routeNumber:current.routeNumber,routeDate:current.routeDate,
-            crewSymbol:current.crewSymbol,lines:before},
+            crewSymbol:current.crewSymbol,lines:before,locationPlan:parseLocationPlan(current.locationPlanJson)},
           after:{routeNumber:updated.routeNumber,routeDate:updated.routeDate,
-            crewSymbol:updated.crewSymbol,lines:catalogLines}
+            crewSymbol:updated.crewSymbol,lines:catalogLines,locationPlan:plan}
         }
       }));
       const result=await env.DB.batch(statements);
@@ -1323,15 +1385,16 @@ export async function onRequestPost({request,env}){
       'SELECT id FROM pl_routes WHERE route_number=? AND route_date=? LIMIT 1'
     ).bind(route.routeNumber,route.routeDate).first();
     if(duplicate)return send('Trasa z tym numerem i datą jest już zapisana.',409);
-    const catalogLines=await resolveRouteParts(env.DB,route.lines);
+    if(route.locationMode)await ensureLocationPlanColumn(env.DB);
+    const {catalogLines,plan}=await resolveRoutePlan(env.DB,route);
     const id='PL-ROUTE-'+crypto.randomUUID();
     const steps=[
       env.DB.prepare(
-        'INSERT INTO pl_routes (id,route_number,route_date,crew_number,crew_symbol,status,created_by,is_presentation) '+
-        'VALUES (?,?,?,?,?,?,?,?)'
+        'INSERT INTO pl_routes (id,route_number,route_date,crew_number,crew_symbol,status,created_by,is_presentation'+(plan?',location_plan_json':'')+') '+
+        'VALUES (?,?,?,?,?,?,?,?'+(plan?',?':'')+')'
       ).bind(id,route.routeNumber,route.routeDate,'',route.crewSymbol,
         'AWAITING_CONFIRMATION',auth.user.id,
-        routeMode||await isTestCrewSymbol(env.DB,route.crewSymbol)?1:0)
+        routeMode||await isTestCrewSymbol(env.DB,route.crewSymbol)?1:0,...(plan?[JSON.stringify(plan)]:[]))
     ];
     catalogLines.forEach((line,i)=>{
       steps.push(env.DB.prepare(
