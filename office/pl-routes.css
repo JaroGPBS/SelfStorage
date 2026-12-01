@@ -1061,3 +1061,17 @@
   .pl-route-dialog-tools{gap:5px}
   .pl-route-dialog-tools .pl-route-copy-ai{padding:6px 8px;font-size:10px}
 }
+
+/* Read-only AI OCR test, isolated from the route editor and stock. */
+.pl-ocr-test-dialog{width:min(1120px,calc(100vw - 32px));max-height:92dvh;margin:auto;padding:20px;border:1px solid #dfe3e8;border-radius:12px;background:#fff;color:#253242;box-shadow:0 20px 70px #15203450;overflow:auto}
+.pl-ocr-test-dialog::backdrop{background:#15203480}
+.pl-ocr-test-head,.pl-ocr-test-controls{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.pl-ocr-test-head h2{margin:0;font-size:20px}
+.pl-ocr-test-controls{justify-content:flex-start;margin:14px 0}
+.pl-ocr-test-controls input{max-width:100%}
+.pl-ocr-test-body{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start;gap:16px}
+.pl-ocr-test-body img{display:block;width:100%;height:auto;max-height:65dvh;object-fit:contain;object-position:top;border:1px solid #e4e8ec;border-radius:6px}
+.pl-ocr-test-body img[hidden]{display:none}
+.pl-ocr-test-output{min-width:0;margin:0;padding:14px;background:#f7f8fa;border:1px solid #e3e7ec;border-radius:6px;max-height:65dvh;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.5 system-ui,sans-serif}
+.pl-ocr-test-status{font-size:12px;line-height:1.45;margin:8px 0;color:#526174}
+@media(max-width:750px){.pl-ocr-test-body{grid-template-columns:1fr}.pl-ocr-test-body img{max-height:45dvh}.pl-ocr-test-output{max-height:none}}
