@@ -18,8 +18,9 @@ export async function onRequestGet({request,env}){
   const q=(new URL(request.url)).searchParams.get('q')||'';
   if(q.length>100)return workerJson({ok:false,error:'Zbyt długie wyszukiwanie.'},400);
   try{
-    const parts=await listRouteParts(env.DB,q,35);
-    return workerJson({ok:true,parts});
+    const all=new URL(request.url).searchParams.get('all')==='1';
+    const parts=await listRouteParts(env.DB,all?'':q,all?3000:35);
+    return workerJson({ok:true,parts,truncated:all&&parts.length>=3000});
   }catch(error){
     console.error('PL route part lookup failed',error?.name||'Error');
     return workerJson({ok:false,error:'Nie udało się pobrać katalogu części.'},503);
