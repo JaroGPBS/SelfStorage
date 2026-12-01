@@ -17,6 +17,7 @@
     users:['Użytkownicy','Role, przypisania magazynów i dostęp do systemu.'],
     frWeeklySettings:['Powiadomienia FR','Przypomnienia o cotygodniowej inwentaryzacji ekip francuskich.'],
     modulePrefixes:['Katalog modułów','Grupy, typy modułów i prefiksy numerów seryjnych.'],
+    repairedModules:['Naprawione moduły','Belleville – zmiana statusu NOK na OK.'],
     cmrModuleWeights:['Wagi modułów','Wagi modułów wykorzystywane w dokumentach CMR.'],
     loadingListParts:['Części listy załadunkowej','Powiązania nazw z Excela z indeksami magazynowymi.'],
     documentTemplates:['Szablony dokumentów','Centralne szablony dokumentów w R2.'],
@@ -108,6 +109,7 @@
     state.loggedIn=false;
     $('inventoryPinValue').value='';$('boxSupplyPinValue').value='';
     resetDocumentEmails();
+    $('repairModulesForm').reset();$('repairResult').replaceChildren();updateRepairCount();
     state.isSuperAdmin=false;
     $('superAdminNav').classList.add('hidden');
     $('superPinForm').reset();
@@ -1578,6 +1580,58 @@
     }catch(error){$('cmrTemplateMessage').textContent=error.message;}
     finally{cmrTemplateBusy=false;showCmrTemplate();}
   }
+  function repairSerialList(){
+    return $('repairSerials').value.trim().split(/[\s,;]+/).map(v=>v.replace(/^["']+|["']+$/g,'').trim().toUpperCase()).filter(Boolean);
+  }
+  let repairBusy=false;
+  function updateRepairCount(){
+    const list=repairSerialList(),unique=new Set(list);
+    $('repairCount').textContent='Numery seryjne: '+unique.size+(list.length!==unique.size?' · powtórzenia: '+(list.length-unique.size):'');
+    $('repairSubmit').disabled=repairBusy||!list.length||list.length>100;
+  }
+  function repairResult(result){
+    const target=$('repairResult');
+    target.replaceChildren();
+    const groups=[
+      ['Przeniesiono do OK',result.moved,'repair-success'],
+      ['Już na stanie OK',result.alreadyOk,''],
+      ['Nie znaleziono w Belleville',result.notFound,'repair-warning'],
+      ['Inny status – bez zmian',result.otherStatus,'repair-warning']
+    ];
+    for(const [label,serials,kind] of groups){
+      if(!Array.isArray(serials)||!serials.length)continue;
+      const section=document.createElement('section');section.className='repair-result-group '+kind;
+      const title=document.createElement('strong');title.textContent=label+' ('+serials.length+')';
+      const list=document.createElement('ul');
+      for(const serial of serials){const li=document.createElement('li');li.textContent=serial;list.append(li);}
+      section.append(title,list);target.append(section);
+    }
+    const summary=document.createElement('p');summary.className='hint';
+    summary.textContent='Zmieniono status '+result.moved.length+' modułów. Pozostałe pozostawiono bez zmian.'+(result.duplicates?' Pominięto powtórzenia: '+result.duplicates+'.':'');
+    target.prepend(summary);
+  }
+  async function submitRepairedModules(event){
+    event.preventDefault();
+    if(repairBusy)return;
+    const serials=repairSerialList();
+    if(!serials.length||serials.length>100)return;
+    if(serials.some(v=>v.length>100||!/^[A-Z0-9][A-Z0-9._/-]*$/.test(v)||!/\d/.test(v))){message('Sprawdź format numerów seryjnych. Wklej same numery.','error');return;}
+    repairBusy=true;
+    $('repairSerials').disabled=true;updateRepairCount();
+    try{
+      const approved=await confirmAction({title:'Przenieś do naprawionych',description:'Zmień status NOK na OK w magazynie Belleville dla '+new Set(serials).size+' numerów seryjnych. Moduły spoza stanu NOK pozostaną bez zmian.',confirmLabel:'Przenieś do naprawionych'});
+      if(!approved)return;
+      $('repairResult').replaceChildren();
+      $('repairSubmit').textContent='Zapisywanie…';
+      const result=await post({action:'repairBellevilleModules',serials});
+      if(!state.loggedIn)return;
+      repairResult(result);
+      // Leave only unresolved entries for correction and safe retry.
+      $('repairSerials').value=[...result.notFound,...result.otherStatus].join('\n');
+    }catch(error){if(state.loggedIn)message(error.message||'Nie udało się przenieść modułów.','error');}
+    finally{repairBusy=false;$('repairSerials').disabled=false;$('repairSubmit').textContent='Przenieś do naprawionych';updateRepairCount();}
+  }
+
   function showView(view) {
     if(!defs[view]||(view==='superAdmin'&&!state.isSuperAdmin))return;
     state.view=view;
@@ -1587,8 +1641,9 @@
     document.title='GPBS Storage - Admin';
     document.querySelectorAll('[data-view]').forEach(el=>el.classList.toggle('active',el.dataset.view===view));
     $('dashboardView').classList.toggle('hidden',view!=='summary');
-    $('tableView').classList.toggle('hidden',view==='summary'||view==='security'||view==='indexMigration'||view==='settings'||view==='superAdmin'||view==='frWeeklySettings'||view==='documentEmails'||view==='modulePrefixes'||view==='cmrModuleWeights'||view==='loadingListParts'||view==='documentTemplates');
+    $('tableView').classList.toggle('hidden',view==='summary'||view==='security'||view==='indexMigration'||view==='settings'||view==='superAdmin'||view==='frWeeklySettings'||view==='documentEmails'||view==='modulePrefixes'||view==='cmrModuleWeights'||view==='loadingListParts'||view==='documentTemplates'||view==='repairedModules');
     $('modulePrefixesView').classList.toggle('hidden',view!=='modulePrefixes');
+    $('repairedModulesView').classList.toggle('hidden',view!=='repairedModules');
     $('cmrModuleWeightsView').classList.toggle('hidden',view!=='cmrModuleWeights');
     $('documentTemplatesView').classList.toggle('hidden',view!=='documentTemplates');
     $('loadingListPartsView').classList.toggle('hidden',view!=='loadingListParts');
@@ -1633,7 +1688,7 @@
     closeSide();
     try {
       if(view==='security'){await Promise.all([loadInventoryPinStatus(),loadBoxSupplyPinStatus()]);return;}
-      if(view==='settings') return;
+      if(view==='settings'||view==='repairedModules') return;
       if(view==='modulePrefixes'){
         resetModulePrefixEditor();
         await refreshModulePrefixes();
@@ -2885,6 +2940,8 @@
     $('inventoryPinGenerate').addEventListener('click',generateInventoryPin);
     $('inventoryPinForm').addEventListener('submit',submitInventoryPin);
     $('frWeeklySettingsForm').addEventListener('submit',saveFrWeeklySettings);
+    $('repairSerials').addEventListener('input',updateRepairCount);
+    $('repairModulesForm').addEventListener('submit',submitRepairedModules);
     $('cmrTemplateReplace').addEventListener('click',()=>$('cmrTemplateFile').click());
     $('cmrTemplateFile').addEventListener('change',event=>{
       const file=event.target.files?.[0];event.target.value='';
