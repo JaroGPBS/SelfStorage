@@ -189,11 +189,13 @@
   function setLocationMode(value){
     locationMode=Boolean(value);
     byId('plRouteParts').classList.toggle('is-located',locationMode);
+    byId('plRouteFlatPartsColumns').hidden=locationMode;
+    byId('plRouteExtraSeparator').hidden=!locationMode;
     byId('plRouteAddPart').textContent=locationMode?'+ Dodaj lokalizację':'+ Dodaj część';
     byId('plRouteAddExtra').hidden=!locationMode;
     byId('plRouteDraftSummary').hidden=!locationMode;
     byId('plRoutePartsDescription').textContent=locationMode
-      ?'Dodaj lokalizację, a następnie przypisz do niej części i ilości. Możesz również uzupełnić dane ze zdjęcia.':'Wpisz części przypisane do trasy i ich ilości.';
+      ?'Uzupełnij dane trasy: numery lokalizacji, pobrane części i ich ilości.':'Uzupełnij dane trasy: pobrane części i ich ilości.';
   }
   async function loadRouteCatalogue(){
     if(!routeCataloguePromise)routeCataloguePromise=(async()=>{
@@ -259,11 +261,11 @@
     group.className='pl-route-location-group';
     group.dataset.additional=String(data.additional===true);
     group.innerHTML='<div class="pl-route-location-head"><strong data-pl-location-label></strong>'+
-      (data.additional?'':'<label><span class="pl-route-visually-hidden">Kod lokalizacji</span><input data-pl-location-code maxlength="40" autocomplete="off" spellcheck="false" placeholder="Kod paczkomatu" aria-label="Kod lokalizacji"></label>')+
-      ''+
-      '<button type="button" class="pl-route-location-remove" data-pl-location-remove aria-label="Usuń lokalizację">×</button></div>'+ 
+      (data.additional?'':'<label class="pl-route-location-code-field"><span>Nr lokalizacji</span><input data-pl-location-code maxlength="40" autocomplete="off" spellcheck="false" placeholder="Kod paczkomatu" aria-label="Numer lokalizacji"></label>')+
+      '<button type="button" class="pl-route-location-remove" data-pl-location-remove aria-label="Usuń lokalizację"><svg width="12" height="12" viewBox="0 0 16 16" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg></button></div>'+ 
       (!data.additional&&data.fromOcr?'<p class="pl-route-location-check">— Sprawdź, porównaj z oryginałem, czy numer się zgadza.</p>':'')+
       (data.workNotes?.length?'<p class="pl-route-location-note">'+html(data.workNotes.join(', '))+'</p>':'')+
+      '<div class="pl-route-parts-columns pl-route-group-columns" aria-hidden="true"><span>Indeks</span><span>Nazwa części</span><span>Ilość</span><span></span></div>'+
       '<div class="pl-route-group-parts"></div><div class="pl-route-location-actions"><button type="button" class="btn outline" data-pl-location-add>+ Dodaj część</button></div>';
     const input=group.querySelector('[data-pl-location-code]');
     if(input)input.value=data.locationCode||'';
@@ -282,14 +284,15 @@
     }
     const row=document.createElement('div');
     row.className='pl-route-part-row';
-    row.innerHTML='<label class="pl-route-part-code"><span class="pl-route-visually-hidden">Indeks SAP / GPBS (opcjonalnie)</span>'+
+    row.innerHTML='<label class="pl-route-part-code"><span class="pl-route-visually-hidden">Indeks (opcjonalnie)</span>'+
       '<input type="text" data-pl-route-part-code maxlength="100" autocomplete="off" placeholder="Indeks części"></label>'+
       '<div class="pl-route-part-name-wrap"><label class="pl-route-part-name"><span class="pl-route-visually-hidden">Nazwa części</span>'+
       '<input type="text" data-pl-route-part-name maxlength="180" autocomplete="off" aria-autocomplete="list" placeholder="Nazwa części"></label>'+
       '<div class="pl-route-part-suggestions hidden" data-pl-route-suggestions role="listbox"></div></div>'+
-      '<label class="pl-route-part-quantity"><span class="pl-route-visually-hidden">Ilość</span>'+
-      '<input type="number" data-pl-route-part-quantity min="1" max="999999" step="1" inputmode="numeric" placeholder="Ilość"></label>'+
-      '<button type="button" class="pl-route-remove-part" data-pl-route-remove-part aria-label="Usuń pozycję">×</button>';
+      '<div class="pl-route-part-quantity"><input type="number" data-pl-route-part-quantity min="1" max="999999" step="1" inputmode="numeric" aria-label="Ilość" placeholder="Ilość">'+
+      '<div class="pl-route-quantity-steppers"><button type="button" data-pl-qty-step="1" tabindex="-1" aria-label="Zwiększ ilość"><svg width="9" height="6" viewBox="0 0 10 6" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M1 5l4-4 4 4"/></svg></button>'+
+      '<button type="button" data-pl-qty-step="-1" tabindex="-1" aria-label="Zmniejsz ilość"><svg width="9" height="6" viewBox="0 0 10 6" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M1 1l4 4 4-4"/></svg></button></div></div>'+
+      '<button type="button" class="pl-route-remove-part" data-pl-route-remove-part aria-label="Usuń pozycję"><svg width="12" height="12" viewBox="0 0 16 16" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>';
     row.classList.toggle('ai-review',data.review===true);
     row.classList.toggle('ai-missing',data.missing===true);
     row.dataset.aiMissing=data.missing===true?'true':'false';
@@ -2344,6 +2347,18 @@
     const add=event.target.closest('[data-pl-location-add]');
     const remove=event.target.closest('[data-pl-location-remove]');
     if(busy||photoRecognitionBusy||savedRouteId)return;
+    const step=event.target.closest('[data-pl-qty-step]');
+    if(step){
+      const input=step.closest('.pl-route-part-row').querySelector('[data-pl-route-part-quantity]');
+      if(input.disabled)return;
+      const before=input.value;
+      if(input.value===''){
+        if(step.dataset.plQtyStep==='1')input.value='1';
+      }else if(step.dataset.plQtyStep==='1')input.stepUp();
+      else input.stepDown();
+      if(input.value!==before)input.dispatchEvent(new Event('input',{bubbles:true}));
+      return;
+    }
     if(add)addPartRow({},add.closest('.pl-route-location-group').querySelector('.pl-route-group-parts'))?.querySelector('[data-pl-route-part-name]')?.focus();
     if(remove){remove.closest('.pl-route-location-group').remove();renumberLocationGroups();updateDraftSummary();}
   });
