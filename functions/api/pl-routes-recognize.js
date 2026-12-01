@@ -435,14 +435,17 @@ function structuredPart(raw){
   const prefix=source.match(/^(\d{1,5})\s*[x×]\s*(.+)$/i);
   const name=(prefix?prefix[2]:source).trim();
   const plate=name.match(/^(\d+(?:[,.]\d+)?)\s*m\s+p[lł]yta(?:\s+betonowa)?$/i);
-  if(plate&&prefix){
+  if(plate){
     const meters=Number(plate[1].replace(',','.'));
-    if([2,2.5,3].includes(meters)&&Number(prefix[1])>0)return {source,name:'Płyta betonowa '+String(meters).replace('.',',')+' m',quantity:Number(prefix[1]),review:false};
+    const quantity=prefix&&Number(prefix[1])>0?Number(prefix[1]):null;
+    if([2,2.5,3].includes(meters))return {source,name:'Płyta betonowa '+String(meters).replace('.',',')+' m',quantity,review:quantity===null};
   }
+  // An OCR-corrupted plate length must not become a new valid part.
+  if(/p[lł]yta/i.test(name)&&/\d/.test(name))return {source,name,quantity:null,review:true};
   if(isSerialCode(name)||isLocationText(name)||/^(?:standard|monta[zż]|dostawa|brukowanie)\b/i.test(name))
     return {source,name,quantity:null,review:true};
   const quantity=prefix?Number(prefix[1]):null;
-  return {source,name,quantity:quantity!==null&&quantity>0?quantity:null,review:quantity===null||quantity<1};
+  return {source,name:name.replace(/\*+/g,'').trim(),quantity:quantity!==null&&quantity>0?quantity:null,review:quantity===null||quantity<1};
 }
 function structuredPreview(answer){
   const d=extractValue(answer,'document')||{};
@@ -457,37 +460,41 @@ function structuredPreview(answer){
   if(!expected)warnings.push('Nie rozpoznano liczby pozycji Lp.');
   if(!Array.isArray(rawRows))warnings.push('Nie rozpoznano tabeli lokalizacji.');
   function addTotal(part){
-    if(!part||!part.quantity||part.quantity<1)return;
-    const key=normalizeRoutePart(part.name);
-    const prev=totals.get(key)||{name:part.name,quantity:0,review:false};
-    prev.quantity+=part.quantity;prev.review=prev.review||part.review;
+    if(!part||!part.name)return;
+    const key=normalizeRoutePart(part.name.replace(/\./g,' '));
+    const prev=totals.get(key)||{name:part.name,quantity:0,unknownCount:0,review:false};
+    if(part.quantity!==null&&part.quantity>0)prev.quantity+=part.quantity;
+    else prev.unknownCount++;
+    prev.review=prev.review||part.review||part.quantity===null;
     totals.set(key,prev);
   }
   for(const entry of (Array.isArray(rawRows)?rawRows:[]).slice(0,MAX_ROWS)){
     if(!entry||typeof entry!=='object')continue;
     const position=validRowNumber(entry.position);
     const locationCode=clean(entry.locationCode,40).toUpperCase().replace(/\s+/g,'');
-    const moduleType=clean(entry.moduleType,140);
-    const rawModuleQuantity=entry.moduleQuantity;
-    const mq=rawModuleQuantity===null||rawModuleQuantity===undefined||rawModuleQuantity===''?NaN:Number(rawModuleQuantity);
-    const moduleQuantity=Number.isSafeInteger(mq)&&mq>0&&mq<=999999?mq:null;
+    const moduleType=clean(entry.moduleType,140).replace(/^\*+\s*|\s*\*+$/g,'').trim();
+    // InPost's main table has one location/set per numbered row, not
+    // a module quantity column. Count sets and individual S/N separately.
+    const moduleQuantity=moduleType?1:null;
     const address=clean(entry.address,250);
     const serialNumbers=clean(entry.serialNumbers,600).toUpperCase().split(/[,;\s]+/).filter(Boolean);
     const source=String(entry.partsText??'').slice(0,4000);
-    // Do not split the slash inside a serial number or catalogue index.
-    const parts=source.split(/\s+\/\s+|[;\n]+/).map(structuredPart).filter(Boolean);
+    // Source fragments are separated by / or ;, but not inside a serial
+    // or index. Also support adjacent marked fragments copied verbatim.
+    const parts=source.replace(/\*\*\s*\/\s*\*\*/g,'**;**')
+      .split(/\s+\/\s+|[;\n]+|\*\*\s+(?=\*\*)/).map(structuredPart).filter(Boolean);
     const duplicatePosition=position!==null&&seen.has(position);
     const duplicateSerial=serialNumbers.map(sn=>{
       const already=serialSeen.has(sn);
       serialSeen.add(sn);
       return already;
     }).some(Boolean);
-    const moduleMismatch=moduleQuantity===null||moduleQuantity!==serialNumbers.length;
+    const missingParts=parts.length===0;
     const review=!position||duplicatePosition||!locationCode||!moduleType||
-      !serialNumbers.length||serialNumbers.some(sn=>!isSerialCode(sn))||duplicateSerial||moduleMismatch||parts.some(p=>p.review);
+      !serialNumbers.length||serialNumbers.some(sn=>!isSerialCode(sn))||duplicateSerial||missingParts||parts.some(p=>p.review);
     if(duplicatePosition)warnings.push('Powtórzone Lp. '+position+' – powtórzenie nie zostało doliczone do sum.');
     if(duplicateSerial)warnings.push('Powtórzony numer seryjny – sprawdź Lp. '+(position??'?')+'.');
-    if(moduleMismatch)warnings.push('Sprawdź liczbę modułów i numerów seryjnych w Lp. '+(position??'?')+'.');
+    if(missingParts)warnings.push('Brak odczytanych akcesoriów w Lp. '+(position??'?')+' – sprawdź źródło, nie zakładaj że wydano zero.');
     if(position)seen.add(position);
     if(review)warnings.push('Sprawdź Lp. '+(position??'?')+' – '+(locationCode||'brak identyfikatora'));
     if(!duplicatePosition){
@@ -495,7 +502,7 @@ function structuredPreview(answer){
       if(moduleType&&moduleQuantity!==null){
         const key=normalizeRoutePart(moduleType);
         const prev=moduleTotals.get(key)||{name:moduleType,quantity:0,review:false};
-        prev.quantity+=moduleQuantity;prev.review=prev.review||moduleMismatch||duplicateSerial;
+        prev.quantity+=moduleQuantity;prev.review=prev.review||duplicateSerial;
         moduleTotals.set(key,prev);
       }
     }
@@ -530,17 +537,16 @@ function structuredPreview(answer){
 }
 const QWEN_MODEL='@cf/qwen/qwen3.8-27b';
 async function runStructuredTest(env,photo){
-  const prompt='Odczytaj polski dokument wydania paczkomatów InPost. Zwróć wyłącznie poprawny JSON: '+
-    '{"document":{"routeNumber":null,"routeDate":null,"printedPositions":null},"locations":[{"position":1,"locationCode":null,"moduleType":null,"moduleQuantity":null,"serialNumbers":"","partsText":""}],"additional_parts":[]}.\n'+
-    'Jeden rekord locations na każdy drukowany Lp. głównej tabeli. Zachowaj wszystkie wiersze. '+
-    'routeNumber i routeDate z pola Numer Trasy i Data w stopce (YYYY-MM-DD). printedPositions = liczba Lp. '+
-    'locationCode = identyfikator paczkomatu (np. BGV02M), moduleType = dokładny typ/model, moduleQuantity = ilość z kolumny Ilość. '+
-    'serialNumbers = wszystkie numery seryjne z danego wiersza, przepisane dokładnie, oddzielone przecinkiem. '+
-    'partsText = wszystkie akcesoria z tego wiersza, w oryginalnym zapisie ilości, oddzielone średnikami. '+
-    'Np. 4x kotwa trójkątna; 1x dach uniwersalny; 2x2,5m Płyta. 2x2m oznacza dwie płyty 2 m. '+
-    'Nie umieszczaj adresów, nazw sklepów, typu paczkomatu i numerów seryjnych w partsText. '+
-    'Nie sumuj, nie powtarzaj tekstu dokumentu. Dodatkowe wydane elementy z oddzielnej tabeli: additional_parts jako [{"partName":"nazwa","quantity":1}]. '+
-    'Pomiń puste wiersze dodatkowej tabeli. Nie zgaduj: nieczytelne pola = null, nieczytelna ilość części bez prefiksu ilości. Bez podpisów.';
+  const prompt='Przepisz polski dokument WYDANIE PACZKOMATÓW InPost. Wyłącznie JSON: '+
+    '{"document":{"routeNumber":null,"routeDate":null,"printedPositions":null},"locations":[{"position":1,"locationCode":null,"moduleType":null,"serialNumbers":"","partsText":""}],"additional_parts":[]}.\n'+
+    'Główna tabela ma Lp. i jedną szeroką kolumnę Rodzaj modułu / Numer seryjny / Lokalizacja. Jeden rekord na każdy Lp.; przepisuj wszystkie zawinięte linie tego samego wiersza. '+
+    'Najważniejsze jest dosłowne odczytanie WSZYSTKICH akcesoriów. Po typie STANDARD..., adresie, kodzie paczkomatu i słowie Montaż lub Dostawka występuje blok części, a na końcu numery seryjne. '+
+    'partsText: przepisz CAŁY blok pomiędzy Montaż/Dostawka (lub inną czynnością) a pierwszym numerem seryjnym. Teksty otoczone ** są nazwami części, nie pomijaj ich ani tych bez liczby. '+
+    'Zachowaj każdy osobny fragment rozdzielony /, oryginalne ilości, kropki i długości. Przykład formatu (nie dane dokumentu): **NAZWA CZĘŚCI** / **3xINNA.CZĘŚĆ** / **2x2,5m Płyta**. Nie ograniczaj się do ostatniego fragmentu ani samych płyt. '+
+    'Nie uzupełniaj brakujących części z przykładu. Jeśli nazwa albo ilość nieczytelna, zachowaj widoczny tekst i znak [?]. '+
+    'moduleType = pierwszy typ STANDARD lub inny model, bez dopisywania ilości. Jeden zestaw może mieć kilka numerów seryjnych. serialNumbers = wszystkie S/N z końca wiersza, dosłownie, oddzielone przecinkiem. '+
+    'locationCode = dokładny kod paczkomatu. routeNumber i routeDate z pola Numer Trasy i Data w stopce (YYYY-MM-DD), printedPositions = liczba wierszy głównej tabeli. '+
+    'Dodatkowe wydane elementy z osobnej tabeli jako [{"partName":"nazwa","quantity":1}], pomiń puste wiersze. Brak = null. Bez sumowania, bez podpisów i bez komentarzy.';
   const result=await env.AI.run(QWEN_MODEL,{
     messages:[{role:'user',content:[
       {type:'text',text:prompt},
