@@ -97,6 +97,7 @@
     byId('plRouteSubmit').disabled=next||photoRecognitionBusy||photoAwaitingCrop;
     byId('plRouteCropRead').disabled=next||photoRecognitionBusy||!mainRouteCrop?.ready||Boolean(savedRouteId);
     byId('plRoutePhotoPick').disabled=next||photoRecognitionBusy;
+    byId('plRouteOcrTestOpen').disabled=next||photoRecognitionBusy||Boolean(savedRouteId);
     byId('plRouteCancel').disabled=next;
     byId('plRouteClose').disabled=next;
     byId('plRouteSubmit').textContent=next?'Zapisywanie…':
@@ -148,6 +149,8 @@
     photoRecognitionBusy=false;
     photoAwaitingCrop=false;
     byId('plRoutePhotoPick').disabled=busy;
+    byId('plRouteOcrTestOpen').disabled=busy;
+    byId('plRouteOcrLoading').hidden=true;
     mainRouteCrop?.clear();
     byId('plRouteCropPanel').hidden=true;
     byId('plRouteCropRead').disabled=true;
@@ -867,7 +870,9 @@
     byId('plRouteCropRead').disabled=true;
     byId('plRoutePhotoPick').disabled=true;
     mainRouteCrop.lock(true);
-    photoAiStatus('Odczytuję zaznaczony obszar Qwen…');
+    byId('plRouteOcrTestOpen').disabled=true;
+    byId('plRouteOcrLoading').hidden=false;
+    photoAiStatus('');
     let completed=false;
     try{
       const prepared=await mainRouteCrop.prepare(file);
@@ -899,6 +904,8 @@
     }finally{
       if(recognitionSequence===seq){
         photoRecognitionBusy=false;
+        byId('plRouteOcrLoading').hidden=true;
+        byId('plRouteOcrTestOpen').disabled=busy||Boolean(savedRouteId);
         byId('plRoutePhotoPick').disabled=busy;
         byId('plRouteSubmit').disabled=busy;
         mainRouteCrop.lock(false);
@@ -2422,6 +2429,18 @@
   window.addEventListener('resize',setPhotoZoom);
 
   // Diagnostic test never changes the route form or uploads a document to R2.
+  function summarizeOcrParts(groups){
+    const sums=new Map();
+    for(const group of groups)for(const part of group.parts||[]){
+      const name=String(part.name||'').trim();
+      const quantity=part.quantity;
+      if(!name||!Number.isSafeInteger(quantity)||quantity<1)continue;
+      const key=partKey(name);
+      const old=sums.get(key)||{name,quantity:0};
+      old.quantity+=quantity;sums.set(key,old);
+    }
+    return [...sums.values()];
+  }
   function setupStructuredOcrTest(){
     const open=byId('plRouteOcrTestOpen');
     if(!open)return;
@@ -2429,89 +2448,232 @@
     const read=byId('plRouteOcrTestRead'),close=byId('plRouteOcrTestClose');
     const output=byId('plRouteOcrTestOutput'),status=byId('plRouteOcrTestStatus');
     const crop=createRouteCrop(byId('plRouteOcrTestCrop')),copy=byId('plRouteOcrTestCopy');
-    let preview=null,inFlight=false,raw='',lastResult='';
+    const transfer=byId('plRouteOcrApply'),pick=byId('plRouteOcrPick'),loading=byId('plRouteOcrLoadingStandalone');
+    const empty=byId('plRouteOcrEmpty'),error=byId('plRouteOcrError'),fileName=byId('plRouteOcrFileName');
+    const groups=byId('plRouteOcrGroups'),number=byId('plRouteOcrNumber'),date=byId('plRouteOcrDate');
+    const summary=byId('plRouteOcrSummary'),rawDetails=byId('plRouteOcrRawDetails'),rawText=byId('plRouteOcrRawText');
+    let preview=null,inFlight=false,raw='',hasResult=false;
+    const showError=message=>{error.textContent=message||'';error.hidden=!message;};
+    function setWorking(value,reading=false){
+      inFlight=value;
+      pick.disabled=value;fileInput.disabled=value;close.disabled=value;
+      read.disabled=value||hasResult||!crop.ready;
+      copy.disabled=value||!hasResult;
+      transfer.disabled=value||!hasResult||!byId('plRouteDialog').open||Boolean(savedRouteId);
+      loading.hidden=!(value&&reading);
+      output.inert=value;
+      crop.lock(value||hasResult);
+    }
+    function clearResult(){
+      hasResult=false;raw='';groups.replaceChildren();number.value='';date.value='';
+      summary.replaceChildren();output.hidden=true;empty.hidden=false;
+      rawText.textContent='';rawDetails.hidden=true;rawDetails.open=false;
+      copy.textContent='Kopiuj wynik';showError('');
+    }
     function reset(){
       if(preview)URL.revokeObjectURL(preview);
       preview=null;crop.clear();
       byId('plRouteOcrTestCropPanel').hidden=true;
-      fileInput.value='';output.textContent='Wybierz zdjęcie dokumentu.';
-      status.textContent='Tryb testowy. Wynik nie zostanie zapisany.';
-      raw='';lastResult='';read.disabled=true;copy.disabled=true;copy.textContent='Kopiuj wynik';
+      byId('plRouteOcrDocumentEmpty').hidden=false;
+      fileInput.value='';fileName.textContent='Nie wybrano zdjęcia.';
+      empty.textContent='Wybierz zdjęcie dokumentu, aby rozpocząć.';
+      status.textContent='';
+      clearResult();setWorking(false);
+    }
+    function addRow(group,part={}){
+      const row=document.createElement('div');
+      row.className='pl-ocr-edit-row';
+      row.innerHTML='<input data-ocr-name type="text" maxlength="180" aria-label="Nazwa części" placeholder="Nazwa części" autocomplete="off">'+
+        '<input data-ocr-qty type="number" min="1" max="999999" step="1" inputmode="numeric" aria-label="Ilość" placeholder="Ilość">'+
+        '<button type="button" class="pl-ocr-row-remove" data-ocr-remove-part aria-label="Usuń część">×</button>';
+      row.querySelector('[data-ocr-name]').value=part.name||'';
+      row.querySelector('[data-ocr-qty]').value=part.quantity??'';
+      row.classList.toggle('needs-review',part.review===true);
+      group.querySelector('.pl-ocr-edit-rows').append(row);
+      return row;
+    }
+    function renumber(){
+      let n=0;
+      for(const group of groups.children){
+        group.querySelector('[data-ocr-group-label]').textContent=group.dataset.additional==='true'?'Dodatkowe części':'Lp. '+(++n);
+      }
+    }
+    function addGroup(data={},additional=false){
+      if(additional){
+        const existing=groups.querySelector('[data-additional="true"]');
+        if(existing)return existing;
+      }
+      const group=document.createElement('section');
+      group.className='pl-ocr-edit-group';group.dataset.additional=String(additional);
+      group.innerHTML='<div class="pl-ocr-edit-group-head"><strong data-ocr-group-label></strong>'+
+        (additional?'':'<input data-ocr-code type="text" maxlength="40" aria-label="Kod lokalizacji – porównaj z oryginałem" placeholder="Kod lokalizacji" autocomplete="off" spellcheck="false">')+
+        '<button type="button" class="btn outline" data-ocr-add-part>+ Część</button><button type="button" class="pl-ocr-row-remove" data-ocr-remove-group aria-label="Usuń grupę">×</button></div>'+
+        (additional?'':'<p class="pl-ocr-location-check">— Sprawdź, porównaj z oryginałem, czy numer się zgadza.</p>')+
+        (data.workNotes?.length?'<p class="pl-ocr-work-note">'+html(data.workNotes.join(', '))+'</p>':'')+
+        '<div class="pl-ocr-edit-rows"></div>';
+      group._workNotes=Array.isArray(data.workNotes)?data.workNotes:[];
+      const input=group.querySelector('[data-ocr-code]');
+      if(input)input.value=data.locationCode||'';
+      groups.insertBefore(group,additional?null:groups.querySelector('[data-additional="true"]'));
+      (data.parts?.length?data.parts:[{}]).forEach(part=>addRow(group,part));
+      renumber();
+      return group;
+    }
+    function collect(strict=false){
+      const routeNumber=number.value.trim().toUpperCase(),routeDate=date.value;
+      if(strict&&(!routeNumber||!routeDate||!date.validity.valid))throw Error('Uzupełnij numer i datę trasy.');
+      const locations=[],additional=[];
+      let count=0;
+      for(const group of groups.children){
+        const extra=group.dataset.additional==='true';
+        const locationCode=extra?'':group.querySelector('[data-ocr-code]').value.trim().toUpperCase();
+        if(strict&&!extra&&!/^[A-Z0-9][A-Z0-9-]{0,39}$/.test(locationCode))throw Error('Uzupełnij poprawny kod lokalizacji.');
+        const parts=[];
+        for(const row of group.querySelectorAll('.pl-ocr-edit-row')){
+          const name=row.querySelector('[data-ocr-name]').value.trim();
+          const rawQty=row.querySelector('[data-ocr-qty]').value;
+          const qty=rawQty===''?null:Number(rawQty);
+          const valid=Boolean(name)&&Number.isSafeInteger(qty)&&qty>0&&qty<=999999;
+          if(strict&&!valid)throw Error('Uzupełnij nazwę i prawidłową ilość każdej części albo usuń pusty wiersz.');
+          count++;
+          parts.push({name,quantity:valid?qty:null,review:!valid});
+        }
+        if(strict&&!parts.length)throw Error('Dodaj część lub usuń pustą grupę.');
+        if(extra)additional.push(...parts);
+        else locations.push({position:locations.length+1,locationCode,parts,workNotes:group._workNotes});
+      }
+      if(strict&&(!count||count>150))throw Error('Trasa musi zawierać od 1 do 150 pozycji części.');
+      return {routeNumber,routeDate,locations,additional,expectedPositions:locations.length,
+        totals:summarizeOcrParts([...locations,{parts:additional}]),warnings:[],rawAiText:raw};
+    }
+    function refreshSummary(){
+      const data=collect();
+      const totals=data.totals;
+      summary.innerHTML='<div class="pl-ocr-summary-head"><strong>Zbiorcza lista części</strong><span>'+data.locations.length+' lokalizacji · '+totals.reduce((sum,p)=>sum+p.quantity,0)+' szt.</span></div>'+
+        (totals.length?'<table><thead><tr><th>Nazwa części</th><th>Ilość</th></tr></thead><tbody>'+totals.map(p=>'<tr><td>'+html(p.name)+'</td><td>'+html(p.quantity)+'</td></tr>').join('')+'</tbody></table>':'<p>Brak uzupełnionych pozycji.</p>');
     }
     function renderResult(data){
-      const lines=['TRASA: '+(data.routeNumber||'—')+'    DATA: '+(data.routeDate||'—'),
-        'Lokalizacje: '+(data.locations||[]).length+' / '+(data.expectedPositions??'?'),''];
-      const locationHeadings=new Map();
-      for(const row of data.locations||[]){
-        const prefix='Lp. '+(row.position??'?')+' · ';
-        const code=row.locationCode||'BRAK KODU';
-        const note=' — Sprawdź, porównaj z oryginałem, czy numer się zgadza.';
-        locationHeadings.set(lines.length,html(prefix)+'<strong class="pl-ocr-location-code">'+html(code)+'</strong><span class="pl-ocr-location-check">'+html(note)+'</span>');
-        lines.push(prefix+code+note);
-        if(row.workNotes?.length)lines.push('Uwagi montażowe: '+row.workNotes.join(', '));
-        for(const part of row.parts||[])lines.push('  '+(part.quantity??'?')+' × '+part.name+(part.review?' [SPRAWDŹ]':''));
-        if(!row.parts?.length)lines.push('  Brak rozpoznanych części');
-        lines.push('');
-      }
-      if(data.additional?.length){
-        lines.push('DODATKOWE CZĘŚCI');
-        for(const part of data.additional)lines.push('  '+(part.quantity??'?')+' × '+part.name+(part.review?' [SPRAWDŹ]':''));
-        lines.push('');
-      }
-      lines.push('SUMA CZĘŚCI – DO WERYFIKACJI');
-      for(const part of data.totals||[])lines.push('  '+(part.quantity||((part.unknownCount||0)>0?'?':0))+' × '+part.name+((part.unknownCount||0)>0?' · '+part.unknownCount+' poz. bez potwierdzonej ilości':'')+(part.review?' [SPRAWDŹ]':''));
-      if(data.warnings?.length)lines.push('','UWAGI',...data.warnings);
-      output.innerHTML=lines.map((line,index)=>locationHeadings.get(index)??html(line)).join('\n');
-      lastResult=lines.join('\n');
+      number.value=data.routeNumber||'';date.value=data.routeDate||'';
+      groups.replaceChildren();
+      const rows=(data.locations||[]).slice();
+      const expected=Number(data.expectedPositions)||0;
+      const seen=new Set(rows.map(row=>Number(row.position)));
+      for(let i=1;i<=Math.min(expected,150);i++)if(!seen.has(i))rows.push({position:i,locationCode:'',parts:[]});
+      rows.sort((a,b)=>(a.position||999)-(b.position||999));
+      rows.forEach(row=>addGroup(row));
+      if(data.additional?.length)addGroup({parts:data.additional},true);
       raw=data.rawAiText||'';
-      copy.disabled=false;
+      rawText.textContent=raw;rawDetails.hidden=!raw;
+      hasResult=true;output.hidden=false;empty.hidden=true;
+      refreshSummary();
+      if(data.warnings?.length)showError(data.warnings.join(' '));
       const usage=data.usage||{};
-      status.textContent='Model: '+(data.model||'niepotwierdzony')+
-        ' · Tokeny wejściowe: '+(usage.inputTokens??'brak danych')+
-        ' · Tokeny wyjściowe: '+(usage.outputTokens??'brak danych')+
-        ' · Szacowane Neurons: '+(usage.estimatedNeurons??'brak danych')+'. Porównaj wszystkie pozycje ze zdjęciem.';
+      status.textContent='Neurons (szacunek): '+(usage.estimatedNeurons??'—')+
+        ' · Tokeny: '+(usage.inputTokens??'—')+' wej. / '+(usage.outputTokens??'—')+' wyj.';
     }
-    open.addEventListener('click',()=>{if(inFlight)return;reset();dialog.showModal();});
+    function correctedText(data){
+      const lines=['TRASA: '+data.routeNumber+'    DATA: '+data.routeDate,'Lokalizacje: '+data.locations.length,''];
+      for(const group of data.locations){
+        lines.push('Lp. '+group.position+' · '+group.locationCode);
+        if(group.workNotes?.length)lines.push('Uwagi montażowe: '+group.workNotes.join(', '));
+        for(const part of group.parts)lines.push('  '+part.quantity+' × '+part.name);
+        lines.push('');
+      }
+      if(data.additional.length){
+        lines.push('DODATKOWE CZĘŚCI');
+        for(const part of data.additional)lines.push('  '+part.quantity+' × '+part.name);
+        lines.push('');
+      }
+      lines.push('SUMA CZĘŚCI');
+      for(const part of data.totals)lines.push('  '+part.quantity+' × '+part.name);
+      return lines.join('\n');
+    }
+    open.addEventListener('click',()=>{if(inFlight||busy||photoRecognitionBusy||savedRouteId)return;reset();dialog.showModal();});
     close.addEventListener('click',()=>{if(!inFlight)dialog.close();});
     dialog.addEventListener('cancel',e=>{if(inFlight)e.preventDefault();});
     dialog.addEventListener('close',reset);
+    pick.addEventListener('click',()=>fileInput.click());
     fileInput.addEventListener('change',async()=>{
       if(preview)URL.revokeObjectURL(preview);
-      preview=null;crop.clear();
+      preview=null;crop.clear();clearResult();
       byId('plRouteOcrTestCropPanel').hidden=true;
-      raw='';lastResult='';copy.disabled=true;copy.textContent='Kopiuj wynik';
-      const f=fileInput.files?.[0];read.disabled=true;
-      output.textContent=f?'Wykadruj zdjęcie i kliknij Odczytaj.':'Wybierz zdjęcie dokumentu.';
-      status.textContent='Tryb testowy. Wynik nie zostanie zapisany.';
+      byId('plRouteOcrDocumentEmpty').hidden=false;
+      const f=fileInput.files?.[0];fileName.textContent=f?.name||'Nie wybrano zdjęcia.';
+      read.disabled=true;copy.disabled=true;transfer.disabled=true;status.textContent='';
+      empty.textContent=f?'Wykadruj dokument i kliknij Odczytaj.':'Wybierz zdjęcie dokumentu, aby rozpocząć.';
       if(!f)return;
       try{
         await validateRoutePhoto(f);
         if(fileInput.files?.[0]!==f||!dialog.open)return;
         preview=URL.createObjectURL(f);
         byId('plRouteOcrTestCropPanel').hidden=false;
+        byId('plRouteOcrDocumentEmpty').hidden=true;
         const ready=await crop.setImage(preview);
         if(fileInput.files?.[0]===f&&dialog.open&&ready)read.disabled=false;
-      }catch(error){if(fileInput.files?.[0]===f&&dialog.open)status.textContent=error.message;}
+      }catch(err){if(fileInput.files?.[0]===f&&dialog.open)showError(err.message);}
     });
     read.addEventListener('click',async()=>{
-      const file=fileInput.files?.[0];if(!file||inFlight||!crop.ready)return;
-      inFlight=true;read.disabled=true;fileInput.disabled=true;close.disabled=true;copy.disabled=true;crop.lock(true);
-      status.textContent='Odczyt AI…';output.textContent='';raw='';lastResult='';
-      let completed=false;
+      const file=fileInput.files?.[0];if(!file||inFlight||!crop.ready||hasResult)return;
+      showError('');empty.hidden=true;status.textContent='';setWorking(true,true);
       try{
         const prepared=await crop.prepare(file);
         const form=new FormData();form.append('photo',prepared.file);form.append('mode','structured-test');
         const result=await jsonResponse(await fetch('/api/pl-routes-recognize',{method:'POST',credentials:'same-origin',body:form}));
-        if(result.mode!=='structured-test'||result.model!=='@cf/qwen/qwen3.8-27b'||result.scope!=='parts-locations')throw Error('Nowy tryb Qwen nie jest jeszcze dostępny na serwerze.');
+        if(result.mode!=='structured-test'||result.model!=='@cf/qwen/qwen3.8-27b'||result.scope!=='parts-locations')throw Error('Odczyt OCR nie jest jeszcze dostępny na serwerze.');
         renderResult(result);
-        status.textContent+=' · Obraz: '+(prepared.cropped?'zaznaczony obszar':'pełna ramka')+' '+prepared.width+' × '+prepared.height+' px';
-        completed=true;
-      }catch(error){status.textContent=error.message||'Odczyt nie powiódł się.';}
-      finally{inFlight=false;read.disabled=completed;fileInput.disabled=false;close.disabled=false;crop.lock(completed);}
+        status.textContent+=' · '+prepared.width+' × '+prepared.height+' px';
+      }catch(err){empty.hidden=false;empty.textContent='Nie udało się odczytać dokumentu. Możesz ponowić odczyt.';showError(err.message||'Odczyt nie powiódł się.');}
+      finally{setWorking(false);}
+    });
+    output.addEventListener('input',event=>{
+      event.target.closest('.pl-ocr-edit-row')?.classList.remove('needs-review');
+      copy.textContent='Kopiuj wynik';refreshSummary();
+    });
+    output.addEventListener('click',event=>{
+      const button=event.target.closest('button');
+      if(!button||inFlight)return;
+      const group=button.closest('.pl-ocr-edit-group');
+      if(button.hasAttribute('data-ocr-add-part'))addRow(group).querySelector('[data-ocr-name]').focus();
+      else if(button.hasAttribute('data-ocr-remove-part'))button.closest('.pl-ocr-edit-row').remove();
+      else if(button.hasAttribute('data-ocr-remove-group'))group.remove();
+      else if(button.id==='plRouteOcrAddLocation')addGroup().querySelector('[data-ocr-code]').focus();
+      else if(button.id==='plRouteOcrAddExtra')addGroup({},true);
+      else return;
+      renumber();refreshSummary();
     });
     copy.addEventListener('click',async()=>{
-      try{await navigator.clipboard.writeText(lastResult+'\n\nSUROWY ODCZYT AI\n'+raw);copy.textContent='Skopiowano';}
-      catch{copy.textContent='Skopiuj tekst ręcznie';}
+      try{await navigator.clipboard.writeText(correctedText(collect(true)));copy.textContent='Skopiowano';}
+      catch(err){showError(err.message||'Nie udało się skopiować wyniku.');}
+    });
+    transfer.addEventListener('click',async()=>{
+      if(inFlight||savedRouteId||busy||photoRecognitionBusy||!byId('plRouteDialog').open)return;
+      try{
+        const data=collect(true),file=fileInput.files?.[0];
+        if(!file)throw Error('Brak zdjęcia źródłowego.');
+        // Prepare the original attachment before replacing any route fields.
+        const files=new DataTransfer();files.items.add(file);
+        const seq=recognitionSequence;
+        setWorking(true);
+        const applied=await applyRecognizedRoute(data,seq);
+        if(!applied)return;
+        if(!byId('plRouteDialog').open||seq!==recognitionSequence)throw Error('Formularz trasy został zamknięty.');
+        const crew=byId('plRouteCrewSymbol').value;
+        clearPhoto();
+        const original=byId('plRoutePhoto');
+        original.files=files.files;
+        photoPreviewUrl=URL.createObjectURL(file);
+        byId('plRoutePhotoPreview').src=photoPreviewUrl;
+        byId('plRoutePhotoOpen').href=photoPreviewUrl;
+        byId('plRoutePhotoStage').classList.remove('hidden');
+        byId('plRouteEditLayout').classList.add('has-photo');
+        byId('plRouteDialog').classList.add('has-photo');
+        byId('plRoutePhotoFile').textContent='Wybrano: '+file.name+' (do archiwizacji po zapisie trasy)';
+        byId('plRouteCrewSymbol').value=crew;
+        setRawAiCopy(raw);
+        photoAiStatus('Przeniesiono poprawione dane OCR. Sprawdź dopasowanie części do katalogu i zapisz trasę.',applied.unmatched?'warning':'success');
+        dialog.close();
+      }catch(err){showError(err.message||'Nie udało się przenieść wyniku.');}
+      finally{setWorking(false);}
     });
   }
   mainRouteCrop=createRouteCrop(byId('plRouteCrop'));
