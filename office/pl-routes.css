@@ -1373,3 +1373,35 @@
 .pl-route-dialog .pl-route-location-remove{height:27px;min-height:27px;border-color:#e1e6eb;border-radius:5px}
 .pl-route-dialog .pl-route-location-actions{padding-top:3px}
 .pl-route-dialog .pl-route-manual-actions{padding-top:3px;border-top-color:#e5e9ed}
+
+/* Quiet route-entry hierarchy: captions belong to each location. */
+.pl-route-dialog .pl-route-parts-head{margin:0 0 8px;display:block}
+.pl-route-dialog #plRoutePartsDescription{font-size:12px;font-weight:400;line-height:1.45;color:#62768b;max-width:none}
+.pl-route-dialog .pl-route-location-head{align-items:center;margin-bottom:6px;gap:8px}
+.pl-route-dialog .pl-route-location-head>strong{font-size:11px;font-weight:600;min-width:36px}
+.pl-route-dialog .pl-route-location-head>label.pl-route-location-code-field{display:flex;flex-direction:row;align-items:center;gap:8px;max-width:330px}
+.pl-route-dialog .pl-route-location-code-field>span{font-size:11px;font-weight:500;white-space:nowrap;color:#52677b}
+.pl-route-dialog .pl-route-location-code-field input{min-width:0;font-size:13px;font-weight:600!important}
+.pl-route-dialog .pl-route-parts-columns{font-size:10px;font-weight:600;color:#65798b;line-height:1.25;margin:0 0 3px;padding:0;align-items:center}
+.pl-route-dialog .pl-route-parts-columns span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pl-route-dialog .pl-route-parts.is-located{gap:9px}
+.pl-route-dialog .pl-route-location-group{padding-top:6px;padding-bottom:5px;border-top-color:#e8ecf0}
+.pl-route-dialog .pl-route-edit-fields .pl-route-location-group input:not([type=file]):not([type=checkbox]){border-color:#e3e8ed}
+.pl-route-dialog .pl-route-edit-fields .pl-route-part-row.ai-review input:not([type=file]):not([type=checkbox]){border-color:#e8dfd1;background:#fffdf9}
+.pl-route-dialog .pl-route-edit-fields .pl-route-part-row.ai-missing input:not([type=file]):not([type=checkbox]){border-color:#ead6c7;background:#fff9f3}
+.pl-route-dialog .pl-route-edit-fields .pl-route-location-group input:not([type=file]):not([type=checkbox]):focus{border-color:#9bb2c6}
+.pl-route-dialog .pl-route-part-quantity{position:relative;min-width:0;margin-right:5px}
+.pl-route-dialog .pl-route-edit-fields input[data-pl-route-part-quantity]:not([type=file]):not([type=checkbox]){appearance:textfield;-moz-appearance:textfield;padding-right:28px;text-align:right}
+.pl-route-dialog input[data-pl-route-part-quantity]::-webkit-inner-spin-button,.pl-route-dialog input[data-pl-route-part-quantity]::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+.pl-route-quantity-steppers{position:absolute;right:4px;top:3px;bottom:3px;width:13px;display:grid;grid-template-rows:1fr 1fr}
+.pl-route-quantity-steppers button{appearance:none;display:grid;place-items:center;min-height:0;min-width:0;width:100%;padding:0;margin:0;border:0;border-radius:2px;background:#f0f3f5;color:#788696;cursor:pointer}
+.pl-route-quantity-steppers button:hover{background:#e2e8ed;color:#40566c}
+.pl-route-quantity-steppers button:disabled{opacity:.5;cursor:default}
+.pl-route-dialog .pl-route-remove-part svg,.pl-route-dialog .pl-route-location-remove svg{display:block;flex:none;margin:0}
+.pl-route-dialog .pl-route-part-row .pl-route-remove-part,.pl-route-dialog .pl-route-location-remove{display:grid;place-items:center;align-content:center;justify-content:center;padding:0;border-color:#e3e8ed}
+.pl-route-action-separator{width:1px;height:20px;align-self:center;background:#dce4eb;margin:0 3px}
+.pl-route-dialog .pl-route-manual-actions{margin-top:5px;padding-top:7px;align-items:center}
+@media(max-width:1050px){
+  .pl-route-dialog .pl-route-group-columns{display:none}
+  .pl-route-dialog .pl-route-location-head>label.pl-route-location-code-field{flex-wrap:wrap}
+}
