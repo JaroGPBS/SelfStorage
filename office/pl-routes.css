@@ -1075,3 +1075,28 @@
 .pl-ocr-test-output{min-width:0;margin:0;padding:14px;background:#f7f8fa;border:1px solid #e3e7ec;border-radius:6px;max-height:65dvh;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.5 system-ui,sans-serif}
 .pl-ocr-test-status{font-size:12px;line-height:1.45;margin:8px 0;color:#526174}
 @media(max-width:750px){.pl-ocr-test-body{grid-template-columns:1fr}.pl-ocr-test-body img{max-height:45dvh}.pl-ocr-test-output{max-height:none}}
+
+/* Editable location table, no decorative cards. */
+.pl-route-parts.is-located{gap:16px}
+.pl-route-location-group{border-top:1px solid #d5dee7;padding-top:9px;min-width:0}
+.pl-route-location-head{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+.pl-route-location-head>strong{font-size:12px;white-space:nowrap;color:#384c63}
+.pl-route-location-head>label{flex:1;min-width:70px}
+.pl-route-location-head>label input{font-weight:750!important;text-transform:uppercase}
+.pl-route-location-head .btn{font-size:11px;white-space:nowrap;padding:7px 10px}
+.pl-route-location-remove{border:0;background:transparent;color:#a53847;font-size:21px;cursor:pointer;padding:0 6px}
+.pl-route-location-note{margin:0 0 7px;font-size:12px;color:#526174}
+.pl-route-group-parts{display:flex;flex-direction:column;gap:5px}
+.pl-route-parts-actions{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.pl-route-parts-actions button[hidden],#plRouteDraftSummary[hidden]{display:none!important}
+#plRouteDraftSummary,.pl-route-saved-location-plan{margin-top:16px;border-top:1px solid #d5dee7;padding:10px 0;font-size:12px}
+#plRouteDraftSummary summary,.pl-route-saved-location-plan summary{font-weight:750;color:#344b63;cursor:pointer}
+#plRouteDraftSummary table,.pl-route-saved-location-plan table{width:100%;border-collapse:collapse;margin:8px 0}
+#plRouteDraftSummary td,.pl-route-saved-location-plan td{padding:5px 8px;border-bottom:1px solid #e5e9ef}
+#plRouteDraftSummary td:last-child,.pl-route-saved-location-plan td:last-child{text-align:right;font-variant-numeric:tabular-nums}
+.pl-route-saved-location-plan>strong{display:block;margin-top:12px}
+@media(min-width:1051px){
+  .pl-route-dialog.has-photo{width:min(1480px,calc(100vw - 42px))}
+  .pl-route-edit-layout.has-photo{grid-template-columns:minmax(280px,.8fr) minmax(0,1.35fr)}
+}
+@media(max-width:690px){.pl-route-location-head{flex-wrap:wrap}.pl-route-location-head>label{min-width:100px}}
