@@ -95,7 +95,7 @@
   function setBusy(next){
     busy=next;
     byId('plRouteSubmit').disabled=next||photoRecognitionBusy||photoAwaitingCrop;
-    byId('plRouteCropRead').disabled=next||photoRecognitionBusy||!mainRouteCrop?.ready||Boolean(savedRouteId);
+    byId('plRouteCropRead').disabled=next||photoRecognitionBusy||!mainRouteCrop?.ready||Boolean(savedRouteId)||byId('plRouteCropPanel').hidden;
     byId('plRoutePhotoPick').disabled=next||photoRecognitionBusy;
     byId('plRouteCancel').disabled=next||photoRecognitionBusy;
     byId('plRouteClose').disabled=next||photoRecognitionBusy;
@@ -189,11 +189,11 @@
   function setLocationMode(value){
     locationMode=Boolean(value);
     byId('plRouteParts').classList.toggle('is-located',locationMode);
-    byId('plRouteAddPart').textContent=locationMode?'+ Lokalizacja':'+ Dodaj część';
+    byId('plRouteAddPart').textContent=locationMode?'+ Dodaj lokalizację':'+ Dodaj część';
     byId('plRouteAddExtra').hidden=!locationMode;
     byId('plRouteDraftSummary').hidden=!locationMode;
     byId('plRoutePartsDescription').textContent=locationMode
-      ?'Sprawdź kod lokalizacji, nazwę, indeks i ilość każdej części.':'Wpisz części przypisane do trasy i ich ilości.';
+      ?'Dodaj lokalizację, a następnie przypisz do niej części i ilości. Możesz również uzupełnić dane ze zdjęcia.':'Wpisz części przypisane do trasy i ich ilości.';
   }
   async function loadRouteCatalogue(){
     if(!routeCataloguePromise)routeCataloguePromise=(async()=>{
@@ -251,16 +251,20 @@
       const existing=locationGroups().find(group=>group.dataset.additional==='true');
       if(existing)return existing;
     }
+    if(locationGroups().length>=150||partRows().length+Math.max(1,data.parts?.length||0)>150){
+      errorMessage('W jednej trasie można wpisać maksymalnie 150 pozycji części.');
+      return null;
+    }
     const group=document.createElement('section');
     group.className='pl-route-location-group';
     group.dataset.additional=String(data.additional===true);
     group.innerHTML='<div class="pl-route-location-head"><strong data-pl-location-label></strong>'+
-      (data.additional?'':'<label><span class="pl-route-visually-hidden">Kod lokalizacji</span><input data-pl-location-code maxlength="40" autocomplete="off" spellcheck="false" placeholder="Kod paczkomatu" aria-label="Kod lokalizacji – porównaj z oryginałem"></label>')+
-      '<button type="button" class="btn outline" data-pl-location-add>+ Część</button>'+
+      (data.additional?'':'<label><span class="pl-route-visually-hidden">Kod lokalizacji</span><input data-pl-location-code maxlength="40" autocomplete="off" spellcheck="false" placeholder="Kod paczkomatu" aria-label="Kod lokalizacji"></label>')+
+      ''+
       '<button type="button" class="pl-route-location-remove" data-pl-location-remove aria-label="Usuń lokalizację">×</button></div>'+ 
-      (data.additional?'':'<p class="pl-route-location-check">— Sprawdź, porównaj z oryginałem, czy numer się zgadza.</p>')+
+      (!data.additional&&data.fromOcr?'<p class="pl-route-location-check">— Sprawdź, porównaj z oryginałem, czy numer się zgadza.</p>':'')+
       (data.workNotes?.length?'<p class="pl-route-location-note">'+html(data.workNotes.join(', '))+'</p>':'')+
-      '<div class="pl-route-group-parts"></div>';
+      '<div class="pl-route-group-parts"></div><div class="pl-route-location-actions"><button type="button" class="btn outline" data-pl-location-add>+ Dodaj część</button></div>';
     const input=group.querySelector('[data-pl-location-code]');
     if(input)input.value=data.locationCode||'';
     const extra=locationGroups().find(g=>g.dataset.additional==='true');
@@ -460,9 +464,9 @@
       hidePartSuggestions(row);
     }
   }
-  function queuePartSuggestions(row){
-    const term=row.querySelector('[data-pl-route-part-name]').value.trim()||
-      row.querySelector('[data-pl-route-part-code]').value.trim();
+  function queuePartSuggestions(row,field){
+    const term=field?.value.trim()??(row.querySelector('[data-pl-route-part-name]').value.trim()||
+      row.querySelector('[data-pl-route-part-code]').value.trim());
     const seq=Number(row.dataset.suggestionSequence||0)+1;
     row.dataset.suggestionSequence=String(seq);
     clearTimeout(row._routeSuggestionTimer);
@@ -493,14 +497,15 @@
     editingRouteId=null;
     editingRouteRevision=0;
     routeCataloguePromise=null;
-    setLocationMode(false);
+    setLocationMode(true);
     byId('plRouteTitle').textContent='Dodaj trasę';
     byId('plRouteSubmit').textContent='Zapisz trasę';
     lockSavedRouteFields(false);
     errorMessage();
     clearPhoto();
     byId('plRouteParts').replaceChildren();
-    addPartRow();
+    addLocationGroup();
+    updateDraftSummary();
     // Today's Polish date for the coordinator; editable before saving.
     const date=new Intl.DateTimeFormat('en-CA',{
       timeZone:'Europe/Warsaw',year:'numeric',month:'2-digit',day:'2-digit'
@@ -552,8 +557,12 @@
           });
           addLocationGroup({locationCode:group.locationCode,additional:group.position===0,parts});
         }
-      }else (result.lines||[]).forEach(line=>addPartRow(line));
-      if(!partRows().length)addPartRow();
+      }else{
+        // Historical routes without a location allocation retain their original flat list.
+        setLocationMode(false);
+        (result.lines||[]).forEach(line=>addPartRow(line));
+      }
+      if(!partRows().length){if(locationMode)addLocationGroup();else addPartRow();}
       updateDraftSummary();
       const photoCount=result.documents?.length||0;
       byId('plRoutePhotoFile').textContent=photoCount
@@ -844,7 +853,8 @@
     }finally{if(url)URL.revokeObjectURL(url);bitmap?.close?.();}
   }
   async function applyRecognizedRoute(result,seq){
-    const manuallyFilled=partRows().some(row=>
+    const manuallyFilled=Boolean(editingRouteId||byId('plRouteNumber').value.trim())||
+      locationGroups().some(group=>group.querySelector('[data-pl-location-code]')?.value.trim())||partRows().some(row=>
       row.querySelector('[data-pl-route-part-name]').value.trim()||
       row.querySelector('[data-pl-route-part-code]').value.trim()||
       row.querySelector('[data-pl-route-part-quantity]').value.trim());
@@ -873,7 +883,7 @@
         if(match)matched++;else unmatched++;
         return {partName:match?.name||part.name,partCode:match?.code||'',catalogPartId:match?.id||'',quantity:part.quantity,review:!match||part.review===true};
       });
-      addLocationGroup({locationCode:group.locationCode,additional:group.additional,workNotes:group.workNotes,parts,missing:!parts.length});
+      addLocationGroup({locationCode:group.locationCode,additional:group.additional,workNotes:group.workNotes,parts,missing:!parts.length,fromOcr:true});
     }
     updateDraftSummary();
     return {matched,unmatched,catalogueUnavailable:catalogue.unavailable===true};
@@ -943,8 +953,8 @@
     if(photoPreviewUrl)URL.revokeObjectURL(photoPreviewUrl);
     photoPreviewUrl=null;
     if(!file){clearPhoto();return;}
-    photoAwaitingCrop=!savedRouteId;
-    byId('plRouteSubmit').disabled=busy||photoAwaitingCrop;
+    photoAwaitingCrop=true; // Only while validating/preparing the local preview, not while waiting for OCR.
+    byId('plRouteSubmit').disabled=true;
     try{
       await validateRoutePhoto(file);
       if(recognitionSequence!==seq||byId('plRoutePhoto').files?.[0]!==file)return;
@@ -960,7 +970,7 @@
     byId('plRouteDocumentEmpty').hidden=true;
     byId('plRoutePhotoFile').textContent='Wybrano: '+file.name;
     errorMessage();
-    if(savedRouteId){showPhotoViewer();photoAiStatus('Zdjęcie zostanie dołączone do zapisanej trasy.');return;}
+    if(savedRouteId){photoAwaitingCrop=false;byId('plRouteSubmit').disabled=busy;showPhotoViewer();photoAiStatus('Zdjęcie zostanie dołączone do zapisanej trasy.');return;}
     photoAwaitingCrop=true;
     byId('plRouteSubmit').disabled=true;
     byId('plRoutePhotoViewer').hidden=true;
@@ -969,6 +979,8 @@
     try{
       const ready=await mainRouteCrop.setImage(photoPreviewUrl);
       if(recognitionSequence!==seq||!ready)return;
+      photoAwaitingCrop=false;
+      byId('plRouteSubmit').disabled=busy;
       byId('plRouteCropRead').disabled=false;
     }catch(error){
       if(recognitionSequence!==seq)return;
@@ -984,7 +996,7 @@
     const crewSymbol=byId('plRouteCrewSymbol').value.trim().toUpperCase();
     if(!/^\d{4}-\d{2}-\d{2}$/.test(routeDate)){
       byId('plRouteDate').focus();
-      throw Error('Uzupełnij datę rozpoczęcia trasy w kalendarzu.');
+      throw Error('Uzupełnij datę załadunku w kalendarzu.');
     }
     const lines=[];
     const groupInfo=new Map();let nextPosition=0;
@@ -1015,7 +1027,7 @@
       }
       if(!rawQty){
         qtyInput.focus();
-        throw Error(prefix+'ilość jest nieczytelna — wpisz ją ręcznie ze zdjęcia.');
+        throw Error(prefix+'wpisz ilość części.');
       }
       const quantity=Number(rawQty);
       if(!Number.isSafeInteger(quantity)||quantity<1||quantity>999999){
@@ -1113,7 +1125,7 @@
     event.preventDefault();
     if(busy)return;
     if(photoRecognitionBusy){errorMessage('Poczekaj na zakończenie odczytu AI.');return;}
-    if(photoAwaitingCrop){errorMessage('Najpierw wykadruj zdjęcie i kliknij Odczytaj.');return;}
+    if(photoAwaitingCrop){errorMessage('Trwa przygotowywanie zdjęcia.');return;}
     if(!byId('plRouteForm').reportValidity())return;
     let payload;
     if(!savedRouteId){
@@ -2318,12 +2330,21 @@
   byId('plRouteAdd').addEventListener('click',openForm);
   byId('plRouteClose').addEventListener('click',closeForm);
   byId('plRouteCancel').addEventListener('click',closeForm);
-  byId('plRouteAddPart').addEventListener('click',()=>locationMode?addLocationGroup().querySelector('[data-pl-location-code]').focus():addPartRow());
-  byId('plRouteAddExtra').addEventListener('click',()=>addLocationGroup({additional:true}));
+  byId('plRouteAddPart').addEventListener('click',()=>{
+    if(busy||photoRecognitionBusy||savedRouteId)return;
+    const group=locationMode?addLocationGroup():null;
+    if(locationMode)group?.querySelector('[data-pl-location-code]')?.focus();
+    else addPartRow()?.querySelector('[data-pl-route-part-name]')?.focus();
+  });
+  byId('plRouteAddExtra').addEventListener('click',()=>{
+    if(busy||photoRecognitionBusy||savedRouteId||!locationMode)return;
+    addLocationGroup({additional:true})?.querySelector('[data-pl-route-part-name]')?.focus();
+  });
   byId('plRouteParts').addEventListener('click',event=>{
     const add=event.target.closest('[data-pl-location-add]');
     const remove=event.target.closest('[data-pl-location-remove]');
-    if(add)addPartRow({},add.closest('.pl-route-location-group').querySelector('.pl-route-group-parts'));
+    if(busy||photoRecognitionBusy||savedRouteId)return;
+    if(add)addPartRow({},add.closest('.pl-route-location-group').querySelector('.pl-route-group-parts'))?.querySelector('[data-pl-route-part-name]')?.focus();
     if(remove){remove.closest('.pl-route-location-group').remove();renumberLocationGroups();updateDraftSummary();}
   });
   // The selected catalogue ID is invalidated whenever the user edits its name/index.
@@ -2342,7 +2363,7 @@
       }
     }
     if(field.matches('[data-pl-route-part-name],[data-pl-route-part-code]')&&row){
-      row.dataset.catalogPartId='';row.classList.add('ai-review');queuePartSuggestions(row);
+      row.dataset.catalogPartId='';row.classList.add('ai-review');queuePartSuggestions(row,field);
     }
     updateDraftSummary();
   });
@@ -2361,7 +2382,7 @@
     const input=event.target;
     if(!input.matches('[data-pl-route-part-name],[data-pl-route-part-code]'))return;
     const row=input.closest('.pl-route-part-row');
-    if(row&&input.value.trim().length>=2)queuePartSuggestions(row);
+    if(row&&input.value.trim().length>=2)queuePartSuggestions(row,input);
   });
   byId('plRouteParts').addEventListener('focusout',event=>{
     const row=event.target.closest?.('.pl-route-part-row');
@@ -2380,10 +2401,19 @@
   byId('plRouteParts').addEventListener('keydown',event=>{
     if(event.key!=='Enter'||event.isComposing)return;
     const input=event.target;
+    if(input.matches('[data-pl-location-code]')){
+      event.preventDefault();
+      if(!event.repeat&&!busy&&!photoRecognitionBusy&&!savedRouteId){
+        const group=input.closest('.pl-route-location-group');
+        const first=group.querySelector('[data-pl-route-part-name]')||addPartRow({},group.querySelector('.pl-route-group-parts'))?.querySelector('[data-pl-route-part-name]');
+        first?.focus();
+      }
+      return;
+    }
     const row=input.closest?.('.pl-route-part-row');
     if(!row||!input.matches('input'))return;
     event.preventDefault();
-    if(event.repeat||busy)return;
+    if(event.repeat||busy||photoRecognitionBusy||savedRouteId)return;
     if(input.matches('[data-pl-route-part-name],[data-pl-route-part-code]')){
       const suggestions=row.querySelector('[data-pl-route-suggestions]');
       if(suggestions&&!suggestions.classList.contains('hidden')&&row._routePartSuggestions?.length){
