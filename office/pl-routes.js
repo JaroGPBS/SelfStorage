@@ -2132,9 +2132,10 @@
       raw=data.rawAiText||'';
       copy.disabled=false;
       const usage=data.usage||{};
-      status.textContent='Odczyt zakończony. Przebiegi modelu: '+(usage.passes??'brak danych')+
+      status.textContent='Model: '+(data.model||'niepotwierdzony')+
         ' · Tokeny wejściowe: '+(usage.inputTokens??'brak danych')+
-        ' · Szacowane Neurons (stawka standardowa): '+(usage.estimatedNeurons??'brak danych')+'. Porównaj wszystkie pozycje ze zdjęciem.';
+        ' · Tokeny wyjściowe: '+(usage.outputTokens??'brak danych')+
+        ' · Szacowane Neurons: '+(usage.estimatedNeurons??'brak danych')+'. Porównaj wszystkie pozycje ze zdjęciem.';
     }
     async function prepareTestPhoto(file){
       // Avoid unnecessary image tokens, but do not upscale small source photos.
@@ -2185,7 +2186,7 @@
         const prepared=await prepareTestPhoto(file);
         const form=new FormData();form.append('photo',prepared);form.append('mode','structured-test');
         const result=await jsonResponse(await fetch('/api/pl-routes-recognize',{method:'POST',credentials:'same-origin',body:form}));
-        if(result.mode!=='structured-test')throw Error('Nowy tryb AI nie jest jeszcze dostępny na serwerze.');
+        if(result.mode!=='structured-test'||result.model!=='@cf/qwen/qwen3.8-27b')throw Error('Nowy tryb Qwen nie jest jeszcze dostępny na serwerze.');
         renderResult(result);completed=true;
       }catch(error){status.textContent=error.message||'Odczyt nie powiódł się.';}
       finally{inFlight=false;read.disabled=completed;fileInput.disabled=false;close.disabled=false;}
