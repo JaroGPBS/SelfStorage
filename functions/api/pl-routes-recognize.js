@@ -429,11 +429,22 @@ async function checkedPhoto(file){
 }
 
 // Stage 1 diagnostic. One AI request; no catalogue reads or stock writes.
+// Exclude document S/N even when the model mistakenly copies the suffix
+// of the WZ row into partsText. Do not use a generic "contains digits" rule:
+// dimensions and real part indices must remain readable.
+function stripStructuredSerials(raw){
+  const source=String(raw??'');
+  const removed=[];
+  const cleaned=source.replace(/(?<![A-Z0-9])(?:\d{1,5}\s*[x×]\s*)?(?:S\s*\/\s*N\s*[:=]?\s*|SN\s*[:=]\s*|numer\s+seryjny\s*[:=]?\s*)?(?:\d{2}\s*[/\\-]\s*[A-Z]{2,7}\s*\d{5,}|\d{2}\s*(?:RQU|CQU|LQU|LSUX|SUX)\s*\d{7,}|(?:RQU|CQU|LQU|LSUX|SUX)\s*\d{7,})(?![A-Z0-9])(?:\s+MZ\b)?/gi,
+    token=>{removed.push(token.trim());return ';';});
+  return {text:cleaned,removed};
+}
 function structuredPart(raw){
-  const source=clean(raw,240).replace(/^\*+\s*|\s*\*+$/g,'').trim();
-  if(!source)return null;
+  const source=clean(raw,240).replace(/^[\s*,;/*]+|[\s*,;/*]+$/g,'').trim();
+  if(!source||!/[\p{L}\p{N}]/u.test(source)||isSerialCode(source))return null;
   const prefix=source.match(/^(\d{1,5})\s*[x×]\s*(.+)$/i);
-  const name=(prefix?prefix[2]:source).trim();
+  const name=(prefix?prefix[2]:source).replace(/^\*+\s*|\s*\*+$/g,'').trim();
+  if(!name||isSerialCode(name))return null;
   const uncertain=/\[\?\]|NIECZYTELN/i.test(source)||/^\?/.test(source);
   const plate=name.match(/^(\d+(?:[,.]\d+)?)\s*m\s+p[lł]yta(?:\s+betonowa)?$/i);
   if(plate){
@@ -443,7 +454,7 @@ function structuredPart(raw){
   }
   // An OCR-corrupted plate length must not become a new valid part.
   if(/p[lł]yta/i.test(name)&&/\d/.test(name))return {source,name,quantity:null,review:true};
-  if(isSerialCode(name)||isLocationText(name)||/^(?:standard|monta[zż]|dostawa|brukowanie)\b/i.test(name))
+  if(isLocationText(name)||/^(?:standard|monta[zż]|dostawa|brukowanie)\b/i.test(name))
     return {source,name,quantity:null,review:true};
   // User's WZ convention: a readable part without an explicit multiplier is one unit.
   const malformedQuantity=/^\d+\s*[x×]/i.test(source)&&!prefix;
@@ -475,7 +486,9 @@ function structuredPreview(answer){
     if(!entry||typeof entry!=='object')continue;
     const position=validRowNumber(entry.position);
     const locationCode=clean(entry.locationCode,40).toUpperCase().replace(/\s+/g,'');
-    const source=String(entry.partsText??'').slice(0,4000);
+    const filtered=stripStructuredSerials(String(entry.partsText??'').slice(0,4000));
+    const source=filtered.text;
+    if(filtered.removed.length)warnings.push('Lp. '+(position??'?')+' – pominięto '+filtered.removed.length+' rozpozn. S/N (numery seryjne nie są częściami).');
     // Source fragments are separated by / or ;, but not inside a serial
     // or index. Also support adjacent marked fragments copied verbatim.
     const fragments=source.replace(/\*\*\s*\/\s*\*\*/g,'**;**')
@@ -497,7 +510,15 @@ function structuredPreview(answer){
     warnings.push('Liczba odczytanych lokalizacji nie zgadza się z Lp. na dokumencie.');
   const additional=[];
   for(const item of (Array.isArray(rawExtras)?rawExtras:[]).slice(0,MAX_ROWS)){
-    const name=clean(item?.partName,180);
+    const filtered=stripStructuredSerials(clean(item?.partName,180));
+    const name=filtered.text.replace(/[;]+/g,' ').replace(/^[\s*,;/*]+|[\s*,;/*]+$/g,'').trim();
+    if(filtered.removed.length){
+      warnings.push('Pominięto numer seryjny w tabeli dodatkowych części.');
+      // A compound additional entry with an explicit quantity is ambiguous;
+      // keep the remaining description for review rather than assume its quantity.
+      if(!/[\p{L}\p{N}]/u.test(name))continue;
+      const part={name,quantity:null,review:true};additional.push(part);addTotal(part);continue;
+    }
     const rawQty=item?.quantity;
     const n=rawQty===null||rawQty===undefined||rawQty===''?NaN:Number(rawQty);
     if(!name)continue;
@@ -529,7 +550,7 @@ async function runStructuredTest(env,photo){
     'partsText: przepisz CAŁY blok pomiędzy Montaż/Dostawka (lub inną czynnością) a pierwszym numerem seryjnym. Teksty otoczone ** są nazwami części, nie pomijaj ich ani tych bez liczby. '+
     'Zachowaj każdy osobny fragment rozdzielony /, oryginalne ilości, kropki i długości. Przykład formatu (nie dane dokumentu): **NAZWA CZĘŚCI** / **3xINNA.CZĘŚĆ** / **2x2,5m Płyta**. Nie ograniczaj się do ostatniego fragmentu ani samych płyt. '+
     'Nie uzupełniaj brakujących części z przykładu. Jeśli nazwa albo ilość nieczytelna, zachowaj widoczny tekst i znak [?]. '+
-    'Nie zwracaj typów modułów, numerów seryjnych, adresów ani dopisków do S/N. Numery seryjne służą wyłącznie jako granica bloku części. '+
+    'Nie zwracaj typów modułów, numerów seryjnych, adresów ani dopisków do S/N. Numery seryjne (np. 26/RQU123456789) służą wyłącznie jako granica bloku części: pomiń je także wtedy, gdy są rozdzielone przecinkiem, ukośnikiem lub oznaczone gwiazdkami. '+
     'locationCode = dokładny kod paczkomatu, przepisz znak po znaku, nie dodawaj ani nie zamieniaj znaków (w szczególności O/0, I/1, S/5). Nie zgaduj. routeNumber i routeDate z pola Numer Trasy i Data w stopce (YYYY-MM-DD), printedPositions = liczba wierszy głównej tabeli. '+
     'Dodatkowe wydane elementy z osobnej tabeli jako [{"partName":"nazwa","quantity":1}], pomiń puste wiersze. Brak = null. Bez sumowania, bez podpisów i bez komentarzy.';
   const result=await env.AI.run(QWEN_MODEL,{
