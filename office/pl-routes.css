@@ -1304,3 +1304,20 @@
   .pl-route-dialog .pl-route-crop-stage>.pl-route-crop-image{max-height:46dvh}
   .pl-route-dialog .pl-route-actions{padding:10px 16px}
 }
+
+/* Manual and OCR entry share the same location editor. */
+.pl-route-dialog .pl-route-parts-head{margin-bottom:14px}
+.pl-route-dialog .pl-route-parts-head p{line-height:1.55;max-width:560px}
+.pl-route-dialog .pl-route-location-group{padding:10px 0 12px;border-top:1px solid #d5dee7}
+.pl-route-dialog .pl-route-location-head{gap:10px;margin-bottom:10px}
+.pl-route-dialog .pl-route-location-head>strong{min-width:40px;font-size:12px}
+.pl-route-dialog .pl-route-location-head>label{flex:1;max-width:240px}
+.pl-route-dialog .pl-route-location-head>label input{min-height:36px;font-weight:800}
+.pl-route-dialog .pl-route-location-remove{margin-left:auto;width:30px;min-height:30px;border-radius:4px}
+.pl-route-dialog .pl-route-location-remove:hover{background:#f9e9eb}
+.pl-route-location-actions{display:flex;justify-content:flex-start;padding:7px 0 0 10px}
+.pl-route-location-actions .btn{font-size:11px;min-height:30px;padding:5px 10px;color:#425b72}
+.pl-route-manual-actions{justify-content:flex-start;margin-top:3px;padding:10px 0 0;gap:8px;border-top:1px solid #d5dee7}
+.pl-route-manual-actions .btn{font-size:12px;min-height:34px}
+.pl-route-photo-optional{font-size:12px;font-weight:500;color:#586b7f}
+.pl-route-dialog .pl-route-part-quantity input{text-align:right;font-variant-numeric:tabular-nums}
