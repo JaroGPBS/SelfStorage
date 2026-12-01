@@ -1052,17 +1052,37 @@ export async function onRequestPost({request,env}){
     }
   }
   if(body?.action==='resetPlDemoData'||body?.action==='deletePresentation'){
-    // Reusable PL test cleanup. Never delete unflagged routes, catalogues,
-    // users, warehouse balances, label data or any FR records.
+    // Reusable PL test cleanup. The full reset is allowed only in presentation
+    // mode; the legacy action remains scoped to flagged routes. Never touch
+    // catalogues, users, configuration, other warehouses or FR records.
     if(auth.user.role!=='ADMIN')return send('Reset danych testowych jest dostępny tylko administratorowi.',403);
     const confirmation=body.action==='resetPlDemoData'?'RESET TRAS PL':'USUŃ TRASY';
     if(body.confirm!==confirmation)return send('Nieprawidłowe potwierdzenie resetu.',400);
     try{
       if(!await verifyCleanupPin(env.DB,env,auth.user.id,body.pin))
         return send('Nieprawidłowy PIN administratora.',403);
-      if(!await exists(env.DB,'pl_routes')||!await hasPresentationFlag(env.DB))
-        return workerJson({ok:true,deleted:0,deletedRoutes:0,deletedParts:0,presentationMode:routeMode});
-      const ids=(await env.DB.prepare('SELECT id FROM pl_routes WHERE is_presentation=1 ORDER BY id').all()).results||[];
+      const full=body.action==='resetPlDemoData';
+      if(full&&!routeMode)return send('Pełny reset Tychy jest zablokowany poza trybem prezentacji.',403);
+      let warehouseId=null;
+      if(full){
+        const warehouses=(await env.DB.prepare(
+          "SELECT id,name FROM warehouses WHERE country_code='PL' AND active=1"
+        ).all()).results||[];
+        const tychys=warehouses.filter(w=>{
+          const name=String(w.name||'').trim().toLowerCase().replace(/\s+/g,' ');
+          return ['tychy','magazyn tychy','tychy magazyn'].includes(name);
+        });
+        if(tychys.length!==1)return send('Nie udało się jednoznacznie ustalić magazynu Tychy. Reset zablokowany.',409);
+        warehouseId=tychys[0].id;
+      }
+      const hasRoutes=await exists(env.DB,'pl_routes');
+      if(hasRoutes&&!await hasPresentationFlag(env.DB))
+        return send('Brak oznaczeń tras testowych. Reset zablokowany.',409);
+      if(full&&hasRoutes){
+        const real=await env.DB.prepare('SELECT id FROM pl_routes WHERE COALESCE(is_presentation,0)<>1 LIMIT 1').first();
+        if(real)return send('Wykryto rzeczywiste trasy PL. Pełny reset Tychy zablokowany.',409);
+      }
+      const ids=hasRoutes?(await env.DB.prepare('SELECT id FROM pl_routes WHERE is_presentation=1 ORDER BY id').all()).results||[]:[];
       const tables=[];
       // Explicit allowlist of dependent route data. Extend when new PL test
       // modules are implemented; never guess table names or delete all rows.
@@ -1101,8 +1121,37 @@ export async function onRequestPost({request,env}){
         deleted+=Number(results[results.length-1]?.meta?.changes||0);
         deletedPhotos+=docs.length;
       }
+      const warehouseReset={};
+      if(full){
+        // Warehouse operations are not individually test-flagged. Restrict
+        // removal to the uniquely identified Tychy warehouse, in demo mode.
+        // Delete dependent rows first, in one atomic D1 batch.
+        const statements=[],names=[];
+        const add=(name,sql)=>{names.push(name);statements.push(env.DB.prepare(sql).bind(warehouseId));};
+        const sessionParent=await exists(env.DB,'pl_warehouse_sessions');
+        const inventoryParent=await exists(env.DB,'pl_warehouse_inventories');
+        for(const table of ['pl_warehouse_session_comments','pl_nok_session_lines','pl_warehouse_session_lines']){
+          if(sessionParent&&await exists(env.DB,table))add(table,'DELETE FROM '+table+' WHERE session_id IN (SELECT id FROM pl_warehouse_sessions WHERE warehouse_id=?)');
+        }
+        for(const table of ['pl_warehouse_inventory_events','pl_warehouse_inventory_changes','pl_warehouse_inventory_lines']){
+          if(inventoryParent&&await exists(env.DB,table))add(table,'DELETE FROM '+table+' WHERE inventory_id IN (SELECT id FROM pl_warehouse_inventories WHERE warehouse_id=?)');
+        }
+        if(sessionParent)add('pl_warehouse_sessions','DELETE FROM pl_warehouse_sessions WHERE warehouse_id=?');
+        if(inventoryParent)add('pl_warehouse_inventories','DELETE FROM pl_warehouse_inventories WHERE warehouse_id=?');
+        for(const table of ['pl_nok_stock','pl_part_label_prints']){
+          if(await exists(env.DB,table))add(table,'DELETE FROM '+table+' WHERE warehouse_id=?');
+        }
+        // Clear recorded quantities; never add a row for every catalogue part.
+        // Uncounted catalogue items stay unknown, as in the original empty DB.
+        if(await exists(env.DB,'warehouse_stock'))add('warehouse_stock','DELETE FROM warehouse_stock WHERE warehouse_id=?');
+        if(statements.length){
+          const results=await env.DB.batch(statements);
+          names.forEach((name,i)=>warehouseReset[name]=Number(results[i]?.meta?.changes||0));
+        }
+      }
       // Keep presentation mode unchanged: users may test again after cleanup.
-      return workerJson({ok:true,deleted,deletedRoutes:deleted,deletedParts:0,deletedPhotos,presentationMode:routeMode});
+      return workerJson({ok:true,deleted,deletedRoutes:deleted,deletedParts:0,deletedPhotos,
+        warehouseReset,warehouseId,presentationMode:routeMode});
     }catch(error){
       console.error('PL scoped test reset failed',error?.name||'Error');
       return send('Nie udało się dokończyć resetu testów PL. Sprawdź listę tras i ponów czyszczenie. Dane rzeczywiste i katalogi nie są objęte resetem.',503);
