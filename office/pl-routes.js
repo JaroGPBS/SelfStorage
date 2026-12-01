@@ -238,9 +238,10 @@
     group.className='pl-route-location-group';
     group.dataset.additional=String(data.additional===true);
     group.innerHTML='<div class="pl-route-location-head"><strong data-pl-location-label></strong>'+
-      (data.additional?'':'<label><span class="pl-route-visually-hidden">Kod lokalizacji</span><input data-pl-location-code maxlength="40" autocomplete="off" spellcheck="false" placeholder="Kod paczkomatu"></label>')+
+      (data.additional?'':'<label><span class="pl-route-visually-hidden">Kod lokalizacji</span><input data-pl-location-code maxlength="40" autocomplete="off" spellcheck="false" placeholder="Kod paczkomatu" aria-label="Kod lokalizacji – porównaj z oryginałem"></label>')+
       '<button type="button" class="btn outline" data-pl-location-add>+ Część</button>'+
-      '<button type="button" class="pl-route-location-remove" data-pl-location-remove aria-label="Usuń lokalizację">×</button></div>'+
+      '<button type="button" class="pl-route-location-remove" data-pl-location-remove aria-label="Usuń lokalizację">×</button></div>'+ 
+      (data.additional?'':'<p class="pl-route-location-check">— Sprawdź, porównaj z oryginałem, czy numer się zgadza.</p>')+
       (data.workNotes?.length?'<p class="pl-route-location-note">'+html(data.workNotes.join(', '))+'</p>':'')+
       '<div class="pl-route-group-parts"></div>';
     const input=group.querySelector('[data-pl-location-code]');
@@ -2440,8 +2441,13 @@
     function renderResult(data){
       const lines=['TRASA: '+(data.routeNumber||'—')+'    DATA: '+(data.routeDate||'—'),
         'Lokalizacje: '+(data.locations||[]).length+' / '+(data.expectedPositions??'?'),''];
+      const locationHeadings=new Map();
       for(const row of data.locations||[]){
-        lines.push('Lp. '+(row.position??'?')+' · '+(row.locationCode||'BRAK KODU')+(row.review?' [SPRAWDŹ]':''));
+        const prefix='Lp. '+(row.position??'?')+' · ';
+        const code=row.locationCode||'BRAK KODU';
+        const note=' — Sprawdź, porównaj z oryginałem, czy numer się zgadza.';
+        locationHeadings.set(lines.length,html(prefix)+'<strong class="pl-ocr-location-code">'+html(code)+'</strong><span class="pl-ocr-location-check">'+html(note)+'</span>');
+        lines.push(prefix+code+note);
         if(row.workNotes?.length)lines.push('Uwagi montażowe: '+row.workNotes.join(', '));
         for(const part of row.parts||[])lines.push('  '+(part.quantity??'?')+' × '+part.name+(part.review?' [SPRAWDŹ]':''));
         if(!row.parts?.length)lines.push('  Brak rozpoznanych części');
@@ -2455,8 +2461,8 @@
       lines.push('SUMA CZĘŚCI – DO WERYFIKACJI');
       for(const part of data.totals||[])lines.push('  '+(part.quantity||((part.unknownCount||0)>0?'?':0))+' × '+part.name+((part.unknownCount||0)>0?' · '+part.unknownCount+' poz. bez potwierdzonej ilości':'')+(part.review?' [SPRAWDŹ]':''));
       if(data.warnings?.length)lines.push('','UWAGI',...data.warnings);
-      output.textContent=lines.join('\n');
-      lastResult=output.textContent;
+      output.innerHTML=lines.map((line,index)=>locationHeadings.get(index)??html(line)).join('\n');
+      lastResult=lines.join('\n');
       raw=data.rawAiText||'';
       copy.disabled=false;
       const usage=data.usage||{};
