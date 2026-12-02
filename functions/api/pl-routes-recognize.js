@@ -542,7 +542,7 @@ function structuredPreview(answer){
     rawAiText:JSON.stringify({document:d,locations:rawRows,additional_parts:rawExtras},null,2)};
 }
 const QWEN_MODEL='@cf/qwen/qwen3.8-27b';
-async function runStructuredTest(env,photo){
+async function runStructuredTest(env,photo,fragment=''){
   const prompt='Przepisz polski dokument WYDANIE PACZKOMATÓW InPost. Wyłącznie JSON: '+
     '{"document":{"routeNumber":null,"routeDate":null,"printedPositions":null},"locations":[{"position":1,"locationCode":null,"partsText":""}],"additional_parts":[]}.\n'+
     'Główna tabela ma Lp. i jedną szeroką kolumnę Rodzaj modułu / Numer seryjny / Lokalizacja. Jeden rekord na każdy Lp.; przepisuj wszystkie zawinięte linie tego samego wiersza. '+
@@ -552,7 +552,7 @@ async function runStructuredTest(env,photo){
     'Nie uzupełniaj brakujących części z przykładu. Jeśli nazwa albo ilość nieczytelna, zachowaj widoczny tekst i znak [?]. '+
     'Nie zwracaj typów modułów, numerów seryjnych, adresów ani dopisków do S/N. Numery seryjne (np. 26/RQU123456789) służą wyłącznie jako granica bloku części: pomiń je także wtedy, gdy są rozdzielone przecinkiem, ukośnikiem lub oznaczone gwiazdkami. '+
     'locationCode = dokładny kod paczkomatu, przepisz znak po znaku, nie dodawaj ani nie zamieniaj znaków (w szczególności O/0, I/1, S/5). Nie zgaduj. routeNumber i routeDate z pola Numer Trasy i Data w stopce (YYYY-MM-DD), printedPositions = liczba wierszy głównej tabeli. '+
-    'Dodatkowe wydane elementy z osobnej tabeli jako [{"partName":"nazwa","quantity":1}], pomiń puste wiersze. Brak = null. Bez sumowania, bez podpisów i bez komentarzy.';
+    'Dodatkowe wydane elementy z osobnej tabeli jako [{"partName":"nazwa","quantity":1}], pomiń puste wiersze. Brak = null. Bez sumowania, bez podpisów i bez komentarzy.'+ (fragment?'\nTo jest '+fragment+' dokumentu z zakładką na sąsiedni fragment. Odczytaj tylko CAŁE wiersze głównej tabeli z widocznym oryginalnym Lp., kodem paczkomatu i pełnym blokiem części. Nie numeruj od nowa. Pomiń wiersze ucięte na górnej lub dolnej krawędzi. Nie zgaduj brakującego tekstu. document: wszystkie pola null; additional_parts: [].':'');
   const result=await env.AI.run(QWEN_MODEL,{
     messages:[{role:'user',content:[
       {type:'text',text:prompt},
@@ -588,6 +588,82 @@ async function runStructuredTest(env,photo){
   return preview;
 }
 
+
+function mergeStructuredFragments(whole,fragments){
+  const base=JSON.parse(whole.rawAiText);
+  const warnings=[],review=new Set();
+  const code=row=>clean(row?.locationCode,40).toUpperCase().replace(/\s+/g,'');
+  const validCode=row=>/^[A-Z0-9]+$/.test(code(row));
+  const parts=row=>clean(row?.partsText,4000).toUpperCase().replace(/[\s*]+/g,'');
+  const equivalent=(a,b)=>code(a)===code(b)&&parts(a)===parts(b);
+  const byPosition=(doc,label)=>{
+    const map=new Map();
+    for(const row of doc.locations||[]){
+      const pos=validRowNumber(row?.position);
+      if(!pos){warnings.push(label+': pominięto wpis bez czytelnego Lp.');continue;}
+      if(map.has(pos)){
+        warnings.push(label+': powtórzone Lp. '+pos+' – sprawdź oryginał.');
+        review.add(pos);
+        continue;
+      }
+      map.set(pos,row);
+    }
+    return map;
+  };
+  const full=byPosition(base,'Cały dokument');
+  const rawFragments=fragments.map(f=>({label:f.label,doc:JSON.parse(f.result.rawAiText)}));
+  const maps=rawFragments.map(f=>byPosition(f.doc,f.label));
+  const positions=[...new Set([...full.keys(),...maps.flatMap(m=>[...m.keys()])])].sort((a,b)=>a-b);
+  const locations=[];
+  for(const pos of positions){
+    const original=full.get(pos);
+    const candidates=maps.map(m=>m.get(pos)).filter(row=>row&&validCode(row)&&parts(row));
+    let selected=original;
+    if(candidates.length){
+      const agreed=candidates.every(row=>equivalent(row,candidates[0]));
+      const match=!original||!validCode(original)||code(original)===code(candidates[0]);
+      if(agreed&&match)selected=candidates[0];
+      else if(!original)selected=candidates[0];
+      if(!agreed||!match||!original||!equivalent(original,selected)){
+        warnings.push('Lp. '+pos+' – odczyty różnią się; sprawdź kod i części na zdjęciu.');
+        review.add(pos);
+      }
+    }else if(original){
+      // A boundary row may appear only on the complete page. Never drop it.
+      warnings.push('Lp. '+pos+' – brak pełnego potwierdzenia we fragmentach; pozostawiono odczyt całości.');
+      review.add(pos);
+    }
+    if(selected)locations.push({...selected,position:pos});
+  }
+  const doc={document:base.document,locations,additional_parts:base.additional_parts};
+  const preview=structuredPreview({answers:{document:{value:doc.document},locations:{value:locations},additional_parts:{value:doc.additional_parts}}});
+  preview.model=QWEN_MODEL;
+  preview.scope='parts-locations';
+  for(const row of preview.locations)if(review.has(row.position)){
+    row.review=true;for(const part of row.parts)part.review=true;
+  }
+  preview.warnings.push(...warnings);
+  if(!Array.isArray(base.additional_parts))preview.warnings.push('Sprawdź tabelę dodatkowych części.');
+  if(fragments.length!==2)preview.warnings.push('Nie wszystkie fragmenty zostały odczytane. Sprawdź cały dokument.');
+  const results=[whole,...fragments.map(f=>f.result)];
+  const sum=key=>results.every(r=>Number.isFinite(r.usage?.[key]))?results.reduce((n,r)=>n+r.usage[key],0):null;
+  preview.usage={passes:results.length,attemptedPasses:3,inputTokens:sum('inputTokens'),outputTokens:sum('outputTokens'),
+    estimatedNeurons:fragments.length===2?sum('estimatedNeurons'):null};
+  preview.rawAiText=JSON.stringify({...doc,usage:preview.usage,passes:[{label:'Cały dokument',...base},...rawFragments.map(f=>({label:f.label,...f.doc}))],warnings:preview.warnings},null,2);
+  return preview;
+}
+async function runFragmentedTest(env,full,top,bottom){
+  // Three bounded inferences in one authenticated request. No automatic retries.
+  const [whole,upper,lower]=await Promise.allSettled([
+    runStructuredTest(env,full),runStructuredTest(env,top,'górny fragment'),runStructuredTest(env,bottom,'dolny fragment')
+  ]);
+  if(whole.status!=='fulfilled')throw whole.reason;
+  const fragments=[];
+  if(upper.status==='fulfilled')fragments.push({label:'Górny fragment',result:upper.value});
+  if(lower.status==='fulfilled')fragments.push({label:'Dolny fragment',result:lower.value});
+  return mergeStructuredFragments(whole.value,fragments);
+}
+
 export async function onRequestPost({request,env}){
   const url=new URL(request.url);
   if(request.headers.get('Origin')!==url.origin)
@@ -603,7 +679,7 @@ export async function onRequestPost({request,env}){
     return fail('Brak uprawnień do rozpoznawania dokumentów tras PL.',403);
   if(!env.AI||typeof env.AI.run!=='function')
     return fail('Workers AI nie jest skonfigurowane. Możesz wpisać dane ręcznie.',503);
-  if(Number(request.headers.get('Content-Length')||0)>2*MAX_AI_BYTES+524288)
+  if(Number(request.headers.get('Content-Length')||0)>3*MAX_AI_BYTES+524288)
     return fail('Zdjęcia do analizy są zbyt duże.',413);
   let form;
   try{form=await request.formData();}
@@ -615,7 +691,13 @@ export async function onRequestPost({request,env}){
     table=tableFile?await checkedPhoto(tableFile):full;
   }catch(error){return fail(error?.message||'Nieprawidłowe zdjęcie.',error?.status||400);}
   if(form.get('mode')==='structured-test'){
-    try{return workerJson(await runStructuredTest(env,full));}
+    const upperFile=form.get('topPhoto'),lowerFile=form.get('bottomPhoto');
+    let upper,lower;
+    if(upperFile||lowerFile){
+      try{upper=await checkedPhoto(upperFile);lower=await checkedPhoto(lowerFile);}
+      catch(error){return fail(error?.message||'Nieprawidłowy fragment zdjęcia.',error?.status||400);}
+    }
+    try{return workerJson(upper&&lower?await runFragmentedTest(env,full,upper,lower):await runStructuredTest(env,full));}
     catch(error){if(error?.code==='QWEN_JSON')return fail('Qwen zwrócił niekompletny lub nieprawidłowy JSON. Sprawdź limit i jakość zdjęcia. Nie zapisano trasy.',503);const issue=aiFailureKind(error);return fail(issue.message,issue.status);}
   }
   try{
