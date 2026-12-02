@@ -2,6 +2,7 @@
 // Stock is never adjusted. Route parts and Office use the same D1 records.
 import {verifyWorkerSession,workerAuthReady,workerJson} from '../../../lib/pl-worker-auth.js';
 import {ensureRouteAuditSchema} from '../../../lib/pl-route-audit.js';
+import {routePartsTableExists,routePartReadFields,readCheckedLocationPlan} from '../../../lib/pl-route-parts.js';
 import {plRouteTableExists,ensurePlCrewRouteSchema,getPlRouteCrewNotes,normalizePlRouteComment} from '../../../lib/pl-route-crew.js';
 
 const send=(message,status=400)=>workerJson({ok:false,error:message},status);
@@ -43,13 +44,18 @@ async function listQuery(db,{includePlan=false}={}){
     'AND l.confirmed_quantity<>l.quantity AND l.verified_quantity IS NULL),0) AS discrepancyCount '+
     'FROM pl_routes r WHERE UPPER(TRIM(r.crew_symbol))=? ';
 }
-async function fetchLines(db,id){
-  return (await db.prepare(
-    'SELECT position,part_code AS partCode,part_name AS partName,quantity,'+
+function routeLinesStatement(db,id,{canonical=false,symbol=null}={}){
+  return db.prepare(
+    'SELECT position,'+routePartReadFields(canonical)+'quantity,'+
     'confirmed_quantity AS confirmedQuantity,verified_quantity AS verifiedQuantity,'+
     'returned_quantity AS returnedQuantity,return_location AS returnLocation '+
-    'FROM pl_route_lines WHERE route_id=? ORDER BY position'
-  ).bind(id).all()).results||[];
+    'FROM pl_route_lines WHERE route_id=? '+
+    (symbol!==null?'AND EXISTS (SELECT 1 FROM pl_routes r WHERE r.id=pl_route_lines.route_id AND UPPER(TRIM(r.crew_symbol))=?) ':'')+
+    'ORDER BY position'
+  ).bind(id,...(symbol!==null?[symbol]:[]));
+}
+async function fetchLines(db,id){
+  return (await routeLinesStatement(db,id).all()).results||[];
 }
 async function checkTables(db){
   return await plRouteTableExists(db,'pl_routes')&&
@@ -83,9 +89,18 @@ export async function onRequestGet({request,env}){
     const query=await listQuery(env.DB,{includePlan:id!==null});
     if(id!==null){
       if(!validId(id))return send('Nieprawidłowa trasa.',400);
-      const route=await env.DB.prepare(query+'AND r.id=?').bind(auth.symbol,id).first();
+      const canonical=columns.some(x=>x.name==='catalog_part_id')&&await routePartsTableExists(env.DB);
+      // One D1 batch gives the route revision, allocation and lines from the same snapshot.
+      const [routeResult,lineResult]=await env.DB.batch([
+        env.DB.prepare(query+'AND r.id=?').bind(auth.symbol,id),
+        routeLinesStatement(env.DB,id,{canonical,symbol:auth.symbol})
+      ]);
+      const route=routeResult.results?.[0];
       if(!route)return send('Nie znaleziono trasy przypisanej do tej ekipy.',404);
-      const lines=await fetchLines(env.DB,id);
+      const lines=lineResult.results||[];
+      let locationPlan;
+      try{locationPlan=readCheckedLocationPlan(route.locationPlanJson,lines);}
+      catch{return send('Niezgodność danych trasy '+route.routeNumber+'. Nie można jej potwierdzić. Skontaktuj się z biurem.',409);}
       const crewComments=await getPlRouteCrewNotes(env.DB,id);
       const pickup=await plRouteTableExists(env.DB,'pl_route_pickups')
         ?await env.DB.prepare('SELECT confirmed_at AS confirmedAt FROM pl_route_pickups WHERE route_id=?')
@@ -93,13 +108,6 @@ export async function onRequestGet({request,env}){
       const report=await plRouteTableExists(env.DB,'pl_route_reports')
         ?await env.DB.prepare('SELECT submitted_at AS submittedAt FROM pl_route_reports WHERE route_id=?')
           .bind(id).first():null;
-      let locationPlan=null;
-      if(route.locationPlanJson){
-        try{
-          const plan=JSON.parse(route.locationPlanJson);
-          if(plan?.version===1&&Array.isArray(plan.locations))locationPlan=plan;
-        }catch{/* Historical malformed plans do not block aggregate pickup. */}
-      }
       return workerJson({ok:true,route:routeRow(route),lines,locationPlan,crewComments,
         pickupAt:pickup?.confirmedAt||null,reportAt:report?.submittedAt||null});
     }
@@ -168,7 +176,7 @@ export async function onRequestPost({request,env}){
   try{
     if(!await checkTables(env.DB))return send('Nie znaleziono trasy.',404);
     await ensureRouteAuditSchema(env.DB);
-    const sql=await listQuery(env.DB);
+    const sql=await listQuery(env.DB,{includePlan:!reportAction});
     const route=await env.DB.prepare(sql+'AND r.id=?').bind(auth.symbol,id).first();
     if(!route)return send('Nie znaleziono trasy przypisanej do tej ekipy.',404);
     if(Number(route.revision)!==revision)
@@ -178,6 +186,8 @@ export async function onRequestPost({request,env}){
       current.some(x=>!values.has(x.position)))
       return send('Lista części została zmieniona. Otwórz ją ponownie.',409);
     if(!reportAction){
+      try{readCheckedLocationPlan(route.locationPlanJson,current);}
+      catch{return send('Niezgodność planu lokalizacji i listy części. Skontaktuj się z biurem.',409);}
       if(route.status!=='AWAITING_CONFIRMATION'||
         current.some(x=>x.confirmedQuantity!=null||x.returnedQuantity!=null))
         return send('Odbiór tej trasy został już potwierdzony.',409);
