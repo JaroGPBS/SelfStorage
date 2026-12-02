@@ -881,10 +881,11 @@
     window.GPBSPlCrewRoutes?.openHistory(state.user,
       ()=>subview('crewRouteScreen'),()=>subview('crewHome'));
   });
-  byId('plCrewActiveRouteButton').addEventListener('click',()=>{
-    if(state.user?.role!=='EKIPA')return;
+  byId('plCrewActiveRoutes').addEventListener('click',event=>{
+    const button=event.target.closest('button[data-active-route-id]');
+    if(state.user?.role!=='EKIPA'||!button)return;
     window.GPBSPlCrewRoutes?.openAction(state.user,
-      ()=>subview('crewRouteScreen'),()=>subview('crewHome'));
+      ()=>subview('crewRouteScreen'),()=>subview('crewHome'),button.dataset.activeRouteId);
   });
   byId('openInventoryButton').addEventListener('click',openInventory);
   function openOperation() {
