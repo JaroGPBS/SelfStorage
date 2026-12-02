@@ -1271,6 +1271,18 @@
     thursday.setUTCDate(thursday.getUTCDate()+4-(thursday.getUTCDay()||7));
     return thursday.getUTCFullYear();
   }
+  // Compare the actual Monday of each ISO week, not a string or the route status.
+  function routeWeekStart(dateText){
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(String(dateText||'')))return -Infinity;
+    const date=new Date(dateText+'T00:00:00Z');
+    if(Number.isNaN(date.getTime()))return -Infinity;
+    date.setUTCDate(date.getUTCDate()-((date.getUTCDay()+6)%7));
+    return date.getTime();
+  }
+  function compareRouteWeeks(a,b){
+    const first=routeWeekStart(a.routeDate),second=routeWeekStart(b.routeDate);
+    return first===second?0:first>second?-1:1;
+  }
   function routeStatusIndicators(route){
     const hasComment=Number(route.hasCrewComment)>0;
     const edited=Number(route.wasEdited)>0;
@@ -1299,9 +1311,7 @@
     let previousWeek=null;
     // Always group newest ISO weeks first, even for cached or unordered responses.
     // Stable sort preserves the existing status/date order within each week.
-    const sortedRoutes=[...routes].sort((a,b)=>
-      (routeWeekYear(b.routeDate)||0)-(routeWeekYear(a.routeDate)||0)||
-      (Number(routeWeekNumber(b.routeDate))||0)-(Number(routeWeekNumber(a.routeDate))||0));
+    const sortedRoutes=[...routes].sort(compareRouteWeeks);
     const rows=sortedRoutes.map((item,index)=>{
       const status=statusInfo(item);
       const weekKey=String(routeWeekYear(item.routeDate))+'-'+
@@ -1490,7 +1500,8 @@
         demo45.some(route=>route.status!=='COMPLETED');
       byId('plRoutesCompleteDemo45').classList.toggle('hidden',!demo45Ready);
       routeAuditCache.clear(); crewCommentsCache.clear(); returnApprovalsCache.clear();
-      table.innerHTML=history?historyTable(result.routes||[]):listTable(result.routes||[]);
+      const orderedRoutes=[...(result.routes||[])].sort(compareRouteWeeks);
+      table.innerHTML=history?historyTable(orderedRoutes):listTable(orderedRoutes);
       status.textContent='';
     }catch(error){
       if(seq!==loadSeq)return;
@@ -1715,7 +1726,21 @@
         '</div>'
       :'';
     const plannedLocations=result.locationPlan?.locations||[];
-    const locationMarkup=plannedLocations.length?'<details class="pl-route-saved-location-plan"><summary>Plan części według lokalizacji ('+plannedLocations.filter(g=>g.position!==0).length+')</summary>'+plannedLocations.map(group=>'<strong>'+html(group.position===0?'Części dodatkowe':group.locationCode)+'</strong><table><tbody>'+group.parts.map(item=>'<tr><td>'+html(partByPosition.get(Number(item.linePosition))?.partName||'Pozycja '+item.linePosition)+'</td><td>'+html(item.quantity)+'</td></tr>').join('')+'</tbody></table>').join('')+'</details>':'';
+    const locationMarkup=plannedLocations.length
+      ?'<section class="pl-route-detail-location-plan" aria-label="Części według lokalizacji">'+
+        '<h4>Części według lokalizacji ('+plannedLocations.filter(g=>Number(g.position)!==0).length+')</h4>'+
+        '<table class="pl-route-location-detail-table"><thead><tr>'+
+        '<th>#</th><th>Indeks</th><th>Nazwa części</th><th>Wydano</th></tr></thead><tbody>'+
+        [...plannedLocations].sort((a,b)=>(Number(a.position)||Infinity)-(Number(b.position)||Infinity)).map(group=>
+          '<tr class="pl-route-detail-location-heading"><th colspan="4" scope="rowgroup">'+
+          html(Number(group.position)===0?'Części dodatkowe':'Lokalizacja '+group.position+' – '+group.locationCode)+
+          '</th></tr>'+group.parts.map((item,index)=>{
+            const part=partByPosition.get(Number(item.linePosition));
+            return '<tr><td>'+html(index+1)+'</td><td>'+html(part?.partCode||'—')+'</td>'+
+              '<td>'+html(part?.partName||'Pozycja '+item.linePosition)+'</td><td>'+html(item.quantity)+'</td></tr>';
+          }).join('')
+        ).join('')+'</tbody></table></section>'
+      :'';
     // All three sections start on the exact table-heading line.
     // Audit history is to the RIGHT of the vertical button stack.
     return '<div class="pl-route-detail-layout">'+
@@ -1727,8 +1752,10 @@
       warning+
       '<div class="pl-route-detail-content">'+
         '<div class="pl-route-detail-lines">'+
+          locationMarkup+
+          (locationMarkup?'<h4 class="pl-route-detail-total-heading">Zestawienie zbiorcze – cała trasa</h4>':'')+
           '<table><thead><tr>'+cols+'</tr></thead><tbody>'+
-            rows+'</tbody></table>'+locationMarkup+
+            rows+'</tbody></table>'+
           (history?'':'<p class="pl-route-detail-note">„—” oznacza brak danych o potwierdzeniu lub zakończeniu, nie zero sztuk.</p>')+
         '</div>'+
         '<div class="pl-route-detail-side">'+
