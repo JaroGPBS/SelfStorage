@@ -1494,3 +1494,26 @@ dialog.pl-route-review-dialog::backdrop{background:rgba(15,23,35,.58)}
 .pl-routes-table .pl-route-list-table .pl-route-sort-icon .is-active{stroke:#234c70;stroke-width:2.5}
 .pl-routes-table .pl-route-list-table .pl-route-sort-button:hover{color:#234c70}
 .pl-routes-table .pl-route-list-table .pl-route-sort-button:focus-visible{outline:2px solid #527fab;outline-offset:3px;border-radius:3px}
+
+/* Route details: parallel location and total tables, then activity below both. */
+.pl-routes-table .pl-route-detail-content{display:grid;grid-template-columns:minmax(0,1fr);align-items:start;gap:8px 18px}
+.pl-routes-table .pl-route-detail-content.has-location-plan{grid-template-columns:minmax(0, 40%) minmax(0,1fr)}
+.pl-routes-table .pl-route-detail-content>.pl-route-detail-head{grid-column:1;min-width:0;width:100%;margin:0;gap:8px;flex-wrap:wrap}
+.pl-routes-table .pl-route-detail-content>.pl-route-detail-head>strong{flex:1 1 190px;min-width:0;font-size:11px;line-height:1.25}
+.pl-routes-table .pl-route-detail-content>.pl-route-detail-lines{min-width:0;max-width:none;width:100%;overflow-x:auto}
+.pl-routes-table .pl-route-detail-content:not(.has-location-plan)>.pl-route-detail-head,
+.pl-routes-table .pl-route-detail-content:not(.has-location-plan)>.pl-route-detail-total-column{max-width:750px}
+.pl-routes-table .pl-route-detail-content.has-location-plan>.pl-route-detail-location-column{grid-column:1;grid-row:2}
+.pl-routes-table .pl-route-detail-content.has-location-plan>.pl-route-detail-total-column{grid-column:2;grid-row:2}
+.pl-routes-table .pl-route-detail-location-column .pl-route-detail-location-plan{margin:0}
+.pl-routes-table .pl-route-expanded .pl-route-detail-total-column table{min-width:0;table-layout:auto}
+.pl-routes-table .pl-route-expanded .pl-route-detail-total-column table th{white-space:normal}
+.pl-routes-table .pl-route-expanded .pl-route-detail-total-column table td,
+.pl-routes-table .pl-route-expanded .pl-route-detail-location-column table td{overflow-wrap:anywhere}
+.pl-routes-table .pl-route-detail-content>.pl-route-detail-bottom{grid-column:1/-1;min-width:0;width:100%;margin-top:5px;padding-top:10px;border-top:1px solid #dce4ec}
+.pl-routes-table .pl-route-detail-bottom .pl-route-detail-feed{max-width:none;min-width:0}
+@media(max-width:900px){
+  .pl-routes-table .pl-route-detail-content.has-location-plan{grid-template-columns:minmax(0,1fr)}
+  .pl-routes-table .pl-route-detail-content.has-location-plan>.pl-route-detail-location-column,
+  .pl-routes-table .pl-route-detail-content.has-location-plan>.pl-route-detail-total-column{grid-column:1;grid-row:auto}
+}
