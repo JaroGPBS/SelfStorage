@@ -20,6 +20,15 @@ async function authorize(request,env){
   return {user,symbol};
 }
 const int=value=>Number.isSafeInteger(value)&&value>=0&&value<=maxQuantity;
+// The route is a PL business date, independent of the handset clock.
+function canFinishOnRouteDate(routeDate,now=new Date()){
+  if(typeof routeDate!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(routeDate))return false;
+  const parsed=new Date(routeDate+'T00:00:00Z');
+  if(!Number.isFinite(parsed.getTime())||parsed.toISOString().slice(0,10)!==routeDate)return false;
+  const parts=new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/Warsaw',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(now);
+  const fields=Object.fromEntries(parts.map(p=>[p.type,p.value]));
+  return routeDate<=fields.year+'-'+fields.month+'-'+fields.day;
+}
 const routeRow=row=>{
   const unconfirmedCount=Number(row.unconfirmedCount||0);
   const discrepancyCount=Number(row.discrepancyCount||0);
@@ -28,7 +37,8 @@ const routeRow=row=>{
   return {id:row.id,routeNumber:row.routeNumber,routeDate:row.routeDate,
     status:row.status,revision:Number(row.revision||0),
     unconfirmedCount,discrepancyCount,pendingPickup,pendingReport,
-    requiresOfficeReview:pendingReport&&discrepancyCount>0};
+    requiresOfficeReview:pendingReport&&discrepancyCount>0,
+    canFinishOnDate:canFinishOnRouteDate(row.routeDate)};
 };
 async function listQuery(db,{includePlan=false}={}){
   const cols=(await db.prepare('PRAGMA table_info(pl_routes)').all()).results||[];
@@ -182,6 +192,8 @@ export async function onRequestPost({request,env}){
     if(!route)return send('Nie znaleziono trasy przypisanej do tej ekipy.',404);
     if(Number(route.revision)!==revision)
       return send('Trasa została zmieniona w biurze. Otwórz ją ponownie.',409,'ROUTE_CHANGED');
+    if(reportAction&&!canFinishOnRouteDate(route.routeDate))
+      return send('Nie można zakończyć trasy przed datą wydania części: '+route.routeDate+'.',409,'ROUTE_DATE_NOT_REACHED');
     const current=await fetchLines(env.DB,id);
     if(!current.length||current.length!==values.size||
       current.some(x=>!values.has(x.position)))
