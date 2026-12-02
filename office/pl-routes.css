@@ -1472,8 +1472,8 @@ dialog.pl-route-review-dialog::backdrop{background:rgba(15,23,35,.58)}
 
 /* Saved route details: original document allocations first, route-wide totals second. */
 .pl-routes-table .pl-route-detail-location-plan{margin:0 0 14px}
-.pl-routes-table .pl-route-detail-location-plan h4,.pl-routes-table .pl-route-detail-total-heading{font-size:12px;font-weight:800;color:#344b63;margin:0 0 7px;text-align:left}
-.pl-routes-table .pl-route-expanded .pl-route-detail-lines .pl-route-location-detail-table{min-width:0;table-layout:auto}
+.pl-routes-table .pl-route-detail-location-title,.pl-routes-table .pl-route-detail-total-heading{font-size:12px;font-weight:800;color:#344b63;margin:0 0 7px;text-align:left}
+.pl-routes-table .pl-route-expanded .pl-route-detail-lines .pl-route-location-detail-table{width:80%;min-width:min(100%,440px);max-width:100%;margin:0;table-layout:auto}
 .pl-routes-table .pl-route-expanded .pl-route-detail-lines .pl-route-location-detail-table .pl-route-detail-location-heading th{padding:7px 8px;text-align:left;background:#e1e9f1;color:#25384d;border-top:2px solid #b8c8d8;font-weight:850}
 .pl-routes-table .pl-route-expanded .pl-route-detail-lines .pl-route-location-detail-table td:last-child{width:80px;text-align:center;font-weight:700}
 .pl-routes-table .pl-route-expanded .pl-route-detail-lines .pl-route-location-detail-table td:nth-child(2){width:100px}
