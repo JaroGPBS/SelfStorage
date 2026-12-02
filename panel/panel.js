@@ -10,7 +10,7 @@
     parts:['Katalog części','Jeden wspólny katalog części dla wszystkich rynków.'],
     boxParts:['Katalog części Boxy','Części dostępne w BOX-ach. Wycofanie pozycji nie usuwa jej z głównego katalogu ani historii.'],
     vehicleParts:['Katalog części Samochody','Wyposażenie aut: te same części co w głównym katalogu, z osobną wymaganą ilością na samochód.'],
-    routeParts:['Katalog części Trasy PL','Wspólny katalog części używanych na polskich trasach. Niezależny od stanów magazynowych.'],
+    routeParts:['Katalog części Trasy PL','Nazwy główne, aliasy z WZ i opcjonalne indeksy magazynowe.'],
     newParts:['Nowe części','Nowe części zgłoszone przez magazynierów — do weryfikacji.'],
     indexMigration:['Wymiana indeksów','Wymiana starych etykiet MG-FR na wspólne indeksy MG-000-000.'],
     movements:['Ruchy PZ / WZ','Historia przyjęć i wydań z zapisem ilości przed i po.'],
@@ -1385,20 +1385,27 @@
     const table=document.createElement('table');
     table.className='route-parts-catalog-table';
     const head=table.createTHead().insertRow();
-    for(const name of ['NAZWA CZĘŚCI','INDEKS SAP / GPBS','']){
+    for(const name of ['NAZWA GŁÓWNA','ALIASY','INDEKS','']){
       const th=document.createElement('th');
       th.textContent=name;head.append(th);
     }
     const body=table.createTBody();
     for(const part of items){
       const row=body.insertRow();
-      row.append(td(part.name||'—'),td(part.code||'—'));
+      const aliases=td((part.aliases||[]).join(' · ')||'—');
+      aliases.className='route-part-aliases';
+      row.append(td(part.name||'—'),aliases,td(part.code||'—'));
       const actions=document.createElement('td');
       const button=document.createElement('button');
       button.type='button';button.className='btn mini ghost';
       button.textContent='Edytuj';
       button.addEventListener('click',()=>openRoutePartEditor(part));
-      actions.append(button);row.append(actions);
+      const remove=document.createElement('button');
+      remove.type='button';remove.className='btn mini ghost route-part-delete';
+      remove.textContent='Usuń';
+      remove.addEventListener('click',()=>removeRoutePartFromList(part,remove));
+      const controls=document.createElement('div');controls.className='route-part-actions';
+      controls.append(button,remove);actions.append(controls);row.append(actions);
     }
     return table;
   }
@@ -1409,6 +1416,8 @@
     $('routePartTitle').textContent=part?'Edytuj część':'Dodaj część';
     $('routePartName').value=part?.name||'';
     $('routePartCode').value=part?.code||'';
+    $('routePartAliasesExisting').textContent=part?.aliases?.length?part.aliases.join(' · '):'Brak aliasów';
+    $('routePartAliases').value='';
     $('routePartError').textContent='';
     $('routePartError').classList.add('hidden');
     const merge=$('routePartMergeBox');
@@ -1450,7 +1459,8 @@
     busy(button,true);
     error.classList.add('hidden');
     try{
-      await post({action:id?'routePartUpdate':'routePartCreate',id,name,code});
+      const aliases=$('routePartAliases').value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
+      await post({action:id?'routePartUpdate':'routePartCreate',id,name,code,aliases});
       $('routePartDialog').close();
       await refreshRouteParts();
       message(id?'Poprawiono dane części w katalogu tras.':'Dodano część do katalogu tras.','success');
@@ -1458,6 +1468,36 @@
       error.textContent=ex.message||'Nie udało się zapisać części.';
       error.classList.remove('hidden');
     }finally{busy(button,false);}
+  }
+
+  async function removeRoutePartFromList(part,button){
+    if(!await confirmAction({
+      title:'Usunąć część z katalogu?',
+      description:'„'+part.name+'” i jej aliasy znikną z aktywnego katalogu tras. Dotychczasowe trasy, dokumenty i stany magazynowe pozostaną bez zmian.',
+      confirmLabel:'Usuń',danger:true
+    }))return;
+    busy(button,true);
+    try{
+      await post({action:'routePartDelete',id:part.id});
+      await refreshRouteParts();
+      message('Usunięto pozycję z katalogu tras.','success');
+    }catch(error){message(error.message||'Nie udało się usunąć części.','error');}
+    finally{busy(button,false);}
+  }
+  async function seedRouteParts(){
+    if(!await confirmAction({
+      title:'Dodać katalog startowy 04HP?',
+      description:'Sześć części z WZ 04HP i ich aliasy. Istniejące indeksy nie zostaną zmienione, a konflikty nazw nie będą scalane automatycznie.',
+      confirmLabel:'Dodaj katalog'
+    }))return;
+    const button=$('routePartSeedBtn');busy(button,true);
+    try{
+      const result=await post({action:'routePartSeed'});
+      await refreshRouteParts();
+      const conflicts=result.conflicts||[];
+      message('Dodano części: '+result.added+', aliasów: '+result.aliasesAdded+'.'+(conflicts.length?' Do sprawdzenia / scalenia: '+conflicts.join(', '):''),conflicts.length?'info':'success');
+    }catch(error){message(error.message||'Nie udało się dodać katalogu startowego.','error');}
+    finally{busy(button,false);}
   }
 
   async function mergeRoutePart(){
@@ -1665,6 +1705,7 @@
     $('addPartBtn').classList.toggle('hidden',view!=='parts');
     $('routePartAddBtn').classList.toggle('hidden',view!=='routeParts');
     $('routePartImportBtn').classList.toggle('hidden',view!=='routeParts');
+    $('routePartSeedBtn').classList.toggle('hidden',view!=='routeParts');
     $('vehicleAddPartBtn').classList.toggle('hidden',view!=='vehicleParts');
     $('boxAddPartBtn').classList.toggle('hidden',view!=='boxParts');
     $('showBoxWarehouseFormBtn').classList.toggle('hidden',
@@ -3103,6 +3144,7 @@
     $('cancelUserPermissions').addEventListener('click',()=>$('userPermissionsDialog').close());
     $('routePartAddBtn').addEventListener('click',()=>openRoutePartEditor());
     $('routePartImportBtn').addEventListener('click',importRouteParts);
+    $('routePartSeedBtn').addEventListener('click',seedRouteParts);
     $('routePartCancel').addEventListener('click',()=>$('routePartDialog').close());
     $('routePartForm').addEventListener('submit',saveRoutePart);
     $('routePartMergeBtn').addEventListener('click',mergeRoutePart);
