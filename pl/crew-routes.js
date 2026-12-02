@@ -361,14 +361,6 @@
     wrap.append(minus,count,plus);update();return wrap;
   }
   function reportDateBlocked(route){return route?.canFinishOnDate===false;}
-  function reportDateNotice(route){
-    return 'Zakończenie trasy możliwe od '+dateLabel(route.routeDate)+'. Możesz wcześniej przygotować raport.';
-  }
-  function showReportDateNotice(route){
-    if(!reportDateBlocked(route)||reportLines.querySelector('.crew-report-date-notice'))return;
-    const notice=el('p','crew-pickup-update-notice crew-report-date-notice',reportDateNotice(route));
-    notice.setAttribute('role','status');reportLines.prepend(notice);
-  }
   function updateLocationProgress(){
     const r=locationReport;if(!r)return;
     const n=r.items.filter(g=>g.done).length;
@@ -385,7 +377,6 @@
     heading.querySelector('strong').textContent=locationStep?'ROZLICZENIE LOKALIZACJI':'ROZLICZENIE ZWROTÓW';
     heading.querySelector('small').textContent=locationStep?'Potwierdź faktyczne zużycie na każdej lokalizacji.':'Wskaż miejsce zwrotu pozostałych części.';
     commentBox.hidden=locationStep;
-    showReportDateNotice(r.data.route);
     if(r.data.route.requiresOfficeReview){
       reportLines.append(el('p','crew-pickup-update-notice','Biuro musi najpierw wyjaśnić rozbieżności w odbiorze. Możesz przygotować szkic raportu.'));
     }
@@ -479,7 +470,6 @@
     reportButton.textContent='Zdaj raport z wykorzystanych części';
     reportButton.disabled=reportDateBlocked(data.route);
     reportLines.replaceChildren();
-    showReportDateNotice(data.route);
     reportComment.value='';
     routeScreen.classList.add('is-report');
     routeMeta.hidden=true;
@@ -785,7 +775,6 @@
       if(!usage){error('Sprawdź ilości i wybierz miejsce dla każdej pozostałej części.');return;}
     }
     if(reportDateBlocked(current.route)){
-      showReportDateNotice(current.route);
       reportButton.disabled=true;return;
     }
     const fields=[...reportLines.querySelectorAll('[data-field]')];
@@ -833,7 +822,6 @@
     }catch(e){
       if(e.code==='ROUTE_DATE_NOT_REACHED'&&current?.route){
         current.route.canFinishOnDate=false;
-        showReportDateNotice(current.route);
       }
       error(e.message);
     }
