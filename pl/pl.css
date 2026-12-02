@@ -2006,6 +2006,7 @@ body.gpbs-market-pl:has(#crewRouteScreen.is-report:not([hidden]))
 #sessionScreen #routeReturnNumber,
 #sessionScreen #routeReturnSearch .btn{
   box-sizing:border-box;height:40px;min-height:40px;max-height:40px;
+  margin:0;align-self:center;
   padding:6px 10px;font-size:14px;line-height:1.2;border-radius:10px;
 }
 #sessionScreen #routeReturnNumber{width:100%;min-width:0;text-transform:uppercase;}
