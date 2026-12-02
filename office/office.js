@@ -3164,6 +3164,11 @@ function drawFrBoxMovements(){
   $('searchNote').classList.toggle('hidden',!query);
   $('searchNote').textContent=query?'Wyszukiwanie wizyt: '+visible.length+' wyników.':'';
 }
+function tychPzDetailsButton(id,expanded){
+  return '<button type="button" class="tychy-pz-toggle" data-expand="'+escapeHtml(id)+'" aria-expanded="'+String(expanded)+'">'+
+    (expanded?'Zwiń':'Szczegóły')+
+    '<svg class="tychy-pz-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m6 9 6 6 6-6"/></svg></button>';
+}
 function tychPzParty(d){
   const party=partyParts(d.counterparty,d.registration_plate);
   if(!Number(d.is_route_return))return {route:'—',party:party.name,plate:party.plate,type:'Dostawa'};
@@ -3237,7 +3242,7 @@ function drawDocs(){
     const related=Number(d.has_related||0)>0;
     const note=String(d.comment||'').trim();
     const commentIndicator=(note||d.office_comments?.length)?'<span class="doc-comment-indicator" title="Dokument zawiera komentarz">✎ Komentarz</span>':'';
-    const actions='<div class="doc-row-actions">'+cellButton('części',d.id,expanded)+commentIndicator+
+    const actions='<div class="doc-row-actions">'+(compactPz?tychPzDetailsButton(d.id,expanded):cellButton('części',d.id,expanded))+commentIndicator+
       (compactPz?'':'<button type="button" class="doc-print-btn" data-doc-print="'+escapeHtml(d.id)+'" data-doc-direction="'+direction+'">Wydrukuj '+direction+'</button>')+
       '</div>';
     let expandedHtml='';
