@@ -1,7 +1,7 @@
 // GPBS Storage PL: one atomic receipt/issue session, worker PIN cookie only.
 // Never calls the legacy French Apps Script API or accepts raw PINs.
 import {verifyWorkerSession,workerJson,workerAuthReady} from '../../../lib/pl-worker-auth.js';
-import {isTychySql,hasTychyReceipts,ensureTychyReceipts,lookupReturnRoute,suggestWarehousePart,buildTychyReceipt} from '../../../lib/pl-route-returns.js';
+import {isTychySql,hasTychyReceipts,tychReceiptTotalSql,ensureTychyReceipts,lookupReturnRoute,suggestWarehousePart,buildTychyReceipt} from '../../../lib/pl-route-returns.js';
 
 const ROLES=new Set(['ADMIN','KIEROWNIK','KOORDYNATOR','MAGAZYNIER']);
 const ID=/^PL-SES-[a-f0-9-]{36}$/;
@@ -468,11 +468,15 @@ async function getRouteReturn(db,auth,url){
     if(catalogue.length>5000)return fail('Katalog przekracza limit widoku. Skontaktuj się z administratorem.',409);
     return workerJson({ok:true,...detail,catalogue,lines:detail.lines.map(line=>({...line,suggestedPartId:suggestWarehousePart(line,catalogue)}))});
   }
-  if(!number||number.length>80)return fail('Wpisz numer trasy.',400);
-  const routes=(await db.prepare(
+  if(number.length>80)return fail('Nieprawidłowy numer trasy.',400);
+  const received=await hasTychyReceipts(db)?tychReceiptTotalSql('l.route_id','l.position'):'0';
+  const query=db.prepare(
     'SELECT r.id,r.route_number AS routeNumber,r.route_date AS routeDate,r.crew_symbol AS crewSymbol FROM pl_routes r '+
-    "WHERE upper(trim(r.route_number))=? AND r.status='COMPLETED' AND EXISTS(SELECT 1 FROM pl_route_lines l WHERE l.route_id=r.id AND l.returned_quantity>0 AND "+isTychySql('l.return_location')+') ORDER BY r.route_date DESC LIMIT 50'
-  ).bind(number).all()).results||[];
+    "WHERE r.status='COMPLETED' "+(number?'AND upper(trim(r.route_number))=? ':'')+
+    'AND EXISTS(SELECT 1 FROM pl_route_lines l WHERE l.route_id=r.id AND l.returned_quantity>'+received+
+    ' AND '+isTychySql('l.return_location')+') ORDER BY r.route_date DESC,r.route_number,r.id'
+  );
+  const routes=(await (number?query.bind(number):query).all()).results||[];
   return workerJson({ok:true,routes});
 }
 async function postRouteReturn(db,auth,body){
