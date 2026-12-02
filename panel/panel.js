@@ -1487,6 +1487,28 @@
     }catch(error){message(error.message||'Nie udało się usunąć części.','error');}
     finally{busy(button,false);}
   }
+  async function assignRoutePartMG(){
+    if(!await confirmAction({
+      title:'Nadać indeksy magazynowe częściom PL?',
+      description:'Zatwierdzone części bez indeksu zostaną powiązane z istniejącą częścią o tej samej nazwie albo otrzymają nowy indeks z zakresu MG-001-000–MG-001-999. Bez zmiany stanów magazynowych, dokumentów ani istniejących indeksów.',
+      confirmLabel:'Nadaj indeksy MG'
+    }))return;
+    const button=$('routePartAssignMGBtn');busy(button,true);
+    try{
+      let assigned=0,created=0,remaining=0,skipped=[];
+      for(let i=0;i<20;i++){
+        const result=await post({action:'routePartAssignMG'});
+        assigned+=Number(result.assigned||0);created+=Number(result.created||0);
+        remaining=Number(result.remaining||0);skipped=result.skipped||[];
+        if(!remaining||!Number(result.assigned))break;
+      }
+      await refreshRouteParts();
+      message('Przypisano indeksy: '+assigned+'. Nowe części magazynowe: '+created+'.'+
+        (remaining?' Pozostało: '+remaining+'.':'')+
+        (skipped.length?' Pominięto do sprawdzenia: '+skipped.join('; '):''),'success');
+    }catch(error){message(error.message||'Nie udało się przypisać indeksów MG.','error');}
+    finally{busy(button,false);}
+  }
   async function seedRouteParts(){
     if(!await confirmAction({
       title:'Uporządkować katalog do sześciu części?',
@@ -1556,6 +1578,7 @@
       $('routePartReviewBtn').textContent=routePartReviewMode?'Wróć do katalogu':'Do sprawdzenia ('+count+')';
       $('routePartAddBtn').classList.toggle('hidden',routePartReviewMode);
       $('routePartSeedBtn').classList.toggle('hidden',routePartReviewMode);
+      $('routePartAssignMGBtn').classList.toggle('hidden',routePartReviewMode);
       $('routePartImportBtn').classList.toggle('hidden',routePartReviewMode);
     }
     const matching=source.filter(row=>
@@ -1718,6 +1741,7 @@
     $('routePartAddBtn').classList.toggle('hidden',view!=='routeParts');
     $('routePartImportBtn').classList.toggle('hidden',view!=='routeParts');
     $('routePartSeedBtn').classList.toggle('hidden',view!=='routeParts');
+    $('routePartAssignMGBtn').classList.toggle('hidden',view!=='routeParts');
     $('routePartReviewBtn').classList.toggle('hidden',view!=='routeParts');
     $('vehicleAddPartBtn').classList.toggle('hidden',view!=='vehicleParts');
     $('boxAddPartBtn').classList.toggle('hidden',view!=='boxParts');
@@ -3158,6 +3182,7 @@
     $('routePartAddBtn').addEventListener('click',()=>openRoutePartEditor());
     $('routePartImportBtn').addEventListener('click',importRouteParts);
     $('routePartSeedBtn').addEventListener('click',seedRouteParts);
+    $('routePartAssignMGBtn').addEventListener('click',assignRoutePartMG);
     $('routePartReviewBtn').addEventListener('click',()=>{routePartReviewMode=!routePartReviewMode;$('tableSearch').value='';renderList();});
     $('routePartCancel').addEventListener('click',()=>$('routePartDialog').close());
     $('routePartForm').addEventListener('submit',saveRoutePart);
