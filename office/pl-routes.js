@@ -1594,7 +1594,7 @@
       '<th>Wydano</th><th>Potwierdzono (ekipa)</th>'+
       (showVerification?'<th>Po weryfikacji</th>':'')+
       (completed?'<th>Wykorzystano</th><th>Zwrócono</th>':'<th>Zakończono</th>')+
-      (history?'<th>Miejsce zwrotu</th>':'');
+      '<th>Magazyn</th>';
     const rows=lines.map(line=>{
       const mismatch=line.confirmedQuantity!=null&&line.verifiedQuantity==null&&
         Number(line.confirmedQuantity)!==Number(line.quantity);
@@ -1618,9 +1618,24 @@
       }else{
         row+='<td>—</td>';
       }
-      if(history)row+='<td>'+
-        (Number(line.returnedQuantity)===0?'':html(line.returnLocation||'—'))+
-        '</td>';
+      const location=String(line.returnLocation||'').trim();
+      const approval=approvalsByPosition.get(Number(line.position));
+      const hasReturn=completed&&Number(line.returnedQuantity)>0;
+      const approved=hasReturn&&location&&approval&&
+        Number(approval.quantity)===Number(line.returnedQuantity)&&
+        String(approval.location||'')===location;
+      const placeKey=location.toLocaleLowerCase('pl-PL');
+      const placeLabel=/tychy/.test(placeKey)?'Tychy':
+        /inpost|opole/.test(placeKey)?'InPost':
+        /samoch[oó]d|aucie|auto|pojazd/.test(placeKey)?'Samochód':location;
+      const approvalTitle='Zwrot zatwierdzony'+(approval?.approvedBy?' – '+approval.approvedBy:'')+
+        (approval?.approvedAt?' · '+auditTime(approval.approvedAt):'');
+      row+='<td class="pl-route-return-place">'+(hasReturn&&location
+        ?'<span class="pl-route-return-place-label">'+html(placeLabel)+
+          (approved?'<span class="pl-route-return-check" title="'+html(approvalTitle)+'" aria-label="'+html(approvalTitle)+'">'+
+            '<svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m3 8 3.2 3.2L13 4.5"/></svg></span>':'')+
+          '</span>'
+        :'—')+'</td>';
       return row+'</tr>';
     }).join('');
     const warning=mismatches.length
