@@ -1801,10 +1801,11 @@
           plannedLocations.filter(g=>Number(g.position)!==0).length+')</h4>'+locationMarkup+'</div>':'')+
         '<div class="pl-route-detail-lines pl-route-detail-total-column">'+
           (locationMarkup?'<h4 class="pl-route-detail-total-heading">Zestawienie zbiorcze – cała trasa</h4>':'')+
-          totalsMarkup+'</div>'+
-        (additionalActions||activityPanel?'<div class="pl-route-detail-side pl-route-detail-bottom">'+
-          (additionalActions?'<div class="pl-route-detail-actions">'+additionalActions+'</div>':'')+
-          activityPanel+'</div>':'')+
+          totalsMarkup+
+          (additionalActions||activityPanel?'<div class="pl-route-detail-side pl-route-detail-bottom">'+
+            (additionalActions?'<div class="pl-route-detail-actions">'+additionalActions+'</div>':'')+
+            activityPanel+'</div>':'')+
+        '</div>'+
       '</div></div>';
   }
   let routeConfirmResolve=null;
