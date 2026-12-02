@@ -2,9 +2,9 @@ import { api } from './api.js?v=4';
 import { loadState, saveState, clearState } from './storage.js';
 import { startScanner, stopScanner } from './scanner.js?v=2';
 import { getDeviceId } from './device.js';
-import { tryPolishLogin, resumePolishSession, handlePolishSystemBack } from './pl-integration.js?v=37';
+import { tryPolishLogin, resumePolishSession, handlePolishSystemBack } from './pl-integration.js?v=38';
 
-const APP_VERSION = '1.34';
+const APP_VERSION = '1.35';
 // TEMPORARY: preview FR crew screens without completing first vehicle inventory.
 // D1 still verifies first inventory before stock-changing writes.
 // Set to false when restoring the mandatory first-inventory flow.
