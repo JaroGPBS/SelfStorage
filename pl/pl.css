@@ -1950,3 +1950,23 @@ body.gpbs-market-pl:has(#crewRouteScreen.is-report:not([hidden]))
 
 /* On-demand pickup refresh notice; no polling or automatic confirmation. */
 .crew-pickup-update-notice{margin:0 0 8px;padding:10px 12px;border:1px solid #8e7444;border-radius:8px;color:#f0d7a1;background:#322c22;font-size:12px;line-height:1.45;white-space:pre-wrap;overflow-wrap:anywhere}
+
+/* Compact location settlement, same round stepper as pickup. */
+.crew-location-progress{color:#c4d2df;font-size:12px;padding:4px 2px 8px;font-weight:650}
+.crew-location-card{border:1px solid #3c4a58;border-radius:9px;margin-bottom:7px;overflow:hidden}
+.crew-location-head{width:100%;display:flex;align-items:center;gap:8px;padding:9px 10px;background:transparent;color:#e5edf5;border:0;text-align:left;min-height:42px}
+.crew-location-head strong{flex:1;font-size:14px;overflow-wrap:anywhere}
+.crew-location-mark{font-size:17px;color:#8b9bab;min-width:18px;text-align:center}
+.crew-location-mark.done{color:#65cc8b}
+.crew-location-chevron{color:#9eafbf}
+.crew-location-body{border-top:1px solid #354450;padding:3px 9px 9px}
+.crew-location-body .crew-pickup-line{gap:7px;padding:5px 0;min-height:42px}
+.crew-location-add{width:100%;margin:7px 0;padding:7px 5px;color:#bed0e0;background:#17212b;border:1px solid #405363;border-radius:7px;font-size:12px}
+#crewRouteScreen .crew-location-confirm{width:100%;margin:6px 0 0;min-height:38px;font-size:12px;padding:7px}
+.crew-location-return{padding:10px 2px;border-bottom:1px solid #394957}
+.crew-location-return-head{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:13px}
+.crew-location-return-head b{white-space:nowrap;color:#e8bc78;font-variant-numeric:tabular-nums}
+.crew-location-destinations{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin-top:8px}
+.crew-location-destination{border:1px solid #475767;border-radius:8px;background:transparent;color:#d5e0ea;min-height:38px;padding:5px 2px;font-size:12px}
+.crew-location-destination.selected{border-color:#6abc90;background:#234236;color:#b8f1d0}
+.crew-location-empty{color:#b9daca;font-size:13px;padding:12px 4px}
