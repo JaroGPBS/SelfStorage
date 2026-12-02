@@ -9,6 +9,7 @@ import {readFrWeeklySettings,weeklyInventoryStatus} from '../../lib/fr-weekly-sc
 import {frenchBoxDocuments,frenchBoxDocumentLines} from '../../lib/fr-office-movements.js';
 import {readFrBoxOfficeParts,activeBoxCatalogItems} from '../../lib/fr-box-office-stock.js';
 import {getPhotoObject,readPhotoResponse} from '../../lib/pl-r2-photos.js';
+import {hasTychyStockDisplayNames} from '../../lib/pl-route-parts.js';
 
 const ALLOWED=new Set(['ADMIN','KIEROWNIK','KOORDYNATOR','MAGAZYNIER']);
 const WAREHOUSE=/^[A-Z0-9-]{2,50}$/;
@@ -672,12 +673,15 @@ export async function onRequestGet({request,env}){
       const isNewFrBox=authorizedWarehouse.country_code==='FR'&&
         warehouseId.startsWith('FR-BOX-');
       const hasIndices=await tableExists(env.DB,'pl_part_index_migrations');
+      const displayNames=warehouseId==='PL-TYCHY'&&await hasTychyStockDisplayNames(env.DB);
       const parts=await selectRows(env.DB,
         'SELECT p.id,'+
         (hasIndices?'COALESCE(ix.new_index,p.part_number)':'p.part_number')+
         ' AS part_number,p.name,p.sap_number,s.quantity '+
+        (displayNames?',dn.display_name AS stock_display_name ':'')+
         'FROM parts p LEFT JOIN warehouse_stock s ON s.part_id=p.id AND s.warehouse_id=? '+
         (hasIndices?'LEFT JOIN pl_part_index_migrations ix ON ix.part_id=p.id ':'')+
+        (displayNames?'LEFT JOIN pl_tychy_stock_display_names dn ON dn.part_id=p.id ':'')+
         'WHERE p.active=1 '+
         'ORDER BY p.name COLLATE NOCASE,p.id LIMIT 3000',
         [warehouseId]);
@@ -691,12 +695,15 @@ export async function onRequestGet({request,env}){
       if(!await tableExists(env.DB,'pl_nok_stock'))
         return workerJson({ok:true,parts:[]});
       const hasIndices=await tableExists(env.DB,'pl_part_index_migrations');
+      const displayNames=warehouseId==='PL-TYCHY'&&await hasTychyStockDisplayNames(env.DB);
       const parts=await selectRows(env.DB,
         'SELECT p.id,p.name,p.sap_number,'+
         (hasIndices?'COALESCE(ix.new_index,p.part_number)':'p.part_number')+
         ' AS part_number,n.quantity '+
+        (displayNames?',dn.display_name AS stock_display_name ':'')+
         'FROM pl_nok_stock n JOIN parts p ON p.id=n.part_id '+
         (hasIndices?'LEFT JOIN pl_part_index_migrations ix ON ix.part_id=p.id ':'')+
+        (displayNames?'LEFT JOIN pl_tychy_stock_display_names dn ON dn.part_id=p.id ':'')+
         'WHERE n.warehouse_id=? AND n.quantity>0 ORDER BY p.name COLLATE NOCASE,p.id LIMIT 3000',
         [warehouseId]);
       return workerJson({ok:true,warehouseId,parts});
