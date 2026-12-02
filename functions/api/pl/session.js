@@ -1,6 +1,7 @@
 // GPBS Storage PL: one atomic receipt/issue session, worker PIN cookie only.
 // Never calls the legacy French Apps Script API or accepts raw PINs.
 import {verifyWorkerSession,workerJson,workerAuthReady} from '../../../lib/pl-worker-auth.js';
+import {isTychySql,hasTychyReceipts,ensureTychyReceipts,lookupReturnRoute,suggestWarehousePart,buildTychyReceipt} from '../../../lib/pl-route-returns.js';
 
 const ROLES=new Set(['ADMIN','KIEROWNIK','KOORDYNATOR','MAGAZYNIER']);
 const ID=/^PL-SES-[a-f0-9-]{36}$/;
@@ -174,6 +175,11 @@ async function duplicate(db,input,actorId,hasPlate){
     ' FROM pl_warehouse_sessions WHERE id=?'
   ).bind(input.id).first();
   if(!existing)return null;
+  if(input.routeReturn){
+    const linked=await db.prepare('SELECT route_id AS routeId,position,part_id AS partId,ok_quantity AS ok,nok_quantity AS nok FROM pl_route_tychy_receipts WHERE session_id=? ORDER BY position').bind(input.id).all();
+    const expected=input.routeReturn.lines;
+    if((linked.results||[]).length!==expected.length||(linked.results||[]).some((x,i)=>x.routeId!==input.routeReturn.id||Number(x.position)!==expected[i].position||x.partId!==expected[i].partId||Number(x.ok)!==expected[i].ok||Number(x.nok)!==expected[i].nok))return fail('Identyfikator przyjęcia został użyty dla innych danych.',409);
+  }
   const hasNok=await nokTablesExist(db);
   const saved=await db.prepare(
     "SELECT direction,part_id,quantity,0 AS nok FROM pl_warehouse_session_lines WHERE session_id=?"+
@@ -313,12 +319,15 @@ async function commit(db,input,actorId){
     'AND EXISTS(SELECT 1 FROM user_warehouse_access g JOIN warehouses w '+
     "ON w.id=g.warehouse_id WHERE g.user_id=? AND g.warehouse_id=? "+
     "AND w.active=1 AND w.country_code='PL') AND "+
-    partGuards+' THEN 1 ELSE 0 END)';
+    partGuards+(input.routeReturn?
+      " AND EXISTS(SELECT 1 FROM pl_routes r WHERE r.id=? AND r.status='COMPLETED' AND r.edit_revision=?)":'')+
+      ' THEN 1 ELSE 0 END)';
   const guardArgs=[input.id,input.warehouseId,actorId,storedCounterparty,
     ...(hasPlate?[input.registrationPlate||null]:[]),
     actorId,actorId,input.warehouseId,
     snapshotJson,input.warehouseId,...(usesNok?[input.warehouseId]:[]),
-    input.confirmedOverissue?1:0];
+    input.confirmedOverissue?1:0,
+    ...(input.routeReturn?[input.routeReturn.id,input.routeReturn.revision]:[])];
   const statements=[db.prepare(guardSql).bind(...guardArgs)];
   for(const part of parts){
     if(part.nok){
@@ -412,6 +421,13 @@ async function commit(db,input,actorId){
       'WHERE warehouse_id=? AND part_id=?'
     ).bind(part.pz-part.wz,input.warehouseId,part.id));
   }
+  if(input.routeReturn){
+    for(const row of input.routeReturn.lines)statements.push(db.prepare(
+      'INSERT INTO pl_route_tychy_receipts(session_id,route_id,position,part_id,ok_quantity,nok_quantity) VALUES(?,?,?,?,?,?)'
+    ).bind(input.id,input.routeReturn.id,row.position,row.partId,row.ok,row.nok));
+    statements.push(db.prepare('UPDATE pl_routes SET edit_revision=edit_revision+1,edit_token=? WHERE id=? AND edit_revision=?')
+      .bind(crypto.randomUUID(),input.routeReturn.id,input.routeReturn.revision));
+  }
   // Insert notes in the same atomic D1 batch as PZ/WZ and stock changes.
   for(const [direction,comment] of [['PZ',input.pzComment],['WZ',input.wzComment]]){
     if(comment)statements.push(db.prepare(
@@ -438,6 +454,64 @@ async function commit(db,input,actorId){
   }
 }
 
+const routeIdPattern=/^PL-ROUTE-[a-f0-9-]{36}$/;
+const canReceiveTychy=auth=>auth.warehouse.id==='PL-TYCHY'&&ROLES.has(auth.user.role)&&auth.user.features?.pz!==false;
+async function getRouteReturn(db,auth,url){
+  if(!canReceiveTychy(auth))return fail('Zwroty z tras przyjmuje wyłącznie uprawniony magazyn Tychy.',403);
+  const number=String(url.searchParams.get('routeNumber')||'').trim().toUpperCase();
+  const id=String(url.searchParams.get('routeId')||'');
+  if(id){
+    if(!routeIdPattern.test(id))return fail('Nieprawidłowa trasa.',400);
+    const detail=await lookupReturnRoute(db,id);
+    if(!detail)return fail('Nie znaleziono zakończonej trasy ze zwrotem na Tychy.',404);
+    const catalogue=(await db.prepare('SELECT id,name,part_number AS number,sap_number AS sap FROM parts WHERE active=1 ORDER BY name,id LIMIT 5001').all()).results||[];
+    if(catalogue.length>5000)return fail('Katalog przekracza limit widoku. Skontaktuj się z administratorem.',409);
+    return workerJson({ok:true,...detail,catalogue,lines:detail.lines.map(line=>({...line,suggestedPartId:suggestWarehousePart(line,catalogue)}))});
+  }
+  if(!number||number.length>80)return fail('Wpisz numer trasy.',400);
+  const routes=(await db.prepare(
+    'SELECT r.id,r.route_number AS routeNumber,r.route_date AS routeDate,r.crew_symbol AS crewSymbol FROM pl_routes r '+
+    "WHERE upper(trim(r.route_number))=? AND r.status='COMPLETED' AND EXISTS(SELECT 1 FROM pl_route_lines l WHERE l.route_id=r.id AND l.returned_quantity>0 AND "+isTychySql('l.return_location')+') ORDER BY r.route_date DESC LIMIT 50'
+  ).bind(number).all()).results||[];
+  return workerJson({ok:true,routes});
+}
+async function postRouteReturn(db,auth,body){
+  if(!canReceiveTychy(auth))return fail('Brak uprawnień do przyjęcia zwrotu na Tychy.',403);
+  const id=String(body.id||''),routeId=String(body.routeId||''),revision=body.revision;
+  if(!ID.test(id)||!routeIdPattern.test(routeId)||!Number.isSafeInteger(revision)||revision<0)return fail('Nieprawidłowe dane przyjęcia.',400);
+  await ensureTychyReceipts(db);
+  const detail=await lookupReturnRoute(db,routeId);
+  if(!detail)return fail('Trasa nie oczekuje na zwrot do Tychów.',409);
+  // A retry after a lost response must match the same route, quantities and operator.
+  const prior=(await db.prepare('SELECT route_id AS routeId,position,part_id AS partId,ok_quantity AS ok,nok_quantity AS nok FROM pl_route_tychy_receipts WHERE session_id=? ORDER BY position').bind(id).all()).results||[];
+  let built;
+  try{
+    if(prior.length){
+      if(prior.some(x=>x.routeId!==routeId))return fail('Identyfikator przyjęcia już wykorzystany.',409);
+      const oldDetail={...detail,lines:detail.lines.map(x=>({...x,remaining:Math.max(1,x.remaining)}))};
+      built=buildTychyReceipt(oldDetail,body.lines);
+    }else{
+      if(Number(detail.route.revision)!==revision)return fail('Trasa została zmieniona. Wyszukaj ją ponownie.',409);
+      built=buildTychyReceipt(detail,body.lines);
+    }
+  }catch(e){return fail(e.message,400);}
+  const comment=String(body.comment||'').trim();
+  if(comment.length>MAX_COMMENT_CHARS)return fail('Komentarz może mieć do 500 znaków.',400);
+  if(!prior.length&&built.lines.some(x=>{
+    const line=detail.lines.find(l=>Number(l.position)===x.position);
+    return x.nok>0||x.ok+x.nok!==line.remaining;
+  })&&!comment)return fail('Dodaj komentarz do NOK lub różnicy w przyjęciu.',400);
+  const input={id,warehouseId:auth.warehouse.id,counterparty:('TRASA '+detail.route.routeNumber+' / EKIPA '+detail.route.crewSymbol).toLocaleUpperCase('pl-PL'),
+    registrationPlate:'',pz:built.pz,wz:[],pzComment:comment,wzComment:'',confirmedOverissue:false,
+    routeReturn:{id:routeId,revision,lines:built.lines}};
+  if(input.pz.length>MAX_LINES)return fail('Za dużo pozycji w jednym przyjęciu. Przyjmij części w kilku dokumentach.',400);
+  if(prior.length)return (await duplicate(db,input,auth.user.id,await hasRegistrationColumn(db)))||fail('Nie znaleziono dokumentu przyjęcia.',409);
+  if(built.pz.some(x=>x.nok))await ensureNokTables(db);
+  const checked=await preview(db,input);
+  if(!checked.ok)return checked;
+  input.stockSnapshot=(await checked.json()).stockSnapshot;
+  return commit(db,input,auth.user.id);
+}
 export async function onRequestGet({request,env}){
   try{
     const url=new URL(request.url);
@@ -447,6 +521,10 @@ export async function onRequestGet({request,env}){
     const ready=await schemaReady(env.DB);
     const view=url.searchParams.get('view')||'status';
     if(view==='status')return workerJson({ok:true,ready,warehouse:auth.warehouse});
+    if(view==='route-return'){
+      if(!ready)return fail('Moduł PZ/WZ wymaga aktualizacji schematu.',503);
+      return await getRouteReturn(env.DB,auth,url);
+    }
     if(view!=='recent')return fail('Nieprawidłowy widok.',400);
     if(!ready)return workerJson({ok:true,ready,history:[]});
     const hasPlate=await hasRegistrationColumn(env.DB);
@@ -513,7 +591,14 @@ export async function onRequestPost({request,env}){
   try{
     const raw=await request.text();
     if(raw.length>16000)return fail('Zbyt duża sesja.',413);
-    input=normalize(JSON.parse(raw));
+    const body=JSON.parse(raw);
+    if(body?.action==='routeReturn'){
+      const auth=await authorized(request,env,String(body.warehouseId||''));
+      if(auth.error)return auth.error;
+      if(!await schemaReady(env.DB))return fail('Moduł PZ/WZ wymaga aktualizacji schematu.',503);
+      return await postRouteReturn(env.DB,auth,body);
+    }
+    input=normalize(body);
   }catch(error){return fail(error?.message||'Nieprawidłowe dane.',400);}
   try{
     const auth=await authorized(request,env,input.warehouseId);
