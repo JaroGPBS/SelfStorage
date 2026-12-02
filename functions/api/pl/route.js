@@ -3,7 +3,7 @@
 import {verifyWorkerSession,workerAuthReady,workerJson} from '../../../lib/pl-worker-auth.js';
 import {ensureRouteAuditSchema} from '../../../lib/pl-route-audit.js';
 import {routePartsTableExists,routePartReadFields,readCheckedLocationPlan} from '../../../lib/pl-route-parts.js';
-import {plRouteTableExists,ensurePlCrewRouteSchema,getPlRouteCrewNotes,normalizePlRouteComment} from '../../../lib/pl-route-crew.js';
+import {plRouteTableExists,ensurePlCrewRouteSchema,getPlRouteCrewNotes,normalizePlRouteComment,validateLocationUsage,readLocationUsage} from '../../../lib/pl-route-crew.js';
 
 const send=(message,status=400,code)=>workerJson({ok:false,error:message,...(code?{code}:{})},status);
 const validId=id=>/^PL-ROUTE-[a-f0-9-]{36}$/.test(String(id||''));
@@ -107,9 +107,9 @@ export async function onRequestGet({request,env}){
         ?await env.DB.prepare('SELECT confirmed_at AS confirmedAt FROM pl_route_pickups WHERE route_id=?')
           .bind(id).first():null;
       const report=await plRouteTableExists(env.DB,'pl_route_reports')
-        ?await env.DB.prepare('SELECT submitted_at AS submittedAt FROM pl_route_reports WHERE route_id=?')
+        ?await env.DB.prepare('SELECT submitted_at AS submittedAt,details_json AS detailsJson FROM pl_route_reports WHERE route_id=?')
           .bind(id).first():null;
-      return workerJson({ok:true,route:routeRow(route),lines,locationPlan,crewComments,
+      return workerJson({ok:true,route:routeRow(route),lines,locationPlan,locationUsage:readLocationUsage(report?.detailsJson),crewComments,
         pickupAt:pickup?.confirmedAt||null,reportAt:report?.submittedAt||null});
     }
     const view=url.searchParams.get('view')||'active';
@@ -177,7 +177,7 @@ export async function onRequestPost({request,env}){
   try{
     if(!await checkTables(env.DB))return send('Nie znaleziono trasy.',404);
     await ensureRouteAuditSchema(env.DB);
-    const sql=await listQuery(env.DB,{includePlan:!reportAction});
+    const sql=await listQuery(env.DB,{includePlan:true});
     const route=await env.DB.prepare(sql+'AND r.id=?').bind(auth.symbol,id).first();
     if(!route)return send('Nie znaleziono trasy przypisanej do tej ekipy.',404);
     if(Number(route.revision)!==revision)
@@ -237,6 +237,11 @@ export async function onRequestPost({request,env}){
     if(current.some(x=>x.verifiedQuantity==null&&
       Number(x.confirmedQuantity)!==Number(x.quantity)))
       return send('Przed rozliczeniem biuro musi zweryfikować różnice w odbiorze.',409);
+    let locationUsage;
+    try{
+      const plan=readCheckedLocationPlan(route.locationPlanJson,current);
+      locationUsage=validateLocationUsage(plan,body.locations,current,values);
+    }catch{return send('Sprawdź rozliczenie wszystkich lokalizacji i zgodność sum zużycia.',400);}
     const snapshot=[];
     for(const x of current){
       const accepted=Number(x.verifiedQuantity??x.confirmedQuantity);
@@ -265,7 +270,7 @@ export async function onRequestPost({request,env}){
     steps.push(env.DB.prepare(
       'INSERT INTO pl_route_reports(route_id,actor_id,details_json) '+
       'SELECT ?,?,? WHERE EXISTS ('+condition+')'
-    ).bind(id,auth.user.id,JSON.stringify(snapshot),id,auth.symbol,status,revision+1,token));
+    ).bind(id,auth.user.id,JSON.stringify(locationUsage?{version:2,lines:snapshot,locations:locationUsage}:snapshot),id,auth.symbol,status,revision+1,token));
     if(comment)steps.push(env.DB.prepare(
       "INSERT INTO pl_route_crew_notes(route_id,stage,actor_id,comment) "+
       "SELECT ?,'REPORT',?,? WHERE EXISTS ("+condition+")"
