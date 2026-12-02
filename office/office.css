@@ -10456,3 +10456,46 @@
 .app.view-stocks.view-belleville-stock:not(.view-modules) .table.part-stock-table td.num .stock-zero{
   font-weight:400;
 }
+
+/* Tychy receipts: a compact, left-aligned expansion, never a floating card. */
+.app .table.tychy-pz-table{table-layout:auto}
+.app .table.tychy-pz-table>thead>tr>th:nth-child(1){width:115px}
+.app .table.tychy-pz-table>thead>tr>th:nth-child(2){width:70px}
+.app .table.tychy-pz-table>thead>tr>th:nth-child(3){width:120px}
+.app .table.tychy-pz-table>thead>tr>th:nth-child(5){width:155px}
+.app .table.tychy-pz-table>thead>tr>th:nth-child(6){width:115px}
+.app.view-receipts .table.tychy-pz-table .doc-actions-cell,
+.app.view-receipts .table.tychy-pz-table .doc-actions-cell:has(.doc-comment-indicator){width:205px;min-width:175px}
+.app .tychy-pz-table .doc-row-actions{justify-content:flex-start;gap:12px}
+.app .tychy-pz-table .doc-row-actions .detail-btn,
+.app .tychy-pz-table .doc-row-actions .doc-comment-indicator{margin-right:0}
+.app .tychy-pz-detail{display:flex;align-items:flex-start;justify-content:flex-start;flex-wrap:wrap;gap:16px 25px;padding:12px 8px 8px;white-space:normal}
+.app .tychy-pz-parts{flex:0 1 auto;min-width:0;max-width:min(100%,550px)}
+.app .tychy-pz-notes{flex:0 1 330px;min-width:0;max-width:100%;overflow-wrap:anywhere}
+.app .tychy-pz-detail h3{margin:0 0 8px;font-size:12px;font-weight:750;color:#414a56}
+.app .tychy-pz-detail h3:not(:first-child){margin-top:13px}
+.app .tychy-pz-detail .table.tychy-pz-lines,
+.app .table.tychy-nok-table{width:auto;min-width:0;max-width:550px;table-layout:auto;border-collapse:collapse}
+.app .tychy-pz-detail .table.tychy-pz-lines th,
+.app .tychy-pz-detail .table.tychy-pz-lines td,
+.app .table.tychy-nok-table th,
+.app .table.tychy-nok-table td{padding:7px 12px;line-height:1.35;text-align:left;overflow-wrap:anywhere;white-space:normal}
+.app .tychy-pz-detail .table.tychy-pz-lines th:nth-child(1),
+.app .table.tychy-nok-table th:nth-child(1){width:108px;min-width:90px}
+.app .tychy-pz-detail .table.tychy-pz-lines th:nth-child(2),
+.app .table.tychy-nok-table th:nth-child(2){width:auto;min-width:125px;max-width:350px}
+.app .tychy-pz-detail .table.tychy-pz-lines td:nth-child(2),
+.app .table.tychy-nok-table td:nth-child(2){max-width:350px}
+.app .tychy-pz-detail .table.tychy-pz-lines th:nth-child(3),
+.app .table.tychy-nok-table th:nth-child(3){width:70px;min-width:65px;white-space:nowrap}
+.app .tychy-pz-detail .table.tychy-pz-lines .num,
+.app .table.tychy-nok-table .num{text-align:center;font-variant-numeric:tabular-nums}
+.app .tychy-pz-detail .table.tychy-pz-lines{background:#fff;border:1px solid #e8ebee}
+.app .table.tychy-nok-table{margin:0 auto 0 0;background:#fff}
+.app .tychy-pz-original-comment,.app .tychy-pz-added-comment{background:#fffaf3;border:1px solid #e7d7bd;border-radius:6px;padding:9px 10px;margin:0 0 8px;white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;line-height:1.45}
+.app .tychy-pz-added-comment{background:#fff;border-color:#e1e5e9}
+.app .tychy-pz-added-comment strong{font-size:10px;color:#717d8a;display:block;margin:0 0 5px}
+.app .tychy-pz-added-comment p{margin:0}
+.app .tychy-pz-actions{display:flex;gap:7px;flex-wrap:wrap;margin-top:8px;align-items:center}
+.app .tychy-pz-comment-form textarea{display:block;width:100%;min-height:75px;resize:vertical;border:1px solid #d5dbe2;border-radius:6px;padding:8px 10px;font:inherit;color:inherit;background:#fff;margin-top:9px}
+@media(max-width:690px){.app .tychy-pz-detail{gap:14px;padding:8px 0}.app .tychy-pz-notes{flex-basis:100%}.app .tychy-pz-detail .table.tychy-pz-lines,.app .table.tychy-nok-table{max-width:100%}}
