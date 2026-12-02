@@ -1,9 +1,9 @@
 // GPBS Storage PL: one atomic receipt/issue session, worker PIN cookie only.
 // Never calls the legacy French Apps Script API or accepts raw PINs.
 import {verifyWorkerSession,workerJson,workerAuthReady} from '../../../lib/pl-worker-auth.js';
-import {isTychySql,hasTychyReceipts,tychReceiptTotalSql,ensureTychyReceipts,lookupReturnRoute,resolveTychyReceiptParts,buildTychyReceipt} from '../../../lib/pl-route-returns.js';
+import {isTychySql,hasTychyReceipts,tychReceiptTotalSql,ensureTychyReceipts,lookupReturnRoute,resolveTychyReceiptParts,buildTychyReceipt,readRouteWarehouseParts} from '../../../lib/pl-route-returns.js';
 
-import {allocateMGIndex} from '../../../lib/pl-part-indexes.js';
+import {allocatePLMGIndexes} from '../../../lib/pl-part-indexes.js';
 
 const ROLES=new Set(['ADMIN','KIEROWNIK','KOORDYNATOR','MAGAZYNIER']);
 const ID=/^PL-SES-[a-f0-9-]{36}$/;
@@ -506,7 +506,7 @@ async function postRouteReturn(db,auth,body){
     }else{
       if(Number(detail.route.revision)!==revision)return fail('Trasa została zmieniona. Wyszukaj ją ponownie.',409);
       const needsPart=detail.lines.some(l=>!l.partId&&Array.isArray(body.lines)&&body.lines.some(x=>x?.position===Number(l.position)));
-      const parts=needsPart?(await db.prepare('SELECT id,name,part_number AS number,sap_number AS sap,active FROM parts').all()).results||[]:[];
+      const parts=needsPart?await readRouteWarehouseParts(db):[];
       const resolved=await resolveTychyReceiptParts(detail,body.lines,parts);
       built=buildTychyReceipt(detail,resolved.entries);
       newParts=resolved.newParts;
@@ -527,7 +527,10 @@ async function postRouteReturn(db,auth,body){
   const checked=await preview(db,input);
   if(!checked.ok)return checked;
   input.stockSnapshot=(await checked.json()).stockSnapshot;
-  for(const part of newParts)part.number=await allocateMGIndex(db);
+  if(newParts.length){
+    const numbers=await allocatePLMGIndexes(db,newParts.length);
+    newParts.forEach((part,i)=>{part.number=numbers[i];});
+  }
   return commit(db,input,auth.user.id);
 }
 export async function onRequestGet({request,env}){
