@@ -16,7 +16,7 @@ function count(){
  trigger.classList.toggle('hidden',!account||!market);
 }
 function element(tag,text,cls){const node=document.createElement(tag);if(text!==undefined)node.textContent=text;if(cls)node.className=cls;return node;}
-function action(label,fn,cls){const b=element('button',label,cls||'');b.type='button';b.disabled=busy||!loaded;b.addEventListener('click',fn);return b;}
+function action(label,fn,cls){const b=element('button',label,cls||'');b.type='button';b.disabled=busy||Boolean(loading)||!loaded;b.addEventListener('click',fn);return b;}
 function formatDate(raw){const d=new Date(raw);return isNaN(d.getTime())?'':new Intl.DateTimeFormat('pl-PL',{dateStyle:'short',timeStyle:'short'}).format(d);}
 function render(){
  count();if(!dialog.open)return;
@@ -24,9 +24,9 @@ function render(){
  const current=items(),active=current.filter(n=>!n.done_at),done=current.filter(n=>n.done_at).sort((a,b)=>String(b.done_at).localeCompare(String(a.done_at)));
  history.textContent=(showDone?'Ukryj wykonane':'Wykonane')+' ('+done.length+')';
  history.setAttribute('aria-expanded',String(showDone));
- history.disabled=!loaded||busy;
- input.disabled=busy||!loaded;
- save.disabled=busy||!loaded||!input.value.trim();
+ history.disabled=!loaded||busy||Boolean(loading);
+ input.disabled=busy||Boolean(loading)||!loaded;
+ save.disabled=busy||Boolean(loading)||!loaded||!input.value.trim();
  save.textContent=edit?'Zapisz zmianę':'Przyklej';
  $('officeStickyCancelEdit').hidden=!edit;
  $('officeStickyCancelEdit').disabled=busy;
@@ -91,7 +91,7 @@ function onViewChange(){
  if(account&&market&&!loaded&&!loading&&!error)void load();
 }
 async function mutate(kind,note,text){
- if(busy||!loaded||!market||!account)return;
+ if(busy||loading||!loaded||!market||!account)return;
  const e=epoch,a=account,m=market;
  const id=note?.id||(addId??=crypto.randomUUID());
  busy=true;message('');render();
@@ -118,7 +118,7 @@ dialog.addEventListener('cancel',e=>{if(busy)e.preventDefault();});
 dialog.addEventListener('close',()=>{resetEditor();showDone=false;list.replaceChildren();});
 $('officeStickyCancelEdit').addEventListener('click',()=>{resetEditor();message('');render();});
 history.addEventListener('click',()=>{showDone=!showDone;remove=null;render();});
-input.addEventListener('input',()=>{save.disabled=busy||!loaded||!input.value.trim();});
+input.addEventListener('input',()=>{save.disabled=busy||Boolean(loading)||!loaded||!input.value.trim();});
 form.addEventListener('submit',e=>{
  e.preventDefault();const text=input.value.trim();if(!text||text.length>2000)return;
  void mutate(edit?'edit':'add',edit,text);
