@@ -10517,3 +10517,18 @@
 .app .tychy-pz-actions{display:flex;gap:7px;flex-wrap:wrap;margin-top:8px;align-items:center}
 .app .tychy-pz-comment-form textarea{display:block;width:100%;min-height:75px;resize:vertical;border:1px solid #d5dbe2;border-radius:6px;padding:8px 10px;font:inherit;color:inherit;background:#fff;margin-top:9px}
 @media(max-width:690px){.app .tychy-pz-detail{gap:14px;padding:8px 0}.app .tychy-pz-notes{flex-basis:100%}.app .tychy-pz-detail .table.tychy-pz-lines,.app .table.tychy-nok-table{max-width:100%}}
+
+/* Consistent local table sorting, using the same two chevrons as PL routes. */
+button.office-column-sort{display:inline-flex;align-items:center;justify-content:center;gap:4px;max-width:100%;margin:0;padding:0;border:0;border-radius:2px;background:transparent;color:inherit;font:inherit;line-height:1.2;letter-spacing:inherit;text-transform:inherit;text-align:inherit;white-space:normal;box-shadow:none;cursor:pointer;vertical-align:middle}
+.office-column-sort-label{min-width:0}
+.office-column-sort-icon{width:12px;height:16px;flex:0 0 12px;color:#8b9aab}
+.office-column-sort-icon .is-active{stroke:#234c70;stroke-width:2.5}
+button.office-column-sort:hover{color:#234c70;background:transparent}
+button.office-column-sort:focus-visible{outline:2px solid #527fab;outline-offset:3px}
+button.office-column-sort.is-icon-only{display:inline-flex;width:16px;max-width:16px}
+.vehicle-split-subhead button.office-column-sort,.fr-crew-matrix .fr-matrix-subhead button.office-column-sort,.fr-crew-matrix .fr-matrix-total-pickup button.office-column-sort,.fr-crew-matrix .fr-matrix-total-return button.office-column-sort{gap:1px;font-size:inherit}
+.vehicle-split-subhead .office-column-sort-icon,.fr-crew-matrix .office-column-sort-icon{width:9px;height:12px;flex-basis:9px}
+.vehicle-split-subhead .office-column-sort-label{padding:0!important;border:0!important}
+.vehicle-split-history-table th:has(>.office-column-sort.is-icon-only){position:relative}
+.vehicle-split-history-table th>.office-column-sort.is-icon-only{position:absolute;right:2px;bottom:2px}
+@media print{.office-column-sort-icon{display:none!important}.office-column-sort.is-icon-only{display:none!important}}
