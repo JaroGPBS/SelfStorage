@@ -1566,6 +1566,16 @@
       dateStyle:'short',timeStyle:'short',timeZone:'Europe/Warsaw'
     }).format(date);
   }
+  function routeQuantityIndicator(value,kind,title){
+    const quantity=routeQuantity(value);
+    if(!kind)return quantity;
+    const mark=kind==='ok'
+      ?'<path d="m3 8 3.2 3.2L13 4.5"/>'
+      :'<circle cx="8" cy="8" r="6"/><path d="M8 4.8v3.7M8 11.1h.01"/>';
+    return '<span class="pl-route-quantity-mark">'+
+      '<span>'+quantity+'</span><span class="pl-route-quantity-icon is-'+kind+'" title="'+html(title)+'" aria-label="'+html(title)+'" role="img">'+
+      '<svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="'+(kind==='ok'?'2.4':'1.7')+'" stroke-linecap="round" stroke-linejoin="round">'+mark+'</svg></span></span>';
+  }
   function routeDetailsMarkup(result){
     const route=result.route;
     const history=routeContext()?.tab==='history';
@@ -1598,12 +1608,17 @@
     const rows=lines.map(line=>{
       const mismatch=line.confirmedQuantity!=null&&line.verifiedQuantity==null&&
         Number(line.confirmedQuantity)!==Number(line.quantity);
+      const hasConfirmation=line.confirmedQuantity!=null;
+      const confirmationMatches=hasConfirmation&&Number(line.confirmedQuantity)===Number(line.quantity);
+      const confirmationKind=hasConfirmation?(confirmationMatches?'ok':'mismatch'):'';
+      const confirmationTitle=confirmationMatches?'Ilość potwierdzona przez ekipę zgodna z wydaną':
+        line.verifiedQuantity!=null?'Pierwotna rozbieżność ilości – zweryfikowana':'Rozbieżność ilości potwierdzonej i wydanej';
       let row='<tr'+(mismatch?' class="pl-route-detail-mismatch"':'')+'>'+
         '<td>'+html(line.position)+'</td>'+
         '<td>'+html(line.partCode||'—')+'</td>'+
         '<td>'+html(line.partName||'—')+'</td>'+
         '<td>'+html(line.quantity)+'</td>'+
-        '<td>'+routeQuantity(line.confirmedQuantity)+'</td>';
+        '<td>'+routeQuantityIndicator(line.confirmedQuantity,confirmationKind,confirmationTitle)+'</td>';
       if(showVerification)row+='<td>'+routeQuantity(line.verifiedQuantity)+'</td>';
       if(completed){
         // Used = actual confirmed/verified pieces minus returned pieces.
@@ -1613,8 +1628,11 @@
         const valid=actual!=null&&returned!=null&&!mismatch&&
           Number.isSafeInteger(Number(actual))&&Number.isSafeInteger(Number(returned))&&
           Number(actual)>=Number(returned)&&Number(returned)>=0;
+        const returnKind=returned==null?'':!valid?'mismatch':Number(returned)===0?'ok':'remaining';
+        const returnTitle=!valid?'Niespójne dane rozliczenia':
+          Number(returned)===0?'Zakończono – brak części do zwrotu':'Pozostałe części zgłoszone do zwrotu lub pozostawienia';
         row+='<td>'+routeQuantity(valid?Number(actual)-Number(returned):null)+'</td>'+
-          '<td>'+routeQuantity(returned)+'</td>';
+          '<td>'+routeQuantityIndicator(returned,returnKind,returnTitle)+'</td>';
       }else{
         row+='<td>—</td>';
       }
