@@ -1568,3 +1568,30 @@ dialog.pl-route-review-dialog::backdrop{background:rgba(15,23,35,.58)}
 .pl-route-receipt-card{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
 .pl-route-receipt-card .pl-route-linked-pz{padding:5px 9px;border:1px solid #aebac7;border-radius:6px;color:#294c6b;background:#f3f6fa;font:inherit;font-weight:700;white-space:nowrap;cursor:pointer}
 .pl-route-receipt-card .pl-route-linked-pz:hover{background:#e2ebf5}
+
+/* Compact cumulative route balance; the final column is the discrepancy. */
+.pl-routes-table table.pl-route-balance-table{min-width:1080px;table-layout:auto;font-size:12px}
+.pl-routes-table .pl-route-balance-table th:nth-child(n){width:auto}
+.pl-routes-table .pl-route-balance-table th:nth-child(1){width:108px;white-space:nowrap}
+.pl-routes-table .pl-route-balance-table th:nth-child(2){min-width:150px;max-width:250px}
+.pl-routes-table .pl-route-balance-table td:nth-child(2){max-width:250px;overflow-wrap:anywhere}
+.pl-routes-table .pl-route-balance-table th,.pl-routes-table .pl-route-balance-table td{padding:6px 7px;line-height:1.35;font-variant-numeric:tabular-nums}
+.pl-routes-table .pl-route-balance-table td:nth-child(6){color:inherit}
+.pl-routes-table .pl-route-balance-table th:nth-child(8),.pl-routes-table .pl-route-balance-table td:nth-child(8){background:#f0f4f8}
+.pl-routes-table .pl-route-balance-table th:last-child,.pl-routes-table .pl-route-balance-table td:last-child{border-left:1px solid #d5dce3;background:#f8f9fa}
+.pl-routes-table .pl-route-balance-table .balance-difference.is-match{color:#237a4b;font-weight:600}
+.pl-routes-table .pl-route-balance-table .balance-difference.is-mismatch{color:#c32636;background:#fff2f3;font-weight:650}
+.pl-routes-table .pl-route-balance-table .balance-difference.is-unknown{color:#7b8792;font-size:10px}
+.pl-balance-explain{display:block;margin:3px auto 0;border:1px solid #e1b5b9;background:#fff;border-radius:5px;padding:3px 6px;font-size:10px;color:#a52a35;cursor:pointer}
+.pl-balance-explain:hover{background:#ffedef}
+.pl-balance-toolbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 10px}
+.pl-balance-toolbar select{border:1px solid #d4dce4;padding:7px 8px;border-radius:6px;background:#fff;font:inherit;color:#344456}
+.pl-balance-toolbar .btn{min-height:32px;padding:6px 9px}
+.pl-balance-toolbar small{color:#75818c;font-size:11px}
+.pl-balance-doc-tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:9px 13px;background:#eff4f8;border-bottom:1px solid #dfe5eb}
+.pl-balance-doc-tools strong{font-size:12px;margin-right:8px}
+.pl-balance-doc-tools button{border:1px solid #ccd6e0;border-radius:5px;background:white;padding:5px 8px;font-size:11px;color:#344456;cursor:pointer}
+.pl-balance-doc-tools button[aria-current="true"]{font-weight:650;background:#e4edf5}
+.app .table tr.balance-part-highlight>td{background:#fff4d8}
+.pl-balance-route-history{width:min(100%,850px);border-collapse:collapse;font-size:12px}
+.pl-balance-route-history th,.pl-balance-route-history td{padding:7px 10px;text-align:left;border-bottom:1px solid #e1e6eb}
