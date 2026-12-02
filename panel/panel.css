@@ -1883,3 +1883,11 @@ tr:hover td{background:#ffffff04}
 .admin-install-login .btn{width:100%;min-height:36px;padding:8px 12px;font-size:12px}
 .admin-install-settings{padding:18px 24px}
 .admin-install-help{margin:8px 0 0;color:var(--mute);font-size:12px;line-height:1.5}
+
+/* Route part catalogue: canonical name, aliases, optional index and actions. */
+.route-parts-catalog-table td:last-child,.route-parts-catalog-table th:last-child{width:140px}
+.route-parts-catalog-table th:nth-child(3),.route-parts-catalog-table td:nth-child(3){width:145px}
+.route-part-actions{display:flex;justify-content:flex-end;gap:6px;white-space:nowrap}
+.route-part-delete{color:#e06b6b!important}
+.route-part-aliases{white-space:normal;overflow-wrap:anywhere;opacity:.82}
+.route-part-dialog textarea{display:block;width:100%;box-sizing:border-box;resize:vertical;font:inherit;min-height:70px;padding:8px 10px;background:var(--panel);color:inherit;border:1px solid var(--edge);border-radius:8px}
