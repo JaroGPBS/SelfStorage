@@ -9,7 +9,7 @@ import {listModulePrefixes,saveModulePrefix,deleteModulePrefix} from '../../lib/
 import {listFrLoadingListCatalog,saveFrLoadingListAlias,deleteFrLoadingListAlias}
   from '../../lib/fr-loading-list-catalog.js';
 import {cmrWeight,ensureCmrWeights,listCmrModuleWeights,saveCmrModuleWeight,partWeightStatement,migrateCmrModuleWeights,planCmrWeightMigration} from '../../lib/cmr-belleville-config.js';
-import {listRouteParts,createRoutePart,updateRoutePart,mergeRouteParts,importPreviousRouteParts} from '../../lib/pl-route-parts.js';
+import {listRoutePartsWithAliases,createRoutePart,updateRoutePart,mergeRouteParts,importPreviousRouteParts,removeRoutePart,seedStarterRouteParts} from '../../lib/pl-route-parts.js';
 import {createSharedCataloguePart} from '../../lib/shared-catalogue-create.js';
 import {readFrBoxSharedCatalog,removeBoxCataloguePart,addBoxCataloguePart} from '../../lib/fr-box-office-stock.js';
 import {ensureFrenchBoxSetup} from '../../lib/fr-fixed-box-setup.js';
@@ -640,7 +640,7 @@ async function queryPanel(env,view,url) {
     ).all();
     return rows.results||[];
   }
-  if(view==='routeParts')return {parts:await listRouteParts(env.DB,'',3000)};
+  if(view==='routeParts')return await listRoutePartsWithAliases(env.DB);
   if(view==='vehicleParts')return getVehicleCatalogue(env.DB);
   if(view==='boxParts') {
     // The very same source and current balances as French Office.
@@ -1952,9 +1952,15 @@ async function route(request,env) {
       return fail('Nie udało się zapisać harmonogramu.',503);
     }
   }
-  if(['routePartCreate','routePartUpdate','routePartMerge','routePartImport'].includes(body?.action)){
+  if(['routePartCreate','routePartUpdate','routePartMerge','routePartImport','routePartDelete','routePartSeed'].includes(body?.action)){
     if(session.role!=='ADMIN')return fail('Brak uprawnień do katalogu tras.',403);
     try{
+      if(body.action==='routePartDelete'){
+        const result=await removeRoutePart(env.DB,String(body.id||''));
+        if(result.error)return fail(result.error,409);
+        return respond({ok:true,...result});
+      }
+      if(body.action==='routePartSeed')return respond({ok:true,...await seedStarterRouteParts(env.DB)});
       if(body.action==='routePartImport'){
         const existing=await env.DB.prepare(
           "SELECT name FROM sqlite_master WHERE type='table' AND name='pl_routes'"
