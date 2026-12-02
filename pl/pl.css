@@ -1931,7 +1931,10 @@ body.gpbs-market-pl:has(#crewRouteScreen.is-report:not([hidden]))
 #plCrewPickupLines .crew-pickup-line.is-compact{gap:7px;padding:5px 0;min-height:44px}
 .crew-pickup-name{flex:1;min-width:0;font-size:13px;font-weight:650;line-height:1.25;overflow-wrap:anywhere}
 .crew-pickup-stepper{display:grid;grid-template-columns:34px minmax(38px,auto) 34px;align-items:center;gap:3px;flex:0 0 auto}
-.crew-pickup-step{height:36px;width:34px;border:1px solid #536274;border-radius:6px;background:#25323e;color:#f5f7fa;font-size:21px;line-height:1;padding:0;touch-action:manipulation;cursor:pointer}
+.crew-pickup-step{position:relative;display:grid;place-items:center;height:36px;width:34px;border:0;border-radius:50%;background:transparent;color:#becbd7;font-size:19px;font-weight:400;line-height:1;padding:0;touch-action:manipulation;cursor:pointer;transition:color .12s}
+.crew-pickup-step::before{content:"";position:absolute;inset:3px 2px;border:1px solid rgba(164,184,203,.32);border-radius:50%;pointer-events:none;transition:background .12s,border-color .12s}
+@media(hover:hover) and (pointer:fine){.crew-pickup-step:hover:not(:disabled){color:#fff}.crew-pickup-step:hover:not(:disabled)::before{background:rgba(164,184,203,.08);border-color:rgba(164,184,203,.65)}}
+.crew-pickup-step:active:not(:disabled)::before{background:rgba(164,184,203,.15);border-color:rgba(164,184,203,.7)}
 .crew-pickup-step:disabled{opacity:.35}
 .crew-pickup-count{text-align:center;font-size:16px;font-weight:750;font-variant-numeric:tabular-nums;color:#f2f5f8}
 .crew-pickup-stepper.has-difference .crew-pickup-count{color:#ff8585}
