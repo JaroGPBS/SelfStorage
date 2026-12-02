@@ -1806,18 +1806,27 @@
         '</div>'
       :'';
     const plannedLocations=result.locationPlan?.locations||[];
+    const usageByLocation=new Map((result.locationUsage||[]).map(g=>[Number(g.position),new Map(g.parts.map(p=>[Number(p.linePosition),Number(p.quantity)]))]));
+    const hasLocationUsage=usageByLocation.size>0;
+    const locationCols=hasLocationUsage?5:4;
     const locationMarkup=plannedLocations.length
       ?'<section class="pl-route-detail-location-plan" aria-label="Części według lokalizacji">'+
         '<table class="pl-route-location-detail-table"><thead><tr>'+
-        '<th>#</th><th>Indeks</th><th>Nazwa części</th><th>Wydano</th></tr></thead><tbody>'+
+        '<th>#</th><th>Indeks</th><th>Nazwa części</th><th>Wydano</th>'+(hasLocationUsage?'<th>Zużyto</th>':'')+'</tr></thead><tbody>'+
         [...plannedLocations].sort((a,b)=>(Number(a.position)||Infinity)-(Number(b.position)||Infinity)).map(group=>
-          '<tr class="pl-route-detail-location-heading"><th colspan="4" scope="rowgroup">'+
+          '<tr class="pl-route-detail-location-heading"><th colspan="'+locationCols+'" scope="rowgroup">'+
           html(Number(group.position)===0?'Części dodatkowe':'Lokalizacja '+group.position+' – '+group.locationCode)+
-          '</th></tr>'+group.parts.map((item,index)=>{
-            const part=partByPosition.get(Number(item.linePosition));
-            return '<tr><td>'+html(index+1)+'</td><td>'+html(part?.partCode||'—')+'</td>'+
-              '<td>'+html(part?.partName||'Pozycja '+item.linePosition)+'</td><td>'+html(item.quantity)+'</td></tr>';
-          }).join('')
+          '</th></tr>'+(()=>{
+            const used=usageByLocation.get(Number(group.position));
+            const items=[...group.parts];
+            if(used)for(const [pos,q] of used)if(q>0&&!items.some(x=>Number(x.linePosition)===pos))items.push({linePosition:pos,quantity:0});
+            return items.map((item,index)=>{
+              const part=partByPosition.get(Number(item.linePosition));
+              return '<tr><td>'+html(index+1)+'</td><td>'+html(part?.partCode||'—')+'</td>'+
+                '<td>'+html(part?.partName||'Pozycja '+item.linePosition)+'</td><td>'+html(item.quantity)+'</td>'+
+                (hasLocationUsage?'<td>'+html(used?(used.get(Number(item.linePosition))||0):'—')+'</td>':'')+'</tr>';
+            }).join('');
+          })()
         ).join('')+'</tbody></table></section>'
       :'';
     const additionalActions=explainButton+returnApprovalButton+deleteDemoButton;
