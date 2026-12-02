@@ -1427,6 +1427,48 @@
     return day+'.'+month+'.'+year;
   }
   let lastBalance=null, balanceArchiveMonth='';
+  function balanceToolbar(data){
+    if(data.stockAccess===false)return '';
+    const options=(data.archives||[]).map(a=>'<option value="'+html(a.month)+'"'+(balanceArchiveMonth===a.month?' selected':'')+'>'+html(a.month)+(data.demo?' (test)':'')+'</option>').join('');
+    return '<div class="pl-balance-toolbar"><label>Bilans: <select data-balance-month><option value="">Bieżący</option>'+options+'</select></label>'+
+      (data.demo&&routeContext()?.role==='ADMIN'&&!balanceArchiveMonth?'<button type="button" class="btn" data-balance-capture>Zapisz próbny bilans miesiąca</button>':'')+
+      (data.archive?'<small>Zapis '+html(new Date(data.archive.capturedAt).toLocaleString('pl-PL',{timeZone:'Europe/Warsaw'}))+(data.archive.demo?' · dane testowe':'')+'</small>':
+        data.demo?'<small>Tryb prezentacji · dane testowe</small>':'')+'</div>';
+  }
+  function displayBalance(data){
+    lastBalance=data;balanceArchiveMonth=data.archive?.month||'';
+    const period=data.period||{};
+    byId('plRoutesTable').innerHTML=balanceToolbar(data)+balanceTable(data.parts||[],period);
+    byId('plRouteBalanceExport').disabled=!(data.parts||[]).length;
+    byId('plRoutesListStatus').textContent=(data.archive?'Archiwum · ':'Bilans na ')+balanceDate(period.asOf)+' · OK + NOK · W trasach: wszystkie nierozliczone ilości. * Bez potwierdzenia odbioru.'+
+      (data.stockAccess===false?' Brak uprawnień do stanów Tychów.':'');
+  }
+  async function loadBalanceMonth(month=''){
+    const seq=++loadSeq,status=byId('plRoutesListStatus');
+    status.classList.remove('is-error');status.textContent='Wczytywanie bilansu…';
+    try{
+      const data=await cachedRouteRead('balance:'+routeCacheWeek()+':'+month,async()=>jsonResponse(await fetch('/api/pl-route-balance'+(month?'?month='+encodeURIComponent(month):''),{credentials:'same-origin',cache:'no-store'})));
+      if(seq===loadSeq&&routeContext()?.tab==='balance')displayBalance(data);
+    }catch(error){if(seq===loadSeq){status.classList.add('is-error');status.textContent=error.message;}}
+  }
+  window.showBalanceRouteHistory=async function(context){
+    const seq=++loadSeq,status=byId('plRoutesListStatus'),table=byId('plRoutesTable');
+    status.classList.remove('is-error');status.textContent='Wczytywanie tras dla części…';
+    byId('plRouteBalanceExport').disabled=true;
+    const toolbar='<div class="pl-balance-toolbar"><button type="button" class="btn" data-balance-history-back>← Wróć do bilansu</button><strong>'+html(context.mg||'—')+' · '+html(context.name||'')+'</strong></div>';
+    table.innerHTML=toolbar;
+    try{
+      const params=new URLSearchParams({view:'routes',part:context.partId,...(context.from?{from:context.from}:{})});
+      const data=await cachedRouteRead('balance-trace:'+params.toString(),async()=>jsonResponse(await fetch('/api/pl-route-balance?'+params,{credentials:'same-origin',cache:'no-store'})));
+      if(seq!==loadSeq||routeContext()?.tab!=='balance')return;
+      const rows=(data.trace||[]).map(r=>'<tr><td>'+html(balanceDate(r.routeDate))+'</td><td>'+html(r.routeNumber)+'</td><td>'+html(r.crewSymbol)+'</td><td>'+html(r.quantity)+'</td><td>'+html(r.verifiedQuantity??r.confirmedQuantity??'—')+'</td><td>'+html(r.returnedQuantity??'—')+'</td><td>'+html(r.returnLocation||'—')+'</td><td><button class="pl-route-details-button" type="button" data-pl-route-details="'+html(r.routeId)+'">Szczegóły</button></td></tr>').join('');
+      table.innerHTML=toolbar+(rows?'<table class="pl-balance-route-history"><thead><tr><th>Data</th><th>Trasa</th><th>Ekipa</th><th>W dokumencie</th><th>Pobrano</th><th>Zwrot</th><th>Miejsce zwrotu</th><th></th></tr></thead><tbody>'+rows+'</tbody></table>':'<div class="pl-routes-empty">Brak pasujących tras.</div>');
+      status.textContent='Pozycje części w trasach: '+(data.trace||[]).length;
+    }catch(error){if(seq===loadSeq){status.classList.add('is-error');status.textContent=error.message;}}
+  };
+  byId('plRoutesTable').addEventListener('change',e=>{
+    if(e.target.matches('[data-balance-month]')&&routeContext()?.tab==='balance')void loadBalanceMonth(e.target.value);
+  });
   function signedBalance(value){
     if(value===null||value===undefined)return '—';
     const n=Number(value);return Number.isSafeInteger(n)?(n>0?'+':'')+n:'—';
@@ -1443,7 +1485,7 @@
       const diff=part.difference,valid=diff!==null&&diff!==undefined;
       const difference='<td class="balance-difference '+(!valid?'is-unknown':diff===0?'is-match':'is-mismatch')+'">'+
         (!valid?'Brak powiązania':diff===0?'0':html(signedBalance(diff))+
-          (part.partId?'<button type="button" class="pl-balance-explain" data-balance-explain="'+html(part.partId)+'">Wyjaśnij</button>':''))+'</td>';
+          (part.partId&&!balanceArchiveMonth?'<button type="button" class="pl-balance-explain" data-balance-explain="'+html(part.partId)+'">Wyjaśnij</button>':''))+'</td>';
       return '<tr data-pl-route-balance-part="'+html(part.catalogPartId||'')+'">'+
         columns.map((value,i)=>'<td'+(i===10&&part.warehouse!=null?' title="OK: '+html(part.stockOk)+' · NOK: '+html(part.stockNok)+'"':'')+'>'+html(value)+(i===7&&part.unconfirmed>0?' <small title="Ilość bez potwierdzenia odbioru">* '+html(part.unconfirmed)+'</small>':'')+'</td>').join('')+difference+'</tr>';
     }).join('');
@@ -1497,11 +1539,7 @@
         if(seq!==loadSeq)return;
         routeAuditCache.clear(); crewCommentsCache.clear(); returnApprovalsCache.clear();
         const period=result.period||{};
-        lastBalance=result;balanceArchiveMonth='';
-        table.innerHTML=balanceTable(result.parts||[],period);
-        byId('plRouteBalanceExport').disabled=!(result.parts||[]).length;
-        status.textContent='Bilans na '+balanceDate(period.asOf)+' · OK + NOK · W trasach: wszystkie nierozliczone ilości. * Bez potwierdzenia odbioru.'+
-          (result.stockAccess===false?' Brak uprawnień do stanów Tychów.':'');
+        displayBalance(result);
         return;
       }
       const result=await cachedRouteRead(
@@ -2771,7 +2809,8 @@
     error.textContent='';
     setRoutePreviewReady(false);
     routeExportDialog.showModal();
-    routePreview.src='/office/pl-routes-print.html?balance=1&embed=1';
+    routeExportDialog.dataset.balanceMonth=balanceArchiveMonth;
+    routePreview.src='/office/pl-routes-print.html?balance=1&embed=1'+(balanceArchiveMonth?'&month='+encodeURIComponent(balanceArchiveMonth):'');
   }
   byId('plRouteBalanceExport').addEventListener('click',openBalanceExport);
   function closeRouteExport(){
@@ -2825,7 +2864,7 @@
     try{
       if(!window.PlRouteExport)throw Error('Moduł Excel nie został załadowany.');
       if(id==='BALANCE'){
-        const data=await window.PlRouteExport.getBalance();
+        const data=await window.PlRouteExport.getBalance(routeExportDialog.dataset.balanceMonth||'');
         window.PlRouteExport.saveBalanceXlsx(data);
       }else{
         const data=await window.PlRouteExport.getRoute(id);
@@ -2985,10 +3024,34 @@
       container.classList.toggle('hidden',expanded);
       return;
     }
+    if(e.target.closest('[data-balance-history-back]')){void loadBalanceMonth();return;}
+    const capture=e.target.closest('[data-balance-capture]');
+    if(capture&&routeContext()?.tab==='balance'){
+      void (async()=>{
+        if(capture.disabled)return;
+        if(!await window.GPBSDialogs.confirm('Zapisać niezmienny próbny bilans bieżącego miesiąca? Zostanie usunięty podczas pełnego resetu danych testowych PL.','Archiwum testowe'))return;
+        capture.disabled=true;
+        try{
+          const data=await jsonResponse(await fetch('/api/pl-route-balance',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'captureDemo'})}));
+          window.GPBSOfficeCache?.invalidate();
+          await loadBalanceMonth(data.month);
+        }catch(error){const status=byId('plRoutesListStatus');status.classList.add('is-error');status.textContent=error.message;}
+        finally{capture.disabled=false;}
+      })();return;
+    }
     const explain=e.target.closest('[data-balance-explain]');
     if(explain&&routeContext()?.tab==='balance'){
       const part=lastBalance?.parts?.find(p=>p.partId===explain.dataset.balanceExplain);
-      if(part)window.openBalanceExplanation?.(part,lastBalance?.period||{});
+      if(part){
+        void (async()=>{
+          explain.disabled=true;
+          try{
+            const data=await cachedRouteRead('balance-explain:'+part.partId+':'+routeCacheWeek(),async()=>jsonResponse(await fetch('/api/pl-route-balance?view=explain&part='+encodeURIComponent(part.partId),{credentials:'same-origin',cache:'no-store'})));
+            if(explain.isConnected&&routeContext()?.tab==='balance')window.openBalanceExplanation?.({...part,investigateFrom:data.from||''},lastBalance?.period||{});
+          }catch(error){const status=byId('plRoutesListStatus');status.classList.add('is-error');status.textContent=error.message;}
+          finally{explain.disabled=false;}
+        })();
+      }
       return;
     }
     const button=e.target.closest('[data-pl-route-details]');
