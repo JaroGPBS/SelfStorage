@@ -893,18 +893,19 @@
       ()=>subview('crewRouteScreen'),()=>subview('crewHome'),button.dataset.activeRouteId);
   });
   byId('openInventoryButton').addEventListener('click',openInventory);
-  let routeReturnDetail=null,routeReturnPending=null,routeReturnBusy=false,routeReturnSequence=0;
+  let routeReturnDetail=null,routeReturnPending=null,routeReturnBusy=false,routeReturnSequence=0,routeReturnRoutes=[];
   function routeReturnMessage(message='',failure=false){
     const node=byId('routeReturnStatus');node.textContent=message;node.hidden=!message;
     node.classList.toggle('is-error',failure);
   }
   function resetRouteReturn(){
     routeReturnSequence++;
-    routeReturnDetail=null;routeReturnPending=null;routeReturnBusy=false;
+    routeReturnDetail=null;routeReturnPending=null;routeReturnBusy=false;routeReturnRoutes=[];
     byId('routeReturnForm').hidden=true;byId('routeReturnLines').replaceChildren();
     byId('routeReturnChoices').replaceChildren();byId('routeReturnNumber').value='';
     byId('routeReturnComment').value='';routeReturnMessage();
     byId('routeReturnSave').disabled=false;
+    for(const el of byId('routeReturnSearch').querySelectorAll('input,button'))el.disabled=false;
   }
   function routeReturnElement(tag,cls='',value=''){
     const node=document.createElement(tag);if(cls)node.className=cls;if(value!=='')node.textContent=String(value);return node;
@@ -961,6 +962,7 @@
     if(!available)routeReturnMessage('Nie ma kolejnych zgłoszonych części do przyjęcia.');
   }
   async function loadRouteReturn(id){
+    if(routeReturnBusy||routeReturnPending||state.warehouse?.id!=='PL-TYCHY')return;
     const seq=++routeReturnSequence;
     routeReturnMessage('Pobieranie trasy…');
     byId('routeReturnForm').hidden=true;
@@ -973,39 +975,58 @@
   }
   byId('openRouteReturnButton').addEventListener('click',()=>{
     if(state.warehouse?.id!=='PL-TYCHY'||state.user?.features?.pz===false)return;
-    resetRouteReturn();subview('routeReturnScreen');
+    resetRouteReturn();subview('routeReturnScreen');loadPendingRouteReturns();
   });
   byId('backFromRouteReturnButton').addEventListener('click',()=>{
     if(routeReturnBusy)return;
     if(routeReturnPending){routeReturnMessage('Najpierw ponów zapis tego przyjęcia.',true);return;}
     resetRouteReturn();subview('warehouseHome');
   });
+  function renderPendingRouteReturns(){
+    const number=byId('routeReturnNumber').value.trim().toUpperCase();
+    const choices=byId('routeReturnChoices');choices.replaceChildren();
+    const routes=routeReturnRoutes.filter(r=>String(r.routeNumber||'').toUpperCase().includes(number));
+    for(const r of routes){
+      const b=routeReturnElement('button','btn btn-outline tychy-return-choice');b.type='button';
+      b.append(routeReturnElement('strong','',r.routeNumber),routeReturnElement('small','','Ekipa '+r.crewSymbol+' · '+r.routeDate));
+      b.addEventListener('click',()=>loadRouteReturn(r.id));choices.append(b);
+    }
+    if(!routes.length)choices.append(routeReturnElement('p','tychy-return-empty',number?'Brak pasujących tras.':'Brak tras oczekujących na zwrot do Tychów.'));
+  }
+  async function loadPendingRouteReturns(successMessage=''){
+    const seq=++routeReturnSequence;
+    const search=byId('routeReturnSearch');
+    for(const el of search.querySelectorAll('input,button'))el.disabled=true;
+    routeReturnMessage('Pobieranie tras do zwrotu…');
+    try{
+      const data=await request('GET','/api/pl/session?warehouse=PL-TYCHY&view=route-return');
+      if(seq!==routeReturnSequence||state.subview!=='routeReturnScreen')return;
+      routeReturnRoutes=data.routes;
+      renderPendingRouteReturns();routeReturnMessage(successMessage);
+    }catch(e){if(seq===routeReturnSequence){routeReturnMessage((successMessage?successMessage+' ':'')+e.message,true);}}
+    finally{if(seq===routeReturnSequence)for(const el of search.querySelectorAll('input,button'))el.disabled=false;}
+  }
   byId('routeReturnNumber').addEventListener('input',event=>{
     const input=event.currentTarget;
     const value=input.value.toUpperCase();
-    if(value===input.value)return;
-    const start=input.selectionStart,end=input.selectionEnd;
-    input.value=value;
-    if(start!==null&&end!==null)input.setSelectionRange(start,end);
+    if(value!==input.value){
+      const start=input.selectionStart,end=input.selectionEnd;
+      input.value=value;
+      if(start!==null&&end!==null)input.setSelectionRange(start,end);
+    }
+    if(!routeReturnBusy&&!routeReturnPending){
+      ++routeReturnSequence;
+      byId('routeReturnForm').hidden=true;routeReturnDetail=null;
+      routeReturnMessage();renderPendingRouteReturns();
+    }
   });
-  byId('routeReturnSearch').addEventListener('submit',async event=>{
+  byId('routeReturnSearch').addEventListener('submit',event=>{
     event.preventDefault();
     if(routeReturnBusy||routeReturnPending||state.warehouse?.id!=='PL-TYCHY')return;
-    const seq=++routeReturnSequence,number=byId('routeReturnNumber').value.trim().toUpperCase();
-    byId('routeReturnNumber').value=number;byId('routeReturnChoices').replaceChildren();
+    ++routeReturnSequence;
+    byId('routeReturnNumber').value=byId('routeReturnNumber').value.trim().toUpperCase();
     byId('routeReturnForm').hidden=true;routeReturnDetail=null;
-    routeReturnMessage('Wyszukiwanie…');
-    try{
-      const data=await request('GET','/api/pl/session?warehouse=PL-TYCHY&view=route-return&routeNumber='+encodeURIComponent(number));
-      if(seq!==routeReturnSequence||state.subview!=='routeReturnScreen')return;
-      if(data.routes.length===1){await loadRouteReturn(data.routes[0].id);return;}
-      if(!data.routes.length){routeReturnMessage('Nie znaleziono trasy ze zwrotem na Tychy.',true);return;}
-      routeReturnMessage('Wybierz trasę według daty i ekipy.');
-      for(const r of data.routes){
-        const b=routeReturnElement('button','btn btn-outline',r.routeNumber+' · '+r.crewSymbol+' · '+r.routeDate);b.type='button';
-        b.addEventListener('click',()=>loadRouteReturn(r.id));byId('routeReturnChoices').append(b);
-      }
-    }catch(e){if(seq===routeReturnSequence)routeReturnMessage(e.message,true);}
+    routeReturnMessage();renderPendingRouteReturns();
   });
   function lockRouteReturn(locked){
     for(const el of byId('routeReturnForm').querySelectorAll('input,select,textarea'))el.disabled=locked||Boolean(el.dataset.field==='partId'&&routeReturnDetail?.lines.find(l=>String(l.position)===el.closest('[data-position]')?.dataset.position)?.partId);
@@ -1036,7 +1057,7 @@
       const data=await request('POST','/api/pl/session',routeReturnPending);
       const number=routeReturnDetail.route.routeNumber;
       resetRouteReturn();
-      routeReturnMessage('Zapisano PZ – trasa '+number+'. '+data.pzItems+' pozycji. Stany OK / NOK zaktualizowane.');
+      await loadPendingRouteReturns('Zapisano PZ – trasa '+number+'. '+data.pzItems+' pozycji. Stany OK / NOK zaktualizowane.');
       document.dispatchEvent(new Event('gpbs-pl-operation-committed'));
     }catch(e){
       if([400,403,404,409].includes(e.status)){routeReturnPending=null;lockRouteReturn(false);}
