@@ -978,69 +978,67 @@ tr:hover td{background:#ffffff04}
  #boxQrPrint{margin:0 auto!important;width:100%!important;max-width:90mm!important;box-shadow:none!important;border:0!important}
 }
 
-/* Admin user access toggles. Reset generic 44px text-input dimensions:
-   these must remain small, aligned checkbox controls on every screen. */
+/* Compact, restrained permission controls, shared by market and app columns.
+   Preserve the native checkbox semantics, focus and disabled behavior. */
+.users-table{
+  --access-border:#657383;
+  --access-empty:#192029;
+  --access-hover:#27323d;
+  --access-on:#244b3e;
+  --access-on-border:#568d76;
+  --access-tick:#c0e8d4;
+}
+:root:is([data-admin-theme="white"],[data-admin-theme="gray"]) .users-table{
+  --access-border:#8b99a8;
+  --access-empty:#f7f9fb;
+  --access-hover:#e3eaf0;
+  --access-on:#32644f;
+  --access-on-border:#32644f;
+  --access-tick:#fff;
+}
 .users-table th:nth-child(5),.users-table th:nth-child(6),
 .users-table th:nth-child(7),.users-table th:nth-child(8),
-.users-table .market-access-cell,.users-table .app-access-cell{
-  text-align:center;
-}
+.users-table .market-access-cell,.users-table .app-access-cell{text-align:center}
 .users-table th:nth-child(5),.users-table th:nth-child(6),
 .users-table th:nth-child(7),.users-table th:nth-child(8){
-  min-width:72px;
-  padding-inline:10px;
-  letter-spacing:.04em;
+  min-width:64px;padding-inline:9px;letter-spacing:.025em;font-weight:650;
 }
 .users-table .market-access-cell,.users-table .app-access-cell{
-  padding:12px 10px;
+  padding:10px 9px;vertical-align:middle;
 }
 .users-table input.market-access-check,
 .users-table input.app-access-check{
-  appearance:none;
-  -webkit-appearance:none;
-  display:inline-grid;
-  place-items:center;
-  box-sizing:border-box;
-  width:22px!important;
-  height:22px!important;
-  min-width:22px!important;
-  min-height:22px!important;
-  max-width:22px;
-  max-height:22px;
-  padding:0!important;
-  margin:0;
-  vertical-align:middle;
-  border:1.5px solid #6d7b8e;
-  border-radius:5px;
-  background:#202934;
-  box-shadow:none!important;
-  cursor:pointer;
+  appearance:none;-webkit-appearance:none;display:inline-grid;place-items:center;
+  box-sizing:border-box;width:17px!important;height:17px!important;
+  min-width:17px!important;min-height:17px!important;
+  max-width:17px;max-height:17px;padding:0!important;margin:0;
+  vertical-align:middle;border:1px solid var(--access-border);border-radius:3px;
+  background:var(--access-empty);box-shadow:none!important;cursor:pointer;
   transition:background-color .12s,border-color .12s;
+}
+.users-table input:is(.market-access-check,.app-access-check):not(:disabled):not(:checked):hover{
+  background:var(--access-hover);border-color:var(--mute);
 }
 .users-table input.market-access-check:checked,
 .users-table input.app-access-check:checked{
-  background:#1975e9;
-  border-color:#2787fc;
+  background:var(--access-on);border-color:var(--access-on-border);
 }
 .users-table input.market-access-check:checked::after,
 .users-table input.app-access-check:checked::after{
-  content:'';
-  display:block;
-  width:10px;
-  height:6px;
-  border-left:2px solid #fff;
-  border-bottom:2px solid #fff;
+  content:'';display:block;width:8px;height:5px;
+  border-left:1.75px solid var(--access-tick);
+  border-bottom:1.75px solid var(--access-tick);
   transform:translateY(-1px) rotate(-45deg);
 }
-.users-table input.market-access-check:disabled,
-.users-table input.app-access-check:disabled{
-  opacity:.67;
-  cursor:default;
+.users-table input:is(.market-access-check,.app-access-check):not(:disabled):checked:hover{
+  border-color:var(--access-tick);
 }
+.users-table input.market-access-check:disabled,
+.users-table input.app-access-check:disabled{opacity:.55;cursor:not-allowed}
 .users-table input.market-access-check:focus-visible,
-.users-table input.app-access-check:focus-visible{
-  outline:2px solid #ff626a;
-  outline-offset:3px;
+.users-table input.app-access-check:focus-visible{outline:2px solid #e36369;outline-offset:3px}
+@media(prefers-reduced-motion:reduce){
+  .users-table input:is(.market-access-check,.app-access-check){transition:none}
 }
 @media(max-width:1100px){
   .users-table{min-width:1010px}
