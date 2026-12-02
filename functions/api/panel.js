@@ -843,6 +843,7 @@ async function addUser(env, body, actor) {
   const name=String(body?.name||'').trim();
   const role=String(body?.role||'').trim().toUpperCase();
   const warehouses=body?.warehouses;
+  if(role==='ADMIN'||ownerBySymbol({name}))return fail('Administrator jest zastrzeżony dla właściciela.',403);
   if(name.length<2||name.length>100 || !ALLOWED_ROLES.has(role) ||
     !Array.isArray(warehouses)||warehouses.length>20 ||
     new Set(warehouses).size!==warehouses.length ||
@@ -891,6 +892,7 @@ async function updateUser(env, body, actor) {
   if(!existing)return fail('Nie znaleziono użytkownika.',404);
   if(await isProtectedOwnerRecord(env.DB,existing))
     return fail('Nie można zmienić konta właściciela przez ten panel.',403);
+  if(role==='ADMIN'||ownerBySymbol({name}))return fail('Administrator jest zastrzeżony dla właściciela.',403);
   if(await archiveTableExists(env.DB)&&
      await env.DB.prepare('SELECT user_id FROM user_archives WHERE user_id=?').bind(id).first())
     return fail('Konto w archiwum. Użyj najpierw opcji Przywróć.',409);
@@ -988,6 +990,11 @@ async function staffMutation(env,body,actor,edit) {
   if(!await requireStaffSchema(db))
     return fail('Najpierw wykonaj migrację db/05-user-private-profiles.sql w D1.',503);
   const testCrewRequested=body?.testCrew===true;
+  const explicitAccess=body.markets!==undefined||body.apps!==undefined;
+  if(explicitAccess&&(!body.markets||typeof body.markets.PL!=='boolean'||typeof body.markets.FR!=='boolean'||!validAppAccess(body.apps)))
+    return fail('Sprawdź dostęp do rynków i aplikacji.',400);
+  if(staff.role==='EKIPA'&&staff.warehouses.length&&!edit)
+    return fail('Nowa ekipa nie wymaga przypisania magazynu.',400);
   if(testCrewRequested&&(
     edit||staff.role!=='EKIPA'||body.crewMarket!=='PL'||staff.warehouses.length
   ))return fail('Ekipa testowa musi być nową ekipą PL bez przypisanego magazynu.',400);
@@ -1019,6 +1026,9 @@ async function staffMutation(env,body,actor,edit) {
         return fail('Konto właściciela: identyfikator, rola, status i uprawnienia są chronione.',403);
     }
   }
+  const protectedOwner=Boolean(before&&await isProtectedOwnerRecord(db,before));
+  if(!protectedOwner&&(staff.role==='ADMIN'||ownerBySymbol({name:staff.nickname})))
+    return fail('Rola i identyfikator administratora są zastrzeżone dla właściciela.',403);
   // The short visible nickname must identify one account unambiguously.
   const nicknameUsed=await db.prepare(
     'SELECT id FROM users WHERE name = ? COLLATE NOCASE AND id <> ? LIMIT 1'
@@ -1029,9 +1039,10 @@ async function staffMutation(env,body,actor,edit) {
   const code=await chooseStaffCode(db,staff,id,before);
   if(!code)return fail('Symbol jest zajęty. Wybierz inny.',409);
 
-  if(staff.role==='EKIPA' && !['PL','FR'].includes(String(body.crewMarket||'')))
+  if(staff.role==='EKIPA'&&!explicitAccess&&!['PL','FR'].includes(String(body.crewMarket||'')))
     return fail('Wybierz rynek ekipy: Polska albo Francja.',400);
-  if(staff.role==='EKIPA')await ensureAccessTable(db);
+  const priorAccess=before?await readUserAccess(db,before):null;
+  if(!protectedOwner)await ensureAccessTable(db);
   if(testCrewRequested)await ensurePlTestTable(db);
   const stmts=[];
   if(edit) {
@@ -1057,12 +1068,20 @@ async function staffMutation(env,body,actor,edit) {
   }
   if(testCrewRequested)
     stmts.push(db.prepare('INSERT INTO pl_test_crews(user_id) VALUES(?)').bind(id));
-  if(staff.role==='EKIPA'){
+  if(!protectedOwner){
+    const markets=explicitAccess?body.markets:staff.role==='EKIPA'
+      ?{PL:body.crewMarket==='PL',FR:body.crewMarket==='FR'}
+      :priorAccess?.markets||{PL:false,FR:false};
+    if(testCrewRequested&&(!markets.PL||markets.FR))return fail('Testowa ekipa musi pozostać na rynku PL.',400);
+    if(before&&await isPlTestCrew(db,id)&&(!markets.PL||markets.FR))return fail('Testowa ekipa musi pozostać na rynku PL.',400);
+    const chosen=explicitAccess?body.apps:priorAccess?.apps||{mobile:staff.role==='EKIPA',office:false};
+    const apps={mobile:chosen.mobile,office:staff.role!=='EKIPA'&&chosen.office};
+    const features=priorAccess?.features||{stocks:true,pz:true,wz:true,inventory:true,labels:true};
     stmts.push(db.prepare(
-      'INSERT INTO user_access_settings(user_id,pl_enabled,fr_enabled) VALUES(?,?,?) '+
-      'ON CONFLICT(user_id) DO UPDATE SET pl_enabled=excluded.pl_enabled,'+
-      'fr_enabled=excluded.fr_enabled,updated_at=CURRENT_TIMESTAMP'
-    ).bind(id,body.crewMarket==='PL'?1:0,body.crewMarket==='FR'?1:0));
+      'INSERT INTO user_access_settings(user_id,pl_enabled,fr_enabled,extra_permissions) VALUES(?,?,?,?) '+
+      'ON CONFLICT(user_id) DO UPDATE SET pl_enabled=excluded.pl_enabled,fr_enabled=excluded.fr_enabled,'+
+      'extra_permissions=excluded.extra_permissions,updated_at=CURRENT_TIMESTAMP'
+    ).bind(id,Number(markets.PL),Number(markets.FR),serializeUserAccess(features,apps)));
   }
   // Audit stores the symbol, role and warehouse assignment, NEVER phone numbers.
   stmts.push(db.prepare(
@@ -1425,8 +1444,8 @@ async function createPlTestStaff(env,actor){
   if(!await db.prepare("SELECT id FROM warehouses WHERE id='PL-TYCHY' AND active=1 AND country_code='PL'").first())
     return fail('Magazyn Tychy jest niedostępny.',409);
   const presets=[
-    {name:'TEST-MAG',role:'MAGAZYNIER',apps:{mobile:true,office:false}},
-    {name:'TEST-OFFICE',role:'KOORDYNATOR',apps:{mobile:false,office:true}}
+    {name:'TEST-MAG',role:'MAGAZYNIER',warehouses:['PL-TYCHY'],apps:{mobile:true,office:false}},
+    {name:'TEST-OFFICE',role:'KOORDYNATOR',warehouses:[],apps:{mobile:false,office:true}}
   ];
   const existing=(await db.prepare("SELECT name FROM users WHERE UPPER(TRIM(name)) IN ('TEST-MAG','TEST-OFFICE')").all()).results||[];
   if(existing.length)return fail('Konto o tej nazwie już istnieje: '+existing.map(x=>x.name).join(', ')+'. Nie zmieniono istniejących kont ani PIN-ów.',409);
@@ -1454,12 +1473,12 @@ async function createPlTestStaff(env,actor){
         db.prepare('INSERT INTO users(id,name,role_code,active) SELECT ?,?,?,1 WHERE NOT EXISTS(SELECT 1 FROM users WHERE UPPER(TRIM(name))=?)')
           .bind(account.id,account.name,account.role,account.name),
         db.prepare("INSERT INTO user_private_profiles(user_id,first_name,last_name,display_code) VALUES(?,'','',?)").bind(account.id,account.code),
-        db.prepare("INSERT INTO user_warehouse_access(user_id,warehouse_id) VALUES(?,'PL-TYCHY')").bind(account.id),
+        ...account.warehouses.map(wh=>db.prepare('INSERT INTO user_warehouse_access(user_id,warehouse_id) VALUES(?,?)').bind(account.id,wh)),
         db.prepare('INSERT INTO user_access_settings(user_id,pl_enabled,fr_enabled,extra_permissions) VALUES(?,1,0,?)')
           .bind(account.id,serializeUserAccess(features,account.apps)),
         db.prepare('INSERT INTO user_pin_credentials(user_id,pin_digest) VALUES(?,?)').bind(account.id,digest),
         db.prepare('INSERT INTO panel_audit_log(id,actor_id,action,target_type,target_id,details) VALUES(?,?,?,?,?,?)')
-          .bind(crypto.randomUUID(),actor,'STAFF_CREATE','USER',account.id,JSON.stringify({nickname:account.name,role:account.role,warehouses:['PL-TYCHY'],markets:{PL:true,FR:false},apps:account.apps,testAccount:true})),
+          .bind(crypto.randomUUID(),actor,'STAFF_CREATE','USER',account.id,JSON.stringify({nickname:account.name,role:account.role,warehouses:account.warehouses,markets:{PL:true,FR:false},apps:account.apps,testAccount:true})),
         db.prepare('INSERT INTO panel_audit_log(id,actor_id,action,target_type,target_id,details) VALUES(?,?,?,?,?,?)')
           .bind(crypto.randomUUID(),actor,'PIN_ISSUED','USER',account.id,JSON.stringify({user:account.name,role:account.role}))
       );
