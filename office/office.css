@@ -10500,7 +10500,12 @@
 .app .tychy-pz-detail .table.tychy-pz-lines td:nth-child(2),
 .app .table.tychy-nok-table td:nth-child(2){max-width:350px}
 .app .tychy-pz-detail .table.tychy-pz-lines th:nth-child(3),
-.app .table.tychy-nok-table th:nth-child(3){width:70px;min-width:65px;white-space:nowrap}
+.app .table.tychy-nok-table th:nth-child(3){width:110px;min-width:110px;white-space:nowrap}
+.app .table.tychy-nok-table th,
+.app .table.tychy-nok-table th .office-column-sort,
+.app .table.tychy-nok-table th .office-column-sort-label{white-space:nowrap;overflow-wrap:normal;word-break:normal}
+.app .table.tychy-nok-table th .office-column-sort{max-width:none;flex-wrap:nowrap}
+.app .table.tychy-nok-table th .office-column-sort-label{flex-shrink:0}
 .app .tychy-pz-detail .table.tychy-pz-lines .num,
 .app .table.tychy-nok-table .num{text-align:center;font-variant-numeric:tabular-nums}
 .app .tychy-pz-detail .table.tychy-pz-lines{background:#fff;border:1px solid #e8ebee}
