@@ -7,8 +7,8 @@
   const byId = id => document.getElementById(id);
 
   // Kept in the main PL script so logout and visit actions never depend on
-  // a separately deployed confirmation script. Older cached HTML falls back
-  // to the browser's native confirmation rather than leaving buttons inert.
+  // a separately deployed confirmation script. Older cached HTML uses the
+  // shared GPBS dialog, never a native browser confirmation.
   window.GPBSPlConfirm = (() => {
     const dialog = byId('plActionConfirmDialog');
     const cancel = byId('plActionConfirmCancel');
@@ -30,15 +30,15 @@
       event.preventDefault();
       settle(false);
     });
-    dialog?.addEventListener('close', () => settle(false));
+    dialog?.addEventListener('close', () => {if(!dialog.open)settle(false);});
 
     function ask({title = 'Czy na pewno?', message = '',
                   approveLabel = 'Potwierdź'} = {}) {
       if (pending) return Promise.resolve(false);
-      const question = String(title) + (message ? '\\n\\n' + message : '');
+      const fallback = () => window.GPBSDialogs?.confirm(String(message),String(title)) ?? Promise.resolve(false);
       if (!dialog || !cancel || !approve || !heading || !messageNode ||
           typeof dialog.showModal !== 'function') {
-        return Promise.resolve(window.confirm(question));
+        return fallback();
       }
       heading.textContent = String(title);
       messageNode.textContent = String(message);
@@ -50,7 +50,7 @@
           cancel.focus({preventScroll: true});
         } catch {
           pending = null;
-          resolve(window.confirm(question));
+          resolve(fallback());
         }
       });
     }
@@ -1076,7 +1076,19 @@
       const comment=byId('routeReturnComment').value.trim();
       const different=routeReturnDetail.lines.some(l=>l.remaining>0&&(lines.find(x=>x.position===Number(l.position))?.ok||0)+(lines.find(x=>x.position===Number(l.position))?.nok||0)!==l.remaining);
       if((different||lines.some(x=>x.nok>0))&&!comment){routeReturnMessage('Dodaj komentarz do NOK lub różnicy ilości.',true);return;}
-      if(!window.confirm('Zapisać PZ dla trasy '+routeReturnDetail.route.routeNumber+'?\nOK: '+lines.reduce((n,x)=>n+x.ok,0)+' szt. · NOK: '+lines.reduce((n,x)=>n+x.nok,0)+' szt.'))return;
+      const detail=routeReturnDetail,sequence=routeReturnSequence;
+      routeReturnBusy=true;lockRouteReturn(true);byId('routeReturnSave').disabled=true;
+      let approved=false;
+      try{
+        approved=await window.GPBSPlConfirm.ask({
+          title:'Zatwierdzić przyjęcie?',
+          message:'Trasa: '+detail.route.routeNumber+'\nOK: '+lines.reduce((n,x)=>n+x.ok,0)+' szt. · NOK: '+lines.reduce((n,x)=>n+x.nok,0)+' szt.',
+          approveLabel:'Zatwierdź'
+        });
+      }finally{
+        routeReturnBusy=false;lockRouteReturn(false);byId('routeReturnSave').disabled=false;
+      }
+      if(!approved||routeReturnDetail!==detail||routeReturnSequence!==sequence||state.subview!=='routeReturnScreen'||state.warehouse?.id!=='PL-TYCHY')return;
       routeReturnPending={action:'routeReturn',warehouseId:'PL-TYCHY',id:'PL-SES-'+crypto.randomUUID(),routeId:routeReturnDetail.route.id,revision:Number(routeReturnDetail.route.revision),lines,comment};
     }
     routeReturnBusy=true;lockRouteReturn(true);byId('routeReturnSave').disabled=true;routeReturnMessage('Zapisywanie PZ…');
