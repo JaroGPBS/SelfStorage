@@ -2017,3 +2017,41 @@ body.gpbs-market-pl:has(#crewRouteScreen.is-report:not([hidden]))
 #routeReturnChoices .tychy-return-choice strong{font-size:15px;overflow-wrap:anywhere;min-width:0}
 #routeReturnChoices .tychy-return-choice small{font-size:12px;color:#aab8c5;text-align:right;font-weight:600;min-width:0}
 #routeReturnChoices .tychy-return-empty{font-size:13px;color:#aab8c5;margin:8px 0}
+
+/* Compact route receipt detail — reference layout, scoped to the Tychy screen. */
+#routeReturnScreen .tychy-return-header{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px}
+#routeReturnScreen .tychy-return-header .section-title{margin:0;text-align:right;font-size:15px;overflow-wrap:anywhere;min-width:0}
+#routeReturnScreen .tychy-return-header .back-button{flex:0 0 auto;margin:0;padding:7px 9px;min-height:34px;border:1px solid #525e69;border-radius:8px;color:#dce4ec;font-size:12px;line-height:1.2;background:transparent}
+#routeReturnScreen.has-return-detail #routeReturnSearch,
+#routeReturnScreen.has-return-detail #routeReturnChoices{display:none}
+#routeReturnScreen #routeReturnForm{gap:12px;margin:0}
+#routeReturnScreen #routeReturnHeading{text-align:center;font-size:14px;white-space:pre-wrap;padding:3px 0 16px;border-bottom:1px solid #394652}
+#routeReturnScreen .tychy-return-line{gap:10px;padding:15px 0 18px;border-bottom:1px solid #394652}
+#routeReturnScreen .tychy-return-line-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
+#routeReturnScreen .tychy-return-line-head strong{font-size:15px;line-height:1.35;min-width:0;overflow-wrap:anywhere}
+#routeReturnScreen .tychy-return-expected{color:#c4cbd3;font-size:13px;white-space:nowrap;flex-shrink:0}
+#routeReturnScreen .tychy-return-main-controls{display:flex;align-items:center;justify-content:space-between;gap:10px}
+#routeReturnScreen .tychy-return-stepper{display:flex;align-items:center;gap:8px;min-width:0;flex-shrink:0}
+#routeReturnScreen .tychy-return-step{display:inline-grid;place-items:center;box-sizing:border-box;width:29px;height:29px;min-height:29px;padding:0;border:1px solid #515e6b;border-radius:50%;background:transparent;color:#dce4ec;font-size:17px;font-weight:600;line-height:1;box-shadow:none}
+#routeReturnScreen .tychy-return-value{font-size:16px;min-width:14px;text-align:center;font-weight:800;font-variant-numeric:tabular-nums}
+#routeReturnScreen .tychy-return-options{display:flex;align-items:center;gap:12px}
+#routeReturnScreen .tychy-return-radio{display:inline-flex;align-items:center;gap:5px;font-size:13px;font-weight:500;cursor:pointer;white-space:nowrap}
+#routeReturnScreen .tychy-return-radio.is-ok{color:#70bf95}
+#routeReturnScreen .tychy-return-radio.is-nok{color:#db858a}
+#routeReturnScreen .tychy-return-radio input{appearance:none;-webkit-appearance:none;display:inline-grid;place-content:center;box-sizing:border-box;flex:0 0 17px;width:17px;height:17px;min-height:0;margin:0;padding:0;border:1.5px solid currentColor;border-radius:50%;background:transparent;color:inherit;box-shadow:none;cursor:pointer}
+#routeReturnScreen .tychy-return-radio input:checked::before{content:"";width:9px;height:9px;border-radius:50%;background:currentColor}
+#routeReturnScreen .tychy-return-split{display:flex;justify-content:space-between;align-items:center;gap:8px;background:#222d38;border-radius:8px;padding:5px 9px;font-size:13px;min-height:38px}
+#routeReturnScreen .tychy-return-split[hidden]{display:none}
+#routeReturnScreen .tychy-return-ok{padding:0;font-size:13px;color:#70bf95}
+#routeReturnScreen .tychy-return-nok-side{display:flex;align-items:center;gap:7px;color:#db858a}
+#routeReturnScreen .tychy-return-nok-side .tychy-return-stepper{gap:6px;color:#e3eaf1}
+#routeReturnScreen .tychy-return-nok-side .tychy-return-step{border:0;width:22px;height:28px;min-height:28px;font-size:16px}
+#routeReturnScreen .tychy-return-nok-side .tychy-return-value{font-size:14px}
+#routeReturnScreen .tychy-return-line.has-difference .tychy-return-value{color:#e6b66b}
+#routeReturnScreen #routeReturnComment{min-height:60px;resize:vertical;border-radius:9px;padding:11px 12px;font-size:14px;background:transparent}
+#sessionScreen #routeReturnSave{min-height:52px;border-radius:12px;box-shadow:none}
+@media(max-width:350px){
+  #routeReturnScreen .tychy-return-header .section-title{font-size:13px}
+  #routeReturnScreen .tychy-return-header .back-button{font-size:11px;padding:6px}
+  #routeReturnScreen .tychy-return-options{gap:8px}
+}
