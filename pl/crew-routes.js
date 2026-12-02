@@ -35,6 +35,7 @@
 
   let user=null, active=[], history=[], hasMore=false, nextOffset=0;
   let current=null, screen='home', from='action', busy=false, sequence=0;
+  let locationReport=null;
   let showScreen=null, hideScreen=null;
   const cleanNumber=value=>Number.isSafeInteger(value)&&value>=0&&value<=999999;
   const el=(tag,className,content)=>{
@@ -106,7 +107,7 @@
   }
   function clear(){
     sequence++;
-    user=null;active=[];history=[];current=null;
+    user=null;active=[];history=[];current=null;locationReport=null;
     hasMore=false;nextOffset=0;screen='home';busy=false;
     error();list.replaceChildren();pickupLines.replaceChildren();
     reportLines.replaceChildren();summary.replaceChildren();comments.replaceChildren();
@@ -272,7 +273,189 @@
     pickupForm.hidden=false;
     reportForm.hidden=true;readOnly.hidden=true;
   }
-  function showReport(lines){
+  function reportDraftKey(data){
+    return 'gpbs-pl-report:'+String(user?.id||'')+':'+data.route.id+':'+data.route.revision;
+  }
+  const receivedOf=line=>Number(line.verifiedQuantity??line.confirmedQuantity);
+  function showLocationReport(data,groups){
+    const draftKey=reportDraftKey(data);
+    const rows=new Map(data.lines.map(x=>[Number(x.position),x]));
+    const items=groups.map(g=>({
+      position:Number(g.position),locationCode:g.locationCode,
+      parts:new Map(g.parts.map(p=>[Number(p.linePosition),Number(p.quantity)])),done:false
+    }));
+    let draft=null;
+    try{draft=JSON.parse(localStorage.getItem(draftKey)||'null');}catch{}
+    const destinations=new Map();
+    if(draft?.version===1&&Array.isArray(draft.groups)&&draft.groups.length===items.length){
+      for(const group of items){
+        const saved=draft.groups.find(g=>g.position===group.position);
+        if(!saved||!Array.isArray(saved.parts))continue;
+        const valid=saved.parts.every(p=>Array.isArray(p)&&rows.has(p[0])&&cleanNumber(p[1]));
+        if(valid){group.parts=new Map(saved.parts);group.done=saved.done===true;}
+      }
+      if(Array.isArray(draft.destinations))for(const d of draft.destinations)
+        if(Array.isArray(d)&&rows.has(d[0])&&['Magazyn Tychy','InPost','Samochód'].includes(d[1]))destinations.set(d[0],d[1]);
+    }
+    locationReport={data,items,rows,destinations,draftKey,step:'locations',opened:items.find(g=>!g.done)?.position??null};
+    reportComment.value=typeof draft?.comment==='string'?draft.comment.slice(0,1000):'';
+    routeScreen.classList.add('is-report');routeMeta.hidden=true;
+    reportForm.hidden=false;pickupForm.hidden=true;readOnly.hidden=true;
+    renderLocationReport();
+  }
+  function saveLocationDraft(){
+    const r=locationReport;if(!r)return;
+    try{localStorage.setItem(r.draftKey,JSON.stringify({version:1,
+      groups:r.items.map(g=>({position:g.position,parts:[...g.parts],done:g.done})),
+      destinations:[...r.destinations],comment:reportComment.value}));}catch{/* Storage may be disabled. */}
+  }
+  function reportTotals(r,confirmedOnly=false,except=null){
+    const sums=new Map();
+    for(const g of r.items){
+      if(g===except||confirmedOnly&&!g.done)continue;
+      for(const [p,q] of g.parts)sums.set(p,(sums.get(p)||0)+q);
+    }
+    return sums;
+  }
+  function groupFits(r,g){
+    const other=reportTotals(r,true,g);
+    return [...g.parts].every(([p,q])=>q+(other.get(p)||0)<=receivedOf(r.rows.get(p)));
+  }
+  function locationUsageStepper(r,g,p){
+    const line=r.rows.get(p),name=line.partName||line.partCode||'Część';
+    const wrap=el('div','crew-pickup-stepper');
+    const minus=el('button','crew-pickup-step','−'),plus=el('button','crew-pickup-step','+');
+    const count=el('output','crew-pickup-count');
+    minus.type=plus.type='button';
+    minus.setAttribute('aria-label','Zmniejsz zużycie: '+name);
+    plus.setAttribute('aria-label','Zwiększ zużycie: '+name);
+    const original=r.data.locationPlan.locations.find(x=>Number(x.position)===g.position)?.parts.find(x=>Number(x.linePosition)===p)?.quantity||0;
+    function update(){
+      const q=g.parts.get(p)||0,max=Math.max(0,receivedOf(line)-(reportTotals(r,true,g).get(p)||0));
+      count.textContent=String(q);count.title='Plan: '+original+'; dostępne: '+max;
+      count.setAttribute('aria-label',name+': zużyto '+q);
+      minus.disabled=q===0;plus.disabled=q>=max;
+      wrap.classList.toggle('has-difference',q!==original);
+    }
+    function change(delta){
+      if(busy)return;
+      const q=(g.parts.get(p)||0)+delta,max=Math.max(0,receivedOf(line)-(reportTotals(r,true,g).get(p)||0));
+      if(q<0||delta>0&&q>max)return;
+      g.parts.set(p,q);g.done=false;update();saveLocationDraft();
+      const mark=reportLines.querySelector('[data-location-mark="'+g.position+'"]');
+      if(mark){mark.textContent='○';mark.classList.remove('done');}
+      updateLocationProgress();
+    }
+    minus.addEventListener('click',()=>change(-1));plus.addEventListener('click',()=>change(1));
+    wrap.append(minus,count,plus);update();return wrap;
+  }
+  function updateLocationProgress(){
+    const r=locationReport;if(!r)return;
+    const n=r.items.filter(g=>g.done).length;
+    const label=reportLines.querySelector('.crew-location-progress');
+    if(label)label.textContent='Zatwierdzono '+n+' / '+r.items.length;
+    reportButton.disabled=r.step==='locations'&&(!r.items.every(g=>g.done)||r.data.route.requiresOfficeReview);
+  }
+  function renderLocationReport(){
+    const r=locationReport;if(!r)return;
+    const heading=reportForm.querySelector('.crew-report-heading');
+    const commentBox=reportForm.querySelector('.crew-report-comment');
+    reportLines.replaceChildren();reportButton.hidden=false;
+    const locationStep=r.step==='locations';
+    heading.querySelector('strong').textContent=locationStep?'ROZLICZENIE LOKALIZACJI':'ROZLICZENIE ZWROTÓW';
+    heading.querySelector('small').textContent=locationStep?'Potwierdź faktyczne zużycie na każdej lokalizacji.':'Wskaż miejsce zwrotu pozostałych części.';
+    commentBox.hidden=locationStep;
+    if(r.data.route.requiresOfficeReview){
+      reportLines.append(el('p','crew-pickup-update-notice','Biuro musi najpierw wyjaśnić rozbieżności w odbiorze. Możesz przygotować szkic raportu.'));
+    }
+    if(locationStep){
+      reportButton.textContent='Przejdź do rozliczenia zwrotów';
+      reportLines.append(el('div','crew-location-progress'));
+      for(const g of r.items){
+        const card=el('section','crew-location-card');
+        const head=el('button','crew-location-head');head.type='button';
+        const mark=el('span','crew-location-mark'+(g.done?' done':''),g.done?'✓':'○');
+        mark.dataset.locationMark=String(g.position);
+        head.append(mark,el('strong','',g.locationCode||('Lokalizacja '+g.position)),el('span','crew-location-chevron',r.opened===g.position?'⌃':'⌄'));
+        head.setAttribute('aria-expanded',String(r.opened===g.position));
+        head.addEventListener('click',()=>{if(!busy){r.opened=r.opened===g.position?null:g.position;renderLocationReport();}});
+        card.append(head);
+        if(r.opened===g.position){
+          const body=el('div','crew-location-body');
+          for(const [p] of g.parts){
+            const line=r.rows.get(p),row=el('div','crew-pickup-line is-compact');
+            row.append(el('strong','crew-pickup-name',line.partName||line.partCode||'Część'),locationUsageStepper(r,g,p));body.append(row);
+          }
+          const available=[...r.rows].filter(([p,line])=>!g.parts.has(p)&&receivedOf(line)>0);
+          if(available.length){
+            const select=el('select','crew-location-add');
+            const placeholder=el('option','','+ Dodaj inną część z trasy');placeholder.value='';select.append(placeholder);
+            for(const [p,line] of available){const option=el('option','',line.partName||line.partCode||'Część');option.value=String(p);select.append(option);}
+            select.addEventListener('change',()=>{if(busy||!select.value)return;g.parts.set(Number(select.value),0);g.done=false;saveLocationDraft();renderLocationReport();});
+            body.append(select);
+          }
+          const confirm=el('button','btn btn-outline crew-location-confirm','Zatwierdź lokalizację');confirm.type='button';
+          confirm.addEventListener('click',()=>{
+            if(busy)return;
+            if(!groupFits(r,g)){error('Zużycie przekracza dostępne części. Popraw ilości w tej lokalizacji.');return;}
+            error();g.done=true;r.opened=r.items.find(x=>!x.done)?.position??null;saveLocationDraft();renderLocationReport();
+          });
+          body.append(confirm);card.append(body);
+        }
+        reportLines.append(card);
+      }
+      updateLocationProgress();
+    }else{
+      reportButton.textContent='Zakończ trasę';
+      reportButton.disabled=Boolean(r.data.route.requiresOfficeReview);
+      const backTo=el('button','btn btn-outline crew-location-confirm','← Wróć do lokalizacji');backTo.type='button';
+      backTo.addEventListener('click',()=>{if(!busy){r.step='locations';renderLocationReport();}});
+      reportLines.append(backTo);
+      const totals=reportTotals(r);
+      let count=0;
+      for(const [p,line] of r.rows){
+        const left=receivedOf(line)-(totals.get(p)||0);
+        if(left<=0)continue;count++;
+        const row=el('section','crew-location-return');
+        const head=el('div','crew-location-return-head');
+        head.append(el('strong','',line.partName||line.partCode||'Część'),el('b','',left+' szt.'));
+        row.append(head);
+        const choices=el('div','crew-location-destinations');
+        for(const [value,label] of [['InPost','InPost'],['Magazyn Tychy','Tychy'],['Samochód','Samochód']]){
+          const button=el('button','crew-location-destination',label);button.type='button';
+          button.classList.toggle('selected',r.destinations.get(p)===value);
+          button.setAttribute('aria-pressed',String(r.destinations.get(p)===value));
+          button.addEventListener('click',()=>{if(busy)return;r.destinations.set(p,value);saveLocationDraft();
+            for(const b of choices.children){b.classList.toggle('selected',b===button);b.setAttribute('aria-pressed',String(b===button));}
+          });choices.append(button);
+        }
+        row.append(choices);reportLines.append(row);
+      }
+      if(!count)reportLines.append(el('p','crew-location-empty','Wszystkie części zostały wykorzystane. Brak zwrotów.'));
+    }
+  }
+  function locationReportPayload(r){
+    if(!r.items.every(g=>g.done))return null;
+    const totals=reportTotals(r),lines=[];
+    for(const [p,line] of r.rows){
+      const used=totals.get(p)||0,returned=receivedOf(line)-used;
+      if(!cleanNumber(used)||!cleanNumber(returned))return null;
+      const returnLocation=returned?r.destinations.get(p)||'':'';
+      if(returned&&!returnLocation)return null;
+      lines.push({position:p,used,returned,returnLocation});
+    }
+    return {lines,locations:r.items.map(g=>({position:g.position,parts:[...g.parts].map(([linePosition,quantity])=>({linePosition,quantity}))}))};
+  }
+  function showReport(data){
+    locationReport=null;
+    const groups=(data.locationPlan?.locations||[]).filter(g=>Number(g.position)>0);
+    if(groups.length){showLocationReport(data,groups);return;}
+    const lines=data.lines;
+    reportForm.querySelector('.crew-report-heading strong').textContent='RAPORT KOŃCOWY ZDAWCZY';
+    reportForm.querySelector('.crew-report-heading small').textContent='Wpisz ilości zwrócone. Zużycie zostanie obliczone automatycznie.';
+    reportForm.querySelector('.crew-report-comment').hidden=false;
+    reportButton.hidden=false;
+    reportButton.textContent='Zdaj raport z wykorzystanych części';
     reportLines.replaceChildren();
     reportComment.value='';
     routeScreen.classList.add('is-report');
@@ -301,7 +484,8 @@
       for(const [value,label] of [
         ['','Wybierz miejsce zwrotu'],
         ['Magazyn Tychy','Magazyn Tychy'],
-        ['InPost','InPost']
+        ['InPost','InPost'],
+        ['Samochód','Samochód']
       ]){
         const option=el('option','',label);
         option.value=value;place.append(option);
@@ -407,7 +591,7 @@
       routeMeta.textContent=dateLabel(route.routeDate)+' · '+statusLabel(route);
       detail.hidden=false;
       if(origin==='action'&&route.pendingPickup)showPickup(data);
-      else if(origin==='action'&&route.pendingReport)showReport(data.lines);
+      else if(origin==='action'&&route.pendingReport)showReport(data);
       else showReadOnly(data);
     }catch(e){if(token===sequence)error(e.message);}
   }
@@ -570,8 +754,20 @@
   async function submitReport(event){
     event.preventDefault();
     if(busy||!current?.route?.pendingReport||!user)return;
+    let usage=null;
+    if(locationReport){
+      if(locationReport.data.route.requiresOfficeReview){error('Poczekaj na weryfikację odbioru w Office.');return;}
+      if(locationReport.step==='locations'){
+        if(!locationReport.items.every(g=>g.done)||[...reportTotals(locationReport)].some(([p,q])=>q>receivedOf(locationReport.rows.get(p)))){
+          error('Potwierdź wszystkie lokalizacje i sprawdź sumę zużycia.');return;
+        }
+        error();locationReport.step='returns';renderLocationReport();return;
+      }
+      usage=locationReportPayload(locationReport);
+      if(!usage){error('Sprawdź ilości i wybierz miejsce dla każdej pozostałej części.');return;}
+    }
     const fields=[...reportLines.querySelectorAll('[data-field]')];
-    const lines=payload(fields);
+    const lines=usage?usage.lines:payload(fields);
     if(!lines||lines.length!==current.lines.length){
       error('Sprawdź ilości zużyte i zwrócone.');return;
     }
@@ -605,8 +801,9 @@
       const route=current.route;
       await request('POST',path,{
         action:'submitReport',id:route.id,revision:route.revision,
-        lines,comment:reportComment.value.trim()
+        lines,comment:reportComment.value.trim(),...(usage?{locations:usage.locations}:{})
       });
+      if(locationReport){try{localStorage.removeItem(locationReport.draftKey);}catch{}locationReport=null;}
       active=active.filter(r=>r.id!==route.id);
       renderTile();
       current=null;screen='home';hideScreen?.();
@@ -623,6 +820,7 @@
   });
   pickupForm.addEventListener('submit',submitPickup);
   reportForm.addEventListener('submit',submitReport);
+  reportComment.addEventListener('input',saveLocationDraft);
   reportConfirmCancel.addEventListener('click',()=>finishReportConfirmation(false));
   reportConfirmApprove.addEventListener('click',()=>finishReportConfirmation(true));
   reportConfirmDialog.addEventListener('cancel',event=>{
