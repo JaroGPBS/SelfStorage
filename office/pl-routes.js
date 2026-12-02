@@ -12,6 +12,7 @@
   let photoZoomFactor=1;
   let rawAiText=''; // Current unsaved AI response, never sent to D1/R2.
   let recognitionSequence=0;
+  let routeReviewTimer=null;
   let photoRecognitionBusy=false;
   let editingRouteId=null; // Existing route opened for corrections before team confirmation.
   let editingRouteRevision=0;
@@ -160,6 +161,32 @@
       partRows().forEach(hidePartSuggestions);
     }
   }
+  function resetRouteReview(){
+    clearTimeout(routeReviewTimer);
+    routeReviewTimer=null;
+    const dialog=byId('plRouteReviewDialog');
+    if(dialog.open)dialog.close();
+    byId('plRouteReviewNotice').hidden=true;
+  }
+  function dismissRouteReview(){
+    clearTimeout(routeReviewTimer);
+    routeReviewTimer=null;
+    const dialog=byId('plRouteReviewDialog');
+    if(dialog.open)dialog.close();
+    if(byId('plRouteDialog').open)byId('plRouteReviewNotice').hidden=false;
+  }
+  function showRouteReview(){
+    resetRouteReview();
+    if(!byId('plRouteDialog').open)return;
+    const dialog=byId('plRouteReviewDialog');
+    try{
+      dialog.showModal();
+      routeReviewTimer=setTimeout(dismissRouteReview,2000);
+    }catch(error){
+      // A failure to display the modal must never hide the review reminder.
+      byId('plRouteReviewNotice').hidden=false;
+    }
+  }
   function clearPhoto(){
     resetRawAiCopy();
     recognitionSequence++;
@@ -181,7 +208,7 @@
     byId('plRoutePhotoPreview').style.removeProperty('width');
     byId('plRouteAiStatus').textContent='';
     byId('plRouteAiStatus').className='pl-route-ai-status';
-    byId('plRouteReviewNotice').hidden=true;
+    resetRouteReview();
     byId('plRouteSubmit').disabled=busy;
   }
   const partRows=()=>[...byId('plRouteParts').querySelectorAll('.pl-route-part-row')];
@@ -911,7 +938,7 @@
     mainRouteCrop.lock(true);
     setOcrReading(true);
     photoAiStatus('');
-    let completed=false;
+    let completed=false,reviewRequired=false;
     try{
       const prepared=await mainRouteCrop.prepareFragments(file);
       if(recognitionSequence!==seq)return;
@@ -931,7 +958,7 @@
       const usageText='\nAI: '+(usage.passes||1)+'/'+(usage.attemptedPasses||1)+' odczytów'+(Number.isFinite(usage.estimatedNeurons)?' · ok. '+Math.round(usage.estimatedNeurons)+' neuronów.':' · brak pełnego oszacowania neuronów.');
       const applied=savedRouteId?false:await applyRecognizedRoute(result,seq);
       if(recognitionSequence!==seq||!byId('plRouteDialog').open)return;
-      if(applied)byId('plRouteReviewNotice').hidden=false;
+      reviewRequired=Boolean(applied);
       photoAiStatus(applied?'Rozpoznano '+(result.locations||[]).length+' lokalizacji. Dopasowano '+applied.matched+' pozycji części do katalogu.'+
         (applied.unmatched?' Do sprawdzenia: '+applied.unmatched+'.':'')+
         (applied.catalogueUnavailable?' Nie udało się pobrać katalogu.':'')+
@@ -952,13 +979,14 @@
         mainRouteCrop.lock(false);
         if(completed){
           showPhotoViewer();
+          if(reviewRequired)showRouteReview();
         }else byId('plRouteCropRead').disabled=busy||!mainRouteCrop.ready;
       }
     }
   }
   async function selectedPhoto(){
     resetRawAiCopy();
-    byId('plRouteReviewNotice').hidden=true;
+    resetRouteReview();
     const file=byId('plRoutePhoto').files?.[0];
     const seq=++recognitionSequence;
     photoRecognitionBusy=false;photoAwaitingCrop=false;
@@ -2520,6 +2548,11 @@
     if(file)recognizeRoutePhoto(file,recognitionSequence);
   });
 
+  byId('plRouteReviewClose').addEventListener('click',dismissRouteReview);
+  byId('plRouteReviewDialog').addEventListener('cancel',event=>{
+    event.preventDefault();
+    dismissRouteReview();
+  });
   byId('plRouteCopyAi').addEventListener('click',copyRawAiResult);
   byId('plRoutePhotoPick').addEventListener('click',()=>byId('plRoutePhoto').click());
   byId('plRoutePhoto').addEventListener('change',selectedPhoto);
