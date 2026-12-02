@@ -980,6 +980,14 @@
     if(routeReturnPending){routeReturnMessage('Najpierw ponów zapis tego przyjęcia.',true);return;}
     resetRouteReturn();subview('warehouseHome');
   });
+  byId('routeReturnNumber').addEventListener('input',event=>{
+    const input=event.currentTarget;
+    const value=input.value.toUpperCase();
+    if(value===input.value)return;
+    const start=input.selectionStart,end=input.selectionEnd;
+    input.value=value;
+    if(start!==null&&end!==null)input.setSelectionRange(start,end);
+  });
   byId('routeReturnSearch').addEventListener('submit',async event=>{
     event.preventDefault();
     if(routeReturnBusy||routeReturnPending||state.warehouse?.id!=='PL-TYCHY')return;
