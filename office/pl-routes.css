@@ -1543,3 +1543,17 @@ dialog.pl-route-review-dialog::backdrop{background:rgba(15,23,35,.58)}
 
 /* Verified quantity retains an understated pencil; resolved warnings become green checks. */
 .pl-routes-table .pl-route-quantity-icon.is-verified,.pl-routes-toolbar .pl-route-icon-legend-entry.is-verified svg{color:#64748b}
+
+/* Office route entry: keep the index width, reduce name by 40% and quantity
+   by about half, with all columns packed against the left edge.
+   A 58px quantity minimum preserves room for the existing steppers. */
+@media(min-width:1051px){
+  #plRouteDialog .pl-route-part-row,
+  #plRouteDialog .pl-route-parts-columns{
+    grid-template-columns:minmax(0,calc(14.02% - 7.43px)) minmax(0,calc(42.07% - 22.30px)) minmax(58px,calc(7.93% - 4.20px)) 32px;
+    column-gap:7px;
+    justify-content:start;
+  }
+  #plRouteDialog .pl-route-part-quantity{margin-right:0}
+  #plRouteDialog .pl-route-edit-fields input[data-pl-route-part-quantity]:not([type=file]):not([type=checkbox]){padding-right:20px;padding-left:4px}
+}
