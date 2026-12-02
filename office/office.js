@@ -1783,7 +1783,7 @@ async function loadStocks(warehouseId){
 }
 function sortedFiltered(rows){
   const q=state.search.toLocaleLowerCase('pl').trim();
-  const result=rows.filter(p=>!q||[p.sap_number,p.name].some(s=>String(s||'').toLocaleLowerCase('pl').includes(q)));
+  const result=rows.filter(p=>!q||[p.sap_number,p.name,p.mainName].some(s=>String(s||'').toLocaleLowerCase('pl').includes(q)));
   return result.sort((a,b)=>(state.sortReverse?-1:1)*String(a.name||'').localeCompare(String(b.name||''),'pl',{sensitivity:'base'}));
 }
 function quantity(value){return value===null||value===undefined?'<span class="stock-unknown">—</span>':Number(value)===0?'<span class="stock-zero">0</span>':escapeHtml(value);}
@@ -1827,6 +1827,9 @@ function belleStockParts(parts){
 let belPartCorrectionRows=null,belPartCorrectionContext=null,belPartCorrectionBusy=false;
 function belCanCorrectPart(){return belTestOwner()&&isBellevilleStock()&&state.stockTab==='parts'&&Boolean(belTestData?.documents?.some(d=>d.direction==='PZ'&&d.historical));}
 function drawStocks(parts,warehouseId){
+  if(warehouseId==='PL-TYCHY'&&!state.preview){
+    parts=parts.map(p=>p.stock_display_name?{...p,mainName:p.name,name:p.stock_display_name}:p);
+  }
   if(isBellevilleStock()){belPartCorrectionRows={user:state.user,scope:partScope(),parts,warehouseId};parts=belleStockParts(parts);}
   const compactBelleville=inlineStockParts();
   const filtered=sortedFiltered(parts);
@@ -2915,7 +2918,9 @@ function cellButton(label,id,expanded){
     (expanded?'Ukryj':'Pokaż '+label)+' <span aria-hidden="true">'+(expanded?'⌃':'⌄')+'</span></button>';
 }
 function drawNokStock(){
-  const data=sortedFiltered(state.nokParts||[]);
+  const parts=state.nokParts||[];
+  const data=sortedFiltered(state.warehouse==='PL-TYCHY'
+    ?parts.map(p=>p.stock_display_name?{...p,mainName:p.name,name:p.stock_display_name}:p):parts);
   const rows=data.map(p=>'<tr>'+
     '<td>'+escapeHtml(p.sap_number||'—')+'</td>'+
     '<td><span class="office-nok-name">'+escapeHtml(p.name)+' <strong>NOK</strong></span></td>'+
@@ -5186,6 +5191,8 @@ async function openPart(id){
     }
     if(isBellevilleStock()){const stock=belTestData?.parts.find(x=>x.key==='PART:'+id);p.quantity=belTestData?(stock?stock.quantity:0):null;}
     state.labelPart=p;
+    const displayName=inline&&warehouse==='PL-TYCHY'&&!state.preview
+      ?(state.partsCache.get(warehouse)?.find(item=>item.id===id)?.stock_display_name||p.name):p.name;
     const amount=p.quantity;
     const uploadedPhoto=Boolean(Number(p.has_photo));
     const photoSrc=virtualFrench
@@ -5200,7 +5207,7 @@ async function openPart(id){
     const deliveryQuantity=payload.delivery?'Przyjęto '+escapeHtml(payload.delivery.quantity)+' szt.':'Brak danych';
     body.innerHTML=
       '<div class="kicker">KARTA CZĘŚCI</div>'+
-      '<h2 id="'+heading+'">'+escapeHtml(p.name)+'</h2>'+
+      '<h2 id="'+heading+'">'+escapeHtml(displayName)+'</h2>'+
       '<p class="muted part-sap-line">Indeks SAP: '+escapeHtml(p.sap_number||'—')+'</p>'+
       '<div class="part-detail-layout">'+
         '<div class="part-photo-section">'+photo+'</div>'+
