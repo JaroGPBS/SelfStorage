@@ -1134,11 +1134,11 @@ function renderMenu(){
       items+
       (showAggregate?aggregateButton()+vehicleButton('FR'):'')+
       (showOperations?marketOperations(country):'')+
-      (country==='PL'?'<div class="office-pl-country-actions">'+vehicleButton('PL')+'</div>':'')+'</div></div>';
+      (country==='PL'&&pl.length?'<div class="office-pl-country-actions">'+vehicleButton('PL')+'</div>':'')+'</div></div>';
   };
   // Do not reveal the Poland section to FR-only users. The server already
   // filtered state.warehouses by live per-user market settings.
-  const plSection=pl.length?group('PL',pl.map(renderPolishWarehouse).join(''),false,false):'';
+  const plSection=state.user?.markets?.PL?group('PL',pl.map(renderPolishWarehouse).join(''),false,false):'';
 
   const frItems=[],boxItems=[],bovisItems=[];
   const pushFrench=(label,key,realId='')=>{
@@ -1174,9 +1174,9 @@ function renderMenu(){
   }
   if(boxItems.length)frItems.push(boxesMenu(boxItems));
   if(bovisItems.length)frItems.push(bovisMenu(bovisItems));
-  const hasFrance=canPreviewFrance||frItems.length>0;
+  const hasFrance=Boolean(state.user?.markets?.FR);
   $('warehouseMenu').innerHTML=plSection+
-    (hasFrance?group('FR',frItems.join(''),true,false):'');
+    (hasFrance?group('FR',frItems.join(''),canPreviewFrance||frItems.length>0,false):'');
   for(const el of document.querySelectorAll('#sidebar [data-warehouse],#sidebar [data-preview-warehouse],#sidebar [data-fr-warehouse-toggle],#sidebar [data-fr-stock],#sidebar [data-fr-operation],#sidebar [data-belleville-service],#sidebar [data-belleville-orders],#sidebar [data-belleville-carriers],#sidebar [data-market-vehicles],#sidebar [data-view],#sidebar [data-pl-warehouse],#sidebar [data-aggregate-market],#sidebar [data-bovis-toggle],#sidebar [data-pl-warehouse-toggle],#sidebar [data-pl-routes-toggle],#sidebar [data-pl-routes-tab]')){
     const isReal=state.view==='stocks'&&!state.preview&&el.dataset.warehouse===state.warehouse;
     const isPreview=Boolean(state.preview)&&(
@@ -1696,9 +1696,12 @@ function setModuleCategory(category){
 function selectView(view,warehouse,focusDocument=null){
   resetInlinePart();
   const targetWarehouse=warehouse||state.warehouse;
-  if(view==='plRoutes')++state.requestId;
-  // Real box data follows the same five-minute cache as other stocks.
-  const french=warehouse?realWarehouse(warehouse)?.country_code==='FR':
+  if(view==='plRoutes'){
+    if(!state.user?.markets?.PL)return;
+    ++state.requestId;state.preview=null;
+  }
+  // Routes are a market-level view, not a warehouse operation.
+  const french=view==='plRoutes'?false:warehouse?realWarehouse(warehouse)?.country_code==='FR':
     Boolean(state.preview)||realWarehouse(targetWarehouse)?.country_code==='FR';
   const realBoxDocuments=['pz','wz'].includes(view)&&
     ['FR-TOULOUSE','FR-PARIS'].includes(targetWarehouse)&&
@@ -1720,7 +1723,7 @@ function selectView(view,warehouse,focusDocument=null){
   $('sidebar').classList.remove('open');renderMenu();
   const titles={stocks:'Stany magazynowe',aggregate:'Zestawienie zbiorcze',pz:'Przyjęcia',wz:'Wydania',nok:'Części niekompletne / uszkodzone',inventories:'Inwentaryzacje',vehicles:'Stany samochodowe',labels:'Drukowanie etykiet',plRoutes:'Trasy'};
   const descriptions={nok:'Oddzielne stany części niekompletnych / uszkodzonych (NOK).',aggregate:'Porównanie stanów części pomiędzy magazynami.',pz:'Historia przyjęć i dostaw magazynowych.',wz:'Historia wydań magazynowych.',inventories:'Historia inwentaryzacji i bilanse.',vehicles:'Ewidencja części na samochodach serwisowych.',labels:'Wybierz części i wydrukuj dwie etykiety na kartce A4.',plRoutes:'Rozliczenia tras montażowych – Polska.'};
-  const market=view==='aggregate'?'FR':realWarehouse(state.warehouse)?.country_code;
+  const market=view==='plRoutes'?'PL':view==='aggregate'?'FR':realWarehouse(state.warehouse)?.country_code;
   const marketName=market==='FR'?'FRANCJA':'POLSKA';
   const routeTitles={list:'Aktualne trasy',balance:'Bilans części',history:'Historia tras'};
   const title=view==='plRoutes'?(routeTitles[state.plRoutesTab]||'Aktualne trasy'):
@@ -5735,7 +5738,7 @@ document.addEventListener('click',async e=>{
     }
     const warehouse=state.warehouses.find(w=>w.country_code==='PL'&&w.id===state.warehouse)||
       state.warehouses.find(w=>w.country_code==='PL');
-    if(warehouse){
+    if(state.user?.markets?.PL){
       state.plRoutesExpanded=true;
       state.warehouseMenus.PL=true;
       if(state.view==='plRoutes'){
@@ -5743,7 +5746,7 @@ document.addEventListener('click',async e=>{
         renderMenu();
       }else{
         state.plRoutesTab='list';
-        selectView('plRoutes',warehouse.id);
+        selectView('plRoutes',warehouse?.id);
       }
     }
     return;
@@ -5754,11 +5757,11 @@ document.addEventListener('click',async e=>{
     if(!['list','balance','history'].includes(selected))return;
     const warehouse=state.warehouses.find(w=>w.country_code==='PL'&&w.id===state.warehouse)||
       state.warehouses.find(w=>w.country_code==='PL');
-    if(warehouse){
+    if(state.user?.markets?.PL){
       state.plRoutesExpanded=true;
       state.plRoutesTab=selected;
       state.warehouseMenus.PL=true;
-      selectView('plRoutes',warehouse.id);
+      selectView('plRoutes',warehouse?.id);
     }
     return;
   }
@@ -6104,7 +6107,7 @@ $('loginForm').addEventListener('submit',async e=>{
     const response=await fetch('/api/pl/auth',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'login',pin:$('pin').value})});
     const payload=await response.json().catch(()=>({}));
     if(!response.ok||!payload.ok)throw Error(payload.error||'Nieprawidłowy PIN.');
-    if(!['ADMIN','KIEROWNIK','KOORDYNATOR','MAGAZYNIER','EKIPA'].includes(payload.user?.role)||!payload.user?.apps?.office)throw Error('Brak dostępu do panelu biurowego.');
+    if(!['ADMIN','KIEROWNIK','KOORDYNATOR','MAGAZYNIER'].includes(payload.user?.role)||!payload.user?.apps?.office)throw Error('Brak dostępu do panelu biurowego.');
     const rememberWanted=$('rememberMe').checked;
     const rememberResponse=await fetch('/api/office',{
       method:'POST',credentials:'same-origin',
