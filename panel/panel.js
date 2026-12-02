@@ -1381,28 +1381,29 @@
     finally{busy(button,false);}
   }
 
+  let routePartReviewMode=false;
   function renderRoutePartsTable(items){
     const table=document.createElement('table');
     table.className='route-parts-catalog-table';
     const head=table.createTHead().insertRow();
-    for(const name of ['NAZWA GŁÓWNA','ALIASY','INDEKS','']){
+    for(const name of (routePartReviewMode?['ODCZYT / NOWA NAZWA','ZGŁOSZONO','INDEKS','']:['NAZWA GŁÓWNA','ALIASY','INDEKS',''])){
       const th=document.createElement('th');
       th.textContent=name;head.append(th);
     }
     const body=table.createTBody();
     for(const part of items){
       const row=body.insertRow();
-      const aliases=td((part.aliases||[]).join(' · ')||'—');
+      const aliases=td(part.pending?(part.createdAt?formatTimestampPL(part.createdAt):'—'):((part.aliases||[]).join(' · ')||'—'));
       aliases.className='route-part-aliases';
       row.append(td(part.name||'—'),aliases,td(part.code||'—'));
       const actions=document.createElement('td');
       const button=document.createElement('button');
       button.type='button';button.className='btn mini ghost';
-      button.textContent='Edytuj';
+      button.textContent=part.pending?'Dopasuj':'Edytuj';
       button.addEventListener('click',()=>openRoutePartEditor(part));
       const remove=document.createElement('button');
       remove.type='button';remove.className='btn mini ghost route-part-delete';
-      remove.textContent='Usuń';
+      remove.textContent=part.pending?'Odrzuć':'Usuń';
       remove.addEventListener('click',()=>removeRoutePartFromList(part,remove));
       const controls=document.createElement('div');controls.className='route-part-actions';
       controls.append(button,remove);actions.append(controls);row.append(actions);
@@ -1413,7 +1414,9 @@
   function openRoutePartEditor(part=null){
     const form=$('routePartForm');form.reset();
     $('routePartId').value=part?.id||'';
-    $('routePartTitle').textContent=part?'Edytuj część':'Dodaj część';
+    $('routePartTitle').textContent=part?.pending?'Do sprawdzenia – '+part.name:part?'Edytuj część':'Dodaj część';
+    $('routePartSave').textContent=part?.pending?'Zatwierdź nową część':'Zapisz';
+    $('routePartMergeBtn').textContent=part?.pending?'Dopasuj i zapisz alias':'Scal z wybraną częścią';
     $('routePartName').value=part?.name||'';
     $('routePartCode').value=part?.code||'';
     $('routePartAliasesExisting').textContent=part?.aliases?.length?part.aliases.join(' · '):'Brak aliasów';
@@ -1429,7 +1432,7 @@
       initial.value='';initial.textContent='Wybierz docelową część…';
       select.append(initial);
       for(const other of state.records){
-        if(other.id===part.id)continue;
+        if(other.id===part.id||other.pending)continue;
         const option=document.createElement('option');
         option.value=other.id;
         option.textContent=other.name+(other.code?' · '+other.code:'');
@@ -1486,16 +1489,16 @@
   }
   async function seedRouteParts(){
     if(!await confirmAction({
-      title:'Dodać katalog startowy 04HP?',
-      description:'Sześć części z WZ 04HP i ich aliasy. Istniejące indeksy nie zostaną zmienione, a konflikty nazw nie będą scalane automatycznie.',
-      confirmLabel:'Dodaj katalog'
+      title:'Uporządkować katalog do sześciu części?',
+      description:'Zostaną dokładnie 6 głównych części z WZ 04HP. Równoważne zapisy zostaną połączone, pozostałe nazwy przeniesione do sprawdzenia. Ilości i dokumenty nie zmienią się.',
+      confirmLabel:'Uporządkuj katalog'
     }))return;
     const button=$('routePartSeedBtn');busy(button,true);
     try{
       const result=await post({action:'routePartSeed'});
       await refreshRouteParts();
-      const conflicts=result.conflicts||[];
-      message('Dodano części: '+result.added+', aliasów: '+result.aliasesAdded+'.'+(conflicts.length?' Do sprawdzenia / scalenia: '+conflicts.join(', '):''),conflicts.length?'info':'success');
+      routePartReviewMode=false;renderList();
+      message('Katalog: '+result.active+' części. Przeniesiono do sprawdzenia: '+result.reviewed+'.','success');
     }catch(error){message(error.message||'Nie udało się dodać katalogu startowego.','error');}
     finally{busy(button,false);}
   }
@@ -1547,14 +1550,22 @@
 
   function renderList() {
     const q=$('tableSearch').value.toLocaleLowerCase('pl').trim();
-    const matching=state.records.filter(row=>
+    const source=state.view==='routeParts'?state.records.filter(row=>Boolean(row.pending)===routePartReviewMode):state.records;
+    if(state.view==='routeParts'){
+      const count=state.records.filter(row=>row.pending).length;
+      $('routePartReviewBtn').textContent=routePartReviewMode?'Wróć do katalogu':'Do sprawdzenia ('+count+')';
+      $('routePartAddBtn').classList.toggle('hidden',routePartReviewMode);
+      $('routePartSeedBtn').classList.toggle('hidden',routePartReviewMode);
+      $('routePartImportBtn').classList.toggle('hidden',routePartReviewMode);
+    }
+    const matching=source.filter(row=>
       !q||Object.values(row).some(val=>String(val??'').toLocaleLowerCase('pl').includes(q))
     );
     const [columns,rows]=colsFor(state.view,matching);
     $('tableResults').replaceChildren();
     if(!matching.length) {
       const empty=document.createElement('div');empty.className='empty';
-      empty.textContent=state.records.length?'Nie znaleziono pasujących pozycji.':'Brak danych do wyświetlenia.';
+      empty.textContent=source.length?'Nie znaleziono pasujących pozycji.':state.view==='routeParts'&&routePartReviewMode?'Nie ma nazw do sprawdzenia.':'Brak danych do wyświetlenia.';
       $('tableResults').append(empty);
     }else $('tableResults').append(state.view==='routeParts'?renderRoutePartsTable(matching)
       :state.view==='users'?renderUsersTable(matching)
@@ -1565,7 +1576,7 @@
         :state.view==='vehicleParts'?renderVehiclePartsTable(matching)
         :buildTable(columns,rows,
           state.view==='movements'?matching.map(m=>overissueAmount(m)>0):[]));
-    $('tableFooter').textContent='Wyświetlono '+matching.length+' z '+state.records.length+' pozycji';
+    $('tableFooter').textContent='Wyświetlono '+matching.length+' z '+source.length+' pozycji';
   }
 
   async function loadWarehouses() {
@@ -1674,6 +1685,7 @@
 
   function showView(view) {
     if(!defs[view]||(view==='superAdmin'&&!state.isSuperAdmin))return;
+    if(state.view!==view)routePartReviewMode=false;
     state.view=view;
     // The top breadcrumb identifies the section; the duplicate large
     // heading was removed from every Admin tab.
@@ -1706,6 +1718,7 @@
     $('routePartAddBtn').classList.toggle('hidden',view!=='routeParts');
     $('routePartImportBtn').classList.toggle('hidden',view!=='routeParts');
     $('routePartSeedBtn').classList.toggle('hidden',view!=='routeParts');
+    $('routePartReviewBtn').classList.toggle('hidden',view!=='routeParts');
     $('vehicleAddPartBtn').classList.toggle('hidden',view!=='vehicleParts');
     $('boxAddPartBtn').classList.toggle('hidden',view!=='boxParts');
     $('showBoxWarehouseFormBtn').classList.toggle('hidden',
@@ -3145,6 +3158,7 @@
     $('routePartAddBtn').addEventListener('click',()=>openRoutePartEditor());
     $('routePartImportBtn').addEventListener('click',importRouteParts);
     $('routePartSeedBtn').addEventListener('click',seedRouteParts);
+    $('routePartReviewBtn').addEventListener('click',()=>{routePartReviewMode=!routePartReviewMode;$('tableSearch').value='';renderList();});
     $('routePartCancel').addEventListener('click',()=>$('routePartDialog').close());
     $('routePartForm').addEventListener('submit',saveRoutePart);
     $('routePartMergeBtn').addEventListener('click',mergeRoutePart);
