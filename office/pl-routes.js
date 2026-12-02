@@ -1429,8 +1429,10 @@
   let lastBalance=null, balanceArchiveMonth='';
   function balanceToolbar(data){
     if(data.stockAccess===false)return '';
-    const options=(data.archives||[]).map(a=>'<option value="'+html(a.month)+'"'+(balanceArchiveMonth===a.month?' selected':'')+'>'+html(a.month)+(data.demo?' (test)':'')+'</option>').join('');
-    return '<div class="pl-balance-toolbar"><label>Bilans: <select data-balance-month><option value="">Bieżący</option>'+options+'</select></label>'+
+    const items=[{month:'',label:'Bieżący'},...(data.archives||[]).map(a=>({month:a.month,label:a.month+(data.demo?' (test)':'')}))];
+    const current=items.find(a=>a.month===balanceArchiveMonth)||items[0];
+    const options=items.map(a=>'<button type="button" class="pl-balance-month-option" data-balance-month-option="'+html(a.month)+'"'+(current.month===a.month?' aria-current="true"':'')+'><span>'+html(a.label)+'</span>'+(current.month===a.month?'<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg>':'')+'</button>').join('');
+    return '<div class="pl-balance-toolbar"><div class="pl-balance-picker"><span>Bilans:</span><details class="pl-balance-month-menu"><summary aria-label="Wybierz bilans: '+html(current.label)+'"><span>'+html(current.label)+'</span><svg class="pl-balance-month-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary><div class="pl-balance-month-options">'+options+'</div></details></div>'+
       (data.demo&&routeContext()?.role==='ADMIN'&&!balanceArchiveMonth?'<button type="button" class="btn" data-balance-capture>Zapisz próbny bilans miesiąca</button>':'')+
       (data.archive?'<small>Zapis '+html(new Date(data.archive.capturedAt).toLocaleString('pl-PL',{timeZone:'Europe/Warsaw'}))+(data.archive.demo?' · dane testowe':'')+'</small>':
         data.demo?'<small>Tryb prezentacji · dane testowe</small>':'')+'</div>';
@@ -1466,8 +1468,13 @@
       status.textContent='Pozycje części w trasach: '+(data.trace||[]).length;
     }catch(error){if(seq===loadSeq){status.classList.add('is-error');status.textContent=error.message;}}
   };
-  byId('plRoutesTable').addEventListener('change',e=>{
-    if(e.target.matches('[data-balance-month]')&&routeContext()?.tab==='balance')void loadBalanceMonth(e.target.value);
+  document.addEventListener('click',e=>{
+    const menu=byId('plRoutesTable')?.querySelector('.pl-balance-month-menu[open]');
+    if(menu&&!menu.contains(e.target))menu.open=false;
+  });
+  byId('plRoutesTable').addEventListener('keydown',e=>{
+    const menu=e.target.closest('.pl-balance-month-menu[open]');
+    if(menu&&e.key==='Escape'){e.preventDefault();menu.open=false;menu.querySelector('summary')?.focus();}
   });
   function signedBalance(value){
     if(value===null||value===undefined)return '—';
@@ -1475,7 +1482,7 @@
   }
   function balanceTable(parts,period={}){
     if(!parts.length)return '<div class="pl-routes-empty">Brak ruchów części w bilansie.</div>';
-    const headings=['Indeks MG','Nazwa części','Stan pocz.','Pobrano z InPost','Dostawy','Wykorzystano','Zwrot InPost','W trasach','Wydano z Tychów','Stan oczekiwany','Stan Tychy','Różnica'];
+    const headings=['Indeks GPBS','Nazwa części','Stan pocz.','Pobrano z InPost','Dostawy','Wykorzystano','Zwrot InPost','W trasach','Wydano z Tychów','Stan oczekiwany','Stan Tychy','Różnica'];
     const head='<table class="pl-route-balance-table"><thead><tr>'+
       headings.map(name=>'<th scope="col">'+html(name)+'</th>').join('')+'</tr></thead><tbody>';
     const rows=parts.map(part=>{
@@ -2979,6 +2986,14 @@
     }
   }
   byId('plRoutesTable').addEventListener('click',e=>{
+    const monthOption=e.target.closest('[data-balance-month-option]');
+    if(monthOption&&routeContext()?.tab==='balance'){
+      const menu=monthOption.closest('.pl-balance-month-menu');
+      if(menu){menu.open=false;menu.querySelector('summary')?.focus();}
+      const month=monthOption.dataset.balanceMonthOption;
+      if(month!==balanceArchiveMonth)void loadBalanceMonth(month);
+      return;
+    }
     const sortButton=e.target.closest('[data-pl-route-sort]');
     if(sortButton&&routeContext()?.tab==='list'){
       const key=sortButton.dataset.plRouteSort;
