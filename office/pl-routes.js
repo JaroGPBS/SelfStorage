@@ -1297,7 +1297,12 @@
       '<th>Pozycje</th><th>Status</th><th>Dodał</th><th></th>'+
       '</tr></thead><tbody>';
     let previousWeek=null;
-    const rows=routes.map((item,index)=>{
+    // Always group newest ISO weeks first, even for cached or unordered responses.
+    // Stable sort preserves the existing status/date order within each week.
+    const sortedRoutes=[...routes].sort((a,b)=>
+      (routeWeekYear(b.routeDate)||0)-(routeWeekYear(a.routeDate)||0)||
+      (Number(routeWeekNumber(b.routeDate))||0)-(Number(routeWeekNumber(a.routeDate))||0));
+    const rows=sortedRoutes.map((item,index)=>{
       const status=statusInfo(item);
       const weekKey=String(routeWeekYear(item.routeDate))+'-'+
         String(routeWeekNumber(item.routeDate)).padStart(2,'0');
