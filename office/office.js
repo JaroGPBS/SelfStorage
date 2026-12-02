@@ -4497,7 +4497,7 @@ async function closeOfficeHelp(){
   $('officeHelpDialog').close();
 }
 function currentOfficeHelp(){
-  if(state.view==='home')return window.GPBSOfficeHelp?.home;
+  if(state.view==='plMarketHome')return window.GPBSOfficeHelp?.plMarketHome;
   if(isBellevilleStock()){
     const help=window.GPBSOfficeHelp;
     return state.stockTab==='parts'?help?.bellevilleStockParts:state.bellevilleModuleStatus==='sum'?help?.bellevilleStockSum:state.bellevilleModuleStatus==='nok'?help?.bellevilleStockNok:help?.bellevilleStockOk;
