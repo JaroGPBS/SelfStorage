@@ -2918,18 +2918,19 @@ function cellButton(label,id,expanded){
     (expanded?'Ukryj':'Pokaż '+label)+' <span aria-hidden="true">'+(expanded?'⌃':'⌄')+'</span></button>';
 }
 function drawNokStock(){
+  const compact=state.warehouse==='PL-TYCHY'&&!state.preview;
   const parts=state.nokParts||[];
   const data=sortedFiltered(state.warehouse==='PL-TYCHY'
     ?parts.map(p=>p.stock_display_name?{...p,mainName:p.name,name:p.stock_display_name}:p):parts);
   const rows=data.map(p=>'<tr>'+
     '<td>'+escapeHtml(p.sap_number||'—')+'</td>'+
-    '<td><span class="office-nok-name">'+escapeHtml(p.name)+' <strong>NOK</strong></span></td>'+
-    '<td>'+escapeHtml(p.part_number||'—')+'</td>'+
+    '<td>'+(compact?escapeHtml(p.name):'<span class="office-nok-name">'+escapeHtml(p.name)+' <strong>NOK</strong></span>')+'</td>'+
+    (compact?'':'<td>'+escapeHtml(p.part_number||'—')+'</td>')+
     '<td class="num">'+quantity(p.quantity)+'</td></tr>').join('');
   $('tableArea').innerHTML=wrapTable([
-    {label:'Indeks SAP'},{label:'Nazwa części'},{label:'Indeks magazynowy'},
+    {label:'Indeks SAP'},{label:'Nazwa części'},...(compact?[]:[{label:'Indeks magazynowy'}]),
     {label:'Stan NOK',numeric:true}
-  ],rows)||'<div class="empty">Brak części niekompletnych w tym magazynie.</div>';
+  ],rows,compact?'tychy-nok-table':'')||'<div class="empty">Brak części niekompletnych w tym magazynie.</div>';
   $('tableFooter').textContent=data.length+' pozycji NOK';
   noteSearch(data.length,(state.nokParts||[]).length,'częściach');
 }
@@ -3163,8 +3164,70 @@ function drawFrBoxMovements(){
   $('searchNote').classList.toggle('hidden',!query);
   $('searchNote').textContent=query?'Wyszukiwanie wizyt: '+visible.length+' wyników.':'';
 }
+function tychPzParty(d){
+  const party=partyParts(d.counterparty,d.registration_plate);
+  if(!Number(d.is_route_return))return {route:'—',party:party.name,plate:party.plate,type:'Dostawa'};
+  const snapshot=party.name.match(/^TRASA\s+(.+?)\s*\/\s*EKIPA\s*(.*)$/i);
+  return {route:snapshot?.[1]||d.route_number||'—',party:snapshot?.[2]||d.route_crew||'—',plate:party.plate,type:'Zwrot z trasy'};
+}
+const tychPzCommentDrafts=new Map();
+let tychPzCommentBusy=false;
+function tychPzCommentKey(id){return String(state.user?.id||'')+':'+id;}
+function drawTychyPzDetails(d,details,note,link){
+  const history=Array.isArray(d.office_comments)?d.office_comments:[];
+  const id=escapeHtml(d.id);
+  const draft=tychPzCommentDrafts.get(tychPzCommentKey(d.id));
+  const comments=history.map(c=>'<div class="tychy-pz-added-comment"><strong>'+escapeHtml(c.worker||'—')+' · '+escapeHtml(formatTimestampPzComment(c.date))+'</strong><p>'+escapeHtml(c.comment)+'</p></div>').join('');
+  return '<div class="tychy-pz-detail"><div class="tychy-pz-parts">'+details+'</div>'+
+    '<div class="tychy-pz-notes"><h3>Komentarz magazyniera</h3>'+
+    (note?'<p class="tychy-pz-original-comment">'+escapeHtml(note)+'</p>':'<p class="muted">Brak komentarza.</p>')+
+    (history.length?'<h3>Dodatkowe komentarze</h3>'+comments:'')+
+    '<div class="tychy-pz-actions"><button type="button" class="doc-print-btn" data-pz-comment-open="'+id+'">Dodaj komentarz</button>'+
+    '<button type="button" class="doc-print-btn" data-doc-print="'+id+'" data-doc-direction="PZ">Wydrukuj PZ</button></div>'+
+    (draft?'<form class="tychy-pz-comment-form" data-pz-comment-form="'+id+'"><textarea name="comment" maxlength="500" required placeholder="Dodatkowy komentarz...">'+escapeHtml(draft.text)+'</textarea>'+
+      '<div class="tychy-pz-actions"><button type="button" class="doc-print-btn" data-pz-comment-cancel="'+id+'" '+(tychPzCommentBusy?'disabled':'')+'>Anuluj</button>'+
+      '<button class="doc-print-btn" type="submit" '+(tychPzCommentBusy?'disabled':'')+'>Zapisz komentarz</button></div></form>':'')+
+    link+'</div></div>';
+}
+function formatTimestampPzComment(value){
+  const raw=String(value||'');
+  const date=new Date(raw.includes('T')?raw:raw.replace(' ','T')+'Z');
+  return Number.isNaN(date.getTime())?raw:date.toLocaleString('pl-PL',{timeZone:'Europe/Warsaw',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'});
+}
+async function saveTychyPzComment(form){
+  if(tychPzCommentBusy||state.view!=='pz'||state.warehouse!=='PL-TYCHY'||state.preview)return;
+  const id=form.dataset.pzCommentForm,key=tychPzCommentKey(id),draft=tychPzCommentDrafts.get(key);
+  const comment=form.elements.comment.value.trim();
+  if(!draft||!comment||comment.length>500)return;
+  if(draft.sentText!==comment){draft.commentId='PL-PZC-'+crypto.randomUUID();draft.sentText=comment;}
+  draft.text=comment;
+  const user=state.user;
+  tychPzCommentBusy=true;form.querySelectorAll('button,textarea').forEach(el=>el.disabled=true);
+  try{
+    const response=await fetch('/api/office',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({action:'appendPzComment',warehouseId:'PL-TYCHY',id,commentId:draft.commentId,comment})});
+    const result=await response.json().catch(()=>({}));
+    if(!response.ok||!result.ok)throw Error(result.error||'Nie udało się zapisać komentarza.');
+    tychPzCommentDrafts.delete(key);
+    // Invalidate only document-list reads; keep the loaded receipt lines and stock.
+    ++officeCacheGeneration;
+    for(const k of officeReadCache.keys())if(k.includes('view=documents'))officeReadCache.delete(k);
+    for(const k of officeInFlight.keys())if(k.includes('view=documents'))officeInFlight.delete(k);
+    if(user===state.user&&state.view==='pz'&&state.warehouse==='PL-TYCHY'){
+      const d=state.docs.find(x=>x.id===id);
+      if(d){d.office_comments=[...(d.office_comments||[]).filter(c=>c.id!==result.comment.id),result.comment];}
+      markSynced();errorBanner('');
+    }
+  }catch(ex){
+    if(user===state.user)errorBanner(ex.message||'Nie udało się zapisać komentarza.');
+  }finally{
+    tychPzCommentBusy=false;
+    if(user===state.user&&state.view==='pz'&&state.warehouse==='PL-TYCHY')drawDocs();
+  }
+}
 function drawDocs(){
   const direction=state.view==='pz'?'PZ':'WZ';
+  const compactPz=direction==='PZ'&&state.warehouse==='PL-TYCHY'&&!state.preview;
   const opposite=direction==='PZ'?'WZ':'PZ';
   const docs=state.docs;
   const frenchBox=!state.preview&&['FR-TOULOUSE','FR-PARIS'].includes(state.warehouse);
@@ -3173,44 +3236,46 @@ function drawDocs(){
     const expanded=state.expanded===d.id;
     const related=Number(d.has_related||0)>0;
     const note=String(d.comment||'').trim();
-    const commentIndicator=note?'<span class="doc-comment-indicator" title="Dokument zawiera komentarz">✎ Komentarz</span>':'';
+    const commentIndicator=(note||d.office_comments?.length)?'<span class="doc-comment-indicator" title="Dokument zawiera komentarz">✎ Komentarz</span>':'';
     const actions='<div class="doc-row-actions">'+cellButton('części',d.id,expanded)+commentIndicator+
-      '<button type="button" class="doc-print-btn" data-doc-print="'+escapeHtml(d.id)+'" data-doc-direction="'+direction+'">Wydrukuj '+direction+'</button>'+
+      (compactPz?'':'<button type="button" class="doc-print-btn" data-doc-print="'+escapeHtml(d.id)+'" data-doc-direction="'+direction+'">Wydrukuj '+direction+'</button>')+
       '</div>';
     let expandedHtml='';
     if(expanded){
-      const details=drawDocLines(state.detailCache.get(direction+':'+d.id),direction);
+      const details=drawDocLines(state.detailCache.get(direction+':'+d.id),direction,compactPz);
       const link=related?'<div class="doc-related-link"><span>W tej samej wizycie wykonano również '+
         (direction==='PZ'?'wydanie.':'przyjęcie.')+'</span>'+
         '<button type="button" data-related-direction="'+opposite+'" data-related-session="'+escapeHtml(d.id)+'">Zobacz '+opposite+' →</button></div>':'';
       const commentHtml=note?'<div class="doc-comment-box"><strong>Komentarz '+direction+
         '</strong><p>'+escapeHtml(note)+'</p></div>':'';
-      expandedHtml='<tr class="receipt-expansion-row"><td colspan="5" class="receipt-expanded-cell">'+
-        '<div class="receipt-lines-anchor"><div class="receipt-lines-card">'+details+commentHtml+link+'</div></div></td></tr>';
+      expandedHtml='<tr class="receipt-expansion-row"><td colspan="'+(compactPz?7:5)+'" class="receipt-expanded-cell">'+
+        (compactPz?drawTychyPzDetails(d,details,note,link):'<div class="receipt-lines-anchor"><div class="receipt-lines-card">'+details+commentHtml+link+'</div></div>')+'</td></tr>';
     }
+    const party=compactPz?tychPzParty(d):null;
     return '<tr data-doc-id="'+escapeHtml(d.id)+'"'+(over?' class="warning-row"':'')+'>'+
       '<td>'+dateText(d.date)+'</td><td>'+isoWeek(d.date)+'</td>'+
-      '<td>'+partyHtml(d.counterparty,d.registration_plate)+'</td><td>'+escapeHtml(d.worker)+'</td>'+
+      (compactPz?'<td>'+escapeHtml(party.route)+'</td><td>'+partyHtml(party.party,party.plate)+'</td><td>'+escapeHtml(party.type)+'</td>':'<td>'+partyHtml(d.counterparty,d.registration_plate)+'</td>')+
+      '<td>'+escapeHtml(d.worker)+'</td>'+
       '<td class="doc-actions-cell">'+actions+'</td></tr>'+expandedHtml;
   }).join('');
   $('tableArea').innerHTML=wrapTable([
     {label:'Data'},{label:'Tydz.'},
-    {label:frenchBox?'Ekipa':direction==='PZ'?'Dostawca / Ekipa':'Odbiorca'},
+    ...(compactPz?[{label:'Trasa'},{label:'Dostawca / Ekipa'},{label:'Typ przyjęcia'}]:[{label:frenchBox?'Ekipa':direction==='PZ'?'Dostawca / Ekipa':'Odbiorca'}]),
     {label:frenchBox?'Operację wykonała':direction==='PZ'?'Przyjmował':'Wydawał'},
     {label:''}
-  ],rows)||'<div class="empty">Brak dokumentów.</div>';
+  ],rows,compactPz?'tychy-pz-table':'')||'<div class="empty">Brak dokumentów.</div>';
   $('tableFooter').textContent=docs.length+' dokumentów'+
     (state.docsMatched>docs.length?' · pokazano pierwsze '+docs.length:'');
   $('searchNote').classList.toggle('hidden',!state.search.trim());
   $('searchNote').textContent=state.search.trim()?
     'Znaleziono w '+state.docsMatched+' '+(direction==='PZ'?'dostawach':'wydaniach')+' z '+state.docsTotal+'.':'';
 }
-function drawDocLines(parts,direction){
+function drawDocLines(parts,direction,compactPz=false){
   if(!parts)return '<div class="loading">Wczytywanie pozycji...</div>';
-  const rows=parts.map(p=>'<tr><td>'+escapeHtml(p.sap_number||'—')+'</td><td>'+
+  const rows=parts.map(p=>'<tr><td>'+escapeHtml((compactPz?p.part_number:p.sap_number)||'—')+'</td><td>'+
     (p.nok?'<span class="office-nok-name">'+escapeHtml(p.name)+' <strong>NOK</strong></span>':escapeHtml(p.name))+
     '</td><td class="num">'+quantity(p.quantity)+'</td></tr>').join('');
-  return '<h3>'+ (direction==='PZ'?'Zawartość dostawy':'Wydane części')+'</h3>'+wrapTable([{label:'Indeks SAP'},{label:'Nazwa części'},{label:'Ilość',numeric:true}],rows);
+  return '<h3>'+ (compactPz?'Przyjęte części':direction==='PZ'?'Zawartość dostawy':'Wydane części')+'</h3>'+wrapTable([{label:compactPz?'Indeks MG':'Indeks SAP'},{label:'Nazwa części'},{label:'Ilość',numeric:true}],rows,compactPz?'tychy-pz-lines':'');
 }
 function printField(label,value,registrationPlate=null){
   const content=registrationPlate===null?escapeHtml(value||'—'):partyHtml(value,registrationPlate);
@@ -5348,6 +5413,17 @@ document.addEventListener('click',async e=>{
     return;
   }
   if(e.target.closest('[data-doc-print-close]')){closeDocumentPrint();return;}
+  const commentOpen=e.target.closest('[data-pz-comment-open]');
+  if(commentOpen&&state.view==='pz'&&state.warehouse==='PL-TYCHY'&&!state.preview){
+    if(tychPzCommentBusy)return;
+    const id=commentOpen.dataset.pzCommentOpen,key=tychPzCommentKey(id);
+    if(!tychPzCommentDrafts.has(key))tychPzCommentDrafts.set(key,{text:''});
+    drawDocs();$('tableArea').querySelector('.tychy-pz-comment-form textarea')?.focus();return;
+  }
+  const commentCancel=e.target.closest('[data-pz-comment-cancel]');
+  if(commentCancel&&state.view==='pz'&&state.warehouse==='PL-TYCHY'&&!tychPzCommentBusy){
+    tychPzCommentDrafts.delete(tychPzCommentKey(commentCancel.dataset.pzCommentCancel));drawDocs();return;
+  }
   const docPrint=e.target.closest('[data-doc-print]');
   if(docPrint){openDocumentPrint(docPrint.dataset.docPrint,docPrint.dataset.docDirection);return;}
   const related=e.target.closest('[data-related-session]');
@@ -5876,6 +5952,17 @@ $('tableArea').addEventListener('scroll',()=>{
     $('vehicleTopScroll').scrollLeft=$('tableArea').scrollLeft;
 });
 window.addEventListener('resize',syncVehicleTopScroll);
+$('tableArea').addEventListener('submit',e=>{
+  const form=e.target.closest('[data-pz-comment-form]');
+  if(form){e.preventDefault();void saveTychyPzComment(form);}
+});
+$('tableArea').addEventListener('input',e=>{
+  const form=e.target.closest('[data-pz-comment-form]');
+  if(form&&e.target.name==='comment'){
+    const draft=tychPzCommentDrafts.get(tychPzCommentKey(form.dataset.pzCommentForm));
+    if(draft)draft.text=e.target.value;
+  }
+});
 $('tableArea').addEventListener('change',e=>{
   if(e.target.id==='frVehicleHistorySearch'&&state.view==='vehicles'&&
      state.preview?.key==='vehicles'&&state.frVehicleDetailView==='history'&&state.frVehicleData){
