@@ -381,6 +381,7 @@
     try{
       const data=await request('GET',path+'?id='+encodeURIComponent(routeId));
       if(token!==sequence||user?.id!==id||screen!=='detail')return;
+      if(data.route?.id!==routeId)throw Error('Otrzymano dane innej trasy. Otwórz trasę ponownie.');
       current=data;
       const route=data.route;
       title.textContent='Trasa '+route.routeNumber;
