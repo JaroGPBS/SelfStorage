@@ -8,7 +8,10 @@
         <span>MAGAZYN / POLSKA</span>
       </div>
       <span class="market-badge">PL</span>
-      <span class="status-pill brand-active-status"><span class="status-dot"></span> Aktywny</span>
+      <div class="brand-status-stack">
+        <span id="plAppVersion" class="brand-app-version" aria-label="Wersja aplikacji"></span>
+        <span class="status-pill brand-active-status"><span class="status-dot"></span> Aktywny</span>
+      </div>
     </header>
 
     <div id="loadingScreen" class="panel loading" role="status" aria-live="polite">
@@ -93,7 +96,7 @@
 
       <section id="routeReturnScreen" hidden>
         <div class="tychy-return-header">
-          <button id="backFromRouteReturnButton" class="text-button back-button" type="button">← Wróć do magazynu</button>
+          <button id="backFromRouteReturnButton" class="text-button back-button" type="button">← Wróć</button>
           <h2 id="routeReturnTitle" class="section-title">Zwrot z trasy – Tychy</h2>
         </div>
         <form id="routeReturnSearch" class="tychy-return-search">
@@ -103,7 +106,7 @@
         <div id="routeReturnChoices"></div>
         <p id="routeReturnStatus" class="operation-status" role="status" hidden></p>
         <form id="routeReturnForm" hidden>
-          <strong id="routeReturnHeading"></strong>
+          <div id="routeReturnHeading"><span id="routeReturnWeek"></span><span id="routeReturnDate"></span></div>
           <div id="routeReturnLines"></div>
           <textarea id="routeReturnComment" aria-label="Komentarz do przyjęcia" maxlength="500" rows="2" placeholder="Komentarz..."></textarea>
           <button id="routeReturnSave" type="submit" class="btn btn-primary">Zatwierdź przyjęcie</button>
