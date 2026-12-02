@@ -217,7 +217,7 @@
   }
   const partRows=()=>[...byId('plRouteParts').querySelectorAll('.pl-route-part-row')];
   const locationGroups=()=>[...byId('plRouteParts').querySelectorAll('.pl-route-location-group')];
-  const partKey=value=>String(value??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[łŁ]/g,'l').toLowerCase().replace(/[.\s_]/g,'');
+  const partKey=value=>exactPartKey(value);
   function setLocationMode(value){
     locationMode=Boolean(value);
     byId('plRouteParts').classList.toggle('is-located',locationMode);
@@ -241,7 +241,7 @@
   const exactPartKey=value=>String(value??'').normalize('NFD')
     .replace(/[\u0300-\u036f]/g,'').replace(/[łŁ]/g,'l').toLowerCase()
     .replace(/(\d),(?=\d)/g,'$1.')
-    .replace(/(?<!\d)\.|\.(?!\d)|[\s_]/g,'');
+    .replace(/(?<!\d)[.,]|[.,](?!\d)|[\s_]/g,'');
   const catalogueSpellings=part=>[part.name,part.code,...(Array.isArray(part.aliases)?part.aliases:[])];
   function exactCatalogueMatch(name,catalogue){
     if(catalogue.truncated)return null;
@@ -337,6 +337,7 @@
     row.dataset.aiPosition=data.position||'';
     if(data.position)row.title='WZ, pozycja '+data.position+(data.review?' — do sprawdzenia':'');
     row.dataset.catalogPartId=data.catalogPartId||'';
+    row.dataset.rawPartName=data.rawPartName||'';
     row.dataset.catalogSelectedName=data.partName||'';
     row.dataset.catalogSelectedCode=data.partCode||'';
     row.querySelector('[data-pl-route-part-code]').value=data.partCode||'';
@@ -932,7 +933,7 @@
       const parts=group.parts.map(part=>{
         const match=exactCatalogueMatch(part.name,catalogue);
         if(match)matched++;else unmatched++;
-        return {partName:match?.name||part.name,partCode:match?.code||'',catalogPartId:match?.id||'',quantity:part.quantity,review:!match||part.review===true};
+        return {partName:match?.name||part.name,partCode:match?.code||'',catalogPartId:match?.id||'',rawPartName:part.name||'',quantity:part.quantity,review:!match||part.review===true};
       });
       addLocationGroup({locationCode:group.locationCode,additional:group.additional,workNotes:group.workNotes,parts,missing:!parts.length,fromOcr:true});
     }
@@ -1095,7 +1096,7 @@
         qtyInput.focus();
         throw Error(prefix+'wpisz prawidłową dodatnią ilość.');
       }
-      const line={partCode,partName,quantity,catalogPartId:row.dataset.catalogPartId||''};
+      const line={partCode,partName,quantity,catalogPartId:row.dataset.catalogPartId||'',rawPartName:row.dataset.rawPartName||''};
       if(locationMode){
         const info=groupInfo.get(row.closest('.pl-route-location-group'));
         if(!info)throw Error('Część nie ma przypisanej lokalizacji.');
@@ -1198,10 +1199,6 @@
           payload.baseRevision=editingRouteRevision;
         }
       }catch(error){errorMessage(error.message);return;}
-    }
-    if(!savedRouteId&&payload.locationMode){
-      const unmatched=[...new Set(payload.lines.filter(line=>!line.catalogPartId).map(line=>line.partName||line.partCode))];
-      if(unmatched.length&&!await window.GPBSDialogs.confirm('Nie wybrano części z katalogu: '+unmatched.join(', ')+'. Zapis może utworzyć nowe wpisy katalogowe. Czy nazwy i indeksy są poprawne?'))return;
     }
     if(!savedRouteId&&!await confirmRouteAction(editingRouteId
       ?'Czy na pewno wszystkie zmienione dane trasy są poprawne? Zapisać edycję?'
