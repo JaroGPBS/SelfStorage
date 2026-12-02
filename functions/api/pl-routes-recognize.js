@@ -3,7 +3,7 @@
 import {verifyWorkerSession,workerAuthReady,workerJson} from '../../lib/pl-worker-auth.js';
 import {verifyRememberSession} from '../../lib/pl-office-remember.js';
 import {readValidatedPhoto} from '../../lib/pl-r2-photos.js';
-import {listRouteParts,normalizeRoutePart} from '../../lib/pl-route-parts.js';
+import {listRoutePartsWithAliases,normalizeRoutePart} from '../../lib/pl-route-parts.js';
 
 const ROLES=new Set(['ADMIN','KIEROWNIK','KOORDYNATOR']);
 const AI_MODEL='@cf/cloudflare/clairic';
@@ -46,7 +46,7 @@ function catalogueMatch(name,code,parts){
     if(byCode.length===1)return byCode[0];
   }
   if(normName){
-    const byName=parts.filter(part=>normalizeRoutePart(part.name)===normName);
+    const byName=parts.filter(part=>[part.name,...(part.aliases||[])].some(value=>normalizeRoutePart(value)===normName));
     if(byName.length===1)return byName[0];
   }
   return null; // No fuzzy guesses or automatic substitution.
@@ -794,7 +794,7 @@ export async function onRequestPost({request,env}){
     const rawAiText=formatRawAiOutput(headerAnswer,tableAnswer);
     const warnings=[];
     let catalogue=[];
-    try{catalogue=await listRouteParts(env.DB,'',3000);}
+    try{const data=await listRoutePartsWithAliases(env.DB);catalogue=data.truncated?[]:data.parts;}
     catch(error){
       console.error('PL route AI catalogue read failed',error?.name||'Error');
       warnings.push('Katalog części jest chwilowo niedostępny. Dane AI możesz skopiować i poprawić ręcznie.');
