@@ -640,7 +640,10 @@ async function queryPanel(env,view,url) {
     ).all();
     return rows.results||[];
   }
-  if(view==='routeParts')return await listRoutePartsWithAliases(env.DB);
+  if(view==='routeParts'){
+    const catalogue=await listRoutePartsWithAliases(env.DB,true);
+    return {...catalogue,parts:[...catalogue.parts,...catalogue.pending]};
+  }
   if(view==='vehicleParts')return getVehicleCatalogue(env.DB);
   if(view==='boxParts') {
     // The very same source and current balances as French Office.
