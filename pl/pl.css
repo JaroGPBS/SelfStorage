@@ -1997,3 +1997,17 @@ body.gpbs-market-pl:has(#crewRouteScreen.is-report:not([hidden]))
 #routeReturnChoices{display:grid;gap:6px}
 #routeReturnForm{display:grid;gap:12px;margin:12px 0}
 #routeReturnForm[hidden]{display:none}
+
+/* Compact Tychy route-return tile, without changing other warehouse actions. */
+#sessionScreen #openRouteReturnButton:not([hidden]) {
+  box-sizing:border-box;
+  height:clamp(31px,4dvh,36px);
+  min-height:0;
+  padding:2px 12px;
+  border-radius:12px;
+}
+#sessionScreen #openRouteReturnButton strong {font-size:14px;line-height:1.2}
+@media(max-height:700px){
+  #sessionScreen #openRouteReturnButton:not([hidden]){height:28px;}
+}
+#routeReturnNumber {text-transform:uppercase;}
