@@ -2060,3 +2060,15 @@ body.gpbs-market-pl:has(#crewRouteScreen.is-report:not([hidden]))
   #routeReturnScreen .tychy-return-header .back-button{font-size:11px;padding:6px}
   #routeReturnScreen .tychy-return-options{gap:8px}
 }
+
+/* Keep PL and Aktywny centered on the same baseline; version is independent
+   of the status height. The installed PWA alone gets less top spacing. */
+#gpbsPolandWorkspace .brand-status-stack{position:relative;gap:0;align-self:center}
+#gpbsPolandWorkspace .brand-status-stack:has(.brand-active-status:not([hidden])) .brand-app-version{position:absolute;right:0;bottom:calc(100% + 3px)}
+body:not(:has(#sessionScreen:not([hidden]))) #gpbsPolandWorkspace .brand-status-stack .brand-app-version{position:static}
+#gpbsPolandWorkspace .brand-active-status{margin:0;line-height:1.15;min-height:26px;box-sizing:border-box}
+body:has(#sessionScreen:not([hidden])) #gpbsPolandWorkspace .brand>.market-badge{min-height:26px;box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;padding-top:5px;padding-bottom:5px;line-height:1.15}
+@media(display-mode:standalone), (display-mode:fullscreen){
+  body.gpbs-market-pl:not(:has(#crewRouteScreen.is-report:not([hidden]))) #gpbsPolandWorkspace .shell{padding-top:max(12px,env(safe-area-inset-top))}
+  body.gpbs-market-pl:not(:has(#crewRouteScreen.is-report:not([hidden]))) #gpbsPolandWorkspace .brand{margin-top:0}
+}
