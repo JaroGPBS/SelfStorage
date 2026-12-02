@@ -1595,3 +1595,22 @@ dialog.pl-route-review-dialog::backdrop{background:rgba(15,23,35,.58)}
 .app .table tr.balance-part-highlight>td{background:#fff4d8}
 .pl-balance-route-history{width:min(100%,850px);border-collapse:collapse;font-size:12px}
 .pl-balance-route-history th,.pl-balance-route-history td{padding:7px 10px;text-align:left;border-bottom:1px solid #e1e6eb}
+
+/* Balance month chooser: normal-flow expansion avoids clipping or overlaying the table. */
+.pl-balance-toolbar{align-items:flex-start;column-gap:10px;row-gap:6px}
+.pl-balance-toolbar>small{align-self:flex-start;padding-top:9px}
+.pl-balance-picker{display:flex;align-items:flex-start;gap:7px;flex:none}
+.pl-balance-picker>span{padding-top:8px;font-size:12px}
+.pl-balance-month-menu{min-width:132px;color:#344456;font-size:12px}
+.pl-balance-month-menu>summary{list-style:none;display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:32px;padding:6px 10px;border:1px solid #d4dce4;border-radius:6px;background:#fff;cursor:pointer;box-sizing:border-box;font-weight:550;white-space:nowrap}
+.pl-balance-month-menu>summary::-webkit-details-marker{display:none}
+.pl-balance-month-menu>summary::marker{content:''}
+.pl-balance-month-menu>summary:hover,.pl-balance-month-menu[open]>summary{background:#f5f7fa;border-color:#aebbc7}
+.pl-balance-month-menu>summary:focus-visible,.pl-balance-month-option:focus-visible{outline:2px solid #658eae;outline-offset:2px}
+.pl-balance-month-chevron{flex:none;transition:transform .18s ease}
+.pl-balance-month-menu[open] .pl-balance-month-chevron{transform:rotate(180deg)}
+.pl-balance-month-options{display:grid;gap:2px;padding:4px;margin-top:4px;border:1px solid #dfe5eb;border-radius:6px;background:white;max-height:240px;overflow-y:auto}
+.pl-balance-month-option{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;border:0;border-radius:4px;padding:6px 7px;background:white;color:#344456;font:inherit;text-align:left;white-space:nowrap;cursor:pointer}
+.pl-balance-month-option:hover{background:#f0f4f8}
+.pl-balance-month-option[aria-current="true"]{background:#e8eef4;font-weight:600}
+@media(prefers-reduced-motion:reduce){.pl-balance-month-chevron{transition:none}}
