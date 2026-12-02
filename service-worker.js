@@ -1,4 +1,4 @@
-const CACHE_NAME = 'selfstorage-shell-v245';
+const CACHE_NAME = 'selfstorage-shell-v246';
 const SCANNER_LIBRARY_URL = 'https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js';
 const LOCAL_DATA_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
 const API_CACHE_DB = 'selfstorage-api-cache-v1';
@@ -17,8 +17,8 @@ const APP_SHELL = [
   './css/warehouse.css?v=23',
   './css/theme-gpbs.css?v=46',
   './js/gpbs-dialogs.js?v=1',
-  './js/app.js?v=145',
-  './js/pl-integration.js?v=29',
+  './js/app.js?v=146',
+  './js/pl-integration.js?v=30',
   './js/api.js?v=4',
   './js/api.js',
   './js/device.js',
@@ -594,6 +594,10 @@ self.addEventListener('fetch', event => {
     }
     return;
   }
+
+  // Never cache authenticated PL route data, including offline fallback.
+  if (url.origin===self.location.origin &&
+      (url.pathname==='/api/pl/route'||url.pathname==='/api/pl-routes')) return;
 
   // Never cache per-team missed-week status or the live reminder text.
   if (url.pathname === '/api/fr-weekly' ||
