@@ -1249,7 +1249,7 @@
   }
   function statusInfo(route){
     if(route.status==='COMPLETED'&&Number(route.pendingReturnApprovals)>0)
-      return {label:'Zwrot do zatwierdzenia',className:'is-pending'};
+      return {label:'Do rozliczenia zwrotów',className:'is-pending'};
     const discrepancy=Number(route.discrepancyCount)>0||
       ['REVIEW_REQUIRED','DISCREPANCY'].includes(route.status);
     if(discrepancy)
@@ -1646,13 +1646,16 @@
         row+='<td>—</td>';
       }
       const placeKey=location.toLocaleLowerCase('pl-PL');
+      const tych=hasReturn&&/tychy/.test(placeKey);
+      const receivedTychy=Number(line.receivedTychyOk||0)+Number(line.receivedTychyNok||0);
+      const receiptHint=tych?'Przyjęto w Tychach: '+receivedTychy+'/'+line.returnedQuantity+' (OK: '+Number(line.receivedTychyOk||0)+', NOK: '+Number(line.receivedTychyNok||0)+')':'';
       const placeLabel=/tychy/.test(placeKey)?'Tychy':
         /inpost|opole/.test(placeKey)?'InPost':
         /samoch[oó]d|aucie|auto|pojazd/.test(placeKey)?'Samochód':location;
       const approvalTitle='Zwrot zatwierdzony'+(approval?.approvedBy?' – '+approval.approvedBy:'')+
         (approval?.approvedAt?' · '+auditTime(approval.approvedAt):'');
       row+='<td class="pl-route-return-place">'+(hasReturn&&location
-        ?'<span class="pl-route-return-place-label">'+html(placeLabel)+
+        ?'<span class="pl-route-return-place-label"'+(tych?' title="'+html(receiptHint)+'"':'')+'>'+html(placeLabel)+(tych&&!approved?' '+html(receivedTychy+'/'+line.returnedQuantity):'')+
           (approved?'<span class="pl-route-return-check" title="'+html(approvalTitle)+'" aria-label="'+html(approvalTitle)+'">'+
             '<svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m3 8 3.2 3.2L13 4.5"/></svg></span>':'')+
           '</span>'
@@ -1801,7 +1804,16 @@
         crewSections.join('')+
         (hasCrewNotes?'</button>':'</div>')
       :'';
-    const activity=editCards+approvalCards+crewCards;
+    const receiptGroups=new Map();
+    for(const entry of result.tychReceipts||[]){
+      let group=receiptGroups.get(entry.sessionId);
+      if(!group){group={...entry,ok:0,nok:0};receiptGroups.set(entry.sessionId,group);}
+      group.ok+=Number(entry.okQuantity);group.nok+=Number(entry.nokQuantity);
+    }
+    const receiptCards=[...receiptGroups.values()].map(entry=>
+      '<div class="pl-route-audit-event" title="'+html(entry.sessionId)+'"><span>Przyjęcie Tychy – '+html(entry.actor)+' – '+html(auditTime(entry.createdAt))+
+      ' · '+html(entry.ok)+' OK / '+html(entry.nok)+' NOK</span></div>').join('');
+    const activity=editCards+approvalCards+receiptCards+crewCards;
     const activityPanel=activity
       ?'<div class="pl-route-detail-feed">'+
           '<div class="pl-route-activity-list" aria-label="Historia operacji i komentarze">'+
@@ -2896,7 +2908,7 @@
       const approvals=new Map((detail.returnApprovals||[])
         .map(x=>[Number(x.position),x]));
       const returns=(detail.lines||[]).filter(line=>{
-        if(!(Number(line.returnedQuantity)>0))return false;
+        if(!(Number(line.returnedQuantity)>0)||/tychy/i.test(String(line.returnLocation||'')))return false;
         const approval=approvals.get(Number(line.position));
         return !approval||
           Number(approval.quantity)!==Number(line.returnedQuantity)||
