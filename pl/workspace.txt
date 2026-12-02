@@ -50,8 +50,8 @@
       </div>
 
       <div id="warehouseSelection" hidden>
-        <h2 class="section-title">Wybierz magazyn</h2>
-        <p class="section-info">Masz dostęp do kilku magazynów. Wybierz ten, w którym pracujesz.</p>
+        <h2 id="warehouseSelectionTitle" class="section-title">Wybierz magazyn</h2>
+        <p id="warehouseSelectionInfo" class="section-info">Wybierz magazyn, w którym pracujesz.</p>
         <div id="warehousePicker" class="warehouse-list"></div>
       </div>
 
