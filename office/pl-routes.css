@@ -1411,10 +1411,18 @@
 .pl-route-dialog .pl-route-dialog-head{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;column-gap:24px}
 .pl-route-dialog .pl-route-dialog-head>div:first-child{grid-column:1;grid-row:1}
 .pl-route-dialog .pl-route-dialog-tools{grid-column:3;grid-row:1}
-.pl-route-dialog .pl-route-dialog-head .pl-route-review-notice{grid-column:2;grid-row:1;min-width:0;margin:0;padding:0;color:#ff5059;background:transparent;font-size:clamp(18px,1.65vw,25px);font-weight:850;line-height:1.25;text-align:center}
+.pl-route-dialog .pl-route-dialog-head .pl-route-review-notice{grid-column:2;grid-row:1;min-width:0;margin:0;padding:0;color:#ff4149;background:transparent;font-size:clamp(21px,1.9vw,30px);font-weight:900;line-height:1.18;text-align:center;text-shadow:0 0 12px #ff333344}
+dialog.pl-route-review-dialog{position:fixed;inset:0;margin:auto;box-sizing:border-box;width:min(760px,calc(100vw - 32px));max-width:calc(100vw - 32px);max-height:calc(100dvh - 32px);height:auto;padding:54px 38px 44px;border:3px solid #e60012;border-radius:12px;background:#fff;color:#e00012;box-shadow:0 22px 80px #0006;overflow:auto}
+dialog.pl-route-review-dialog:not([open]){display:none!important}
+dialog.pl-route-review-dialog::backdrop{background:rgba(15,23,35,.58)}
+.pl-route-review-dialog #plRouteReviewMessage{margin:0;color:#e00012;font-size:clamp(24px,3vw,42px);line-height:1.2;font-weight:900;text-align:center;overflow-wrap:break-word}
+.pl-route-review-dialog .pl-route-review-close{position:absolute;top:8px;right:10px;width:36px;height:36px;display:grid;place-items:center;padding:0;border:1px solid #e5e7eb;border-radius:6px;color:#b5000e;background:#fff;font-size:27px;font-weight:700;line-height:1;cursor:pointer}
+.pl-route-review-dialog .pl-route-review-close:hover{background:#fff0f1}
+.pl-route-review-dialog .pl-route-review-close:focus-visible{outline:2px solid #e00012;outline-offset:2px}
+@media(max-width:480px){dialog.pl-route-review-dialog{padding:48px 20px 30px}}
 @media(max-width:850px){
   .pl-route-dialog .pl-route-dialog-head{column-gap:12px;row-gap:10px}
-  .pl-route-dialog .pl-route-dialog-head .pl-route-review-notice{grid-column:1/-1;grid-row:2;font-size:19px}
+  .pl-route-dialog .pl-route-dialog-head .pl-route-review-notice{grid-column:1/-1;grid-row:2;font-size:22px}
 }
 .pl-route-dialog .pl-route-crew-assignment{display:flex;align-items:center;justify-content:flex-start;gap:14px;flex-wrap:wrap;padding:0 0 10px;margin:0 0 8px;border-bottom:1px solid #dce3eb}
 .pl-route-dialog .pl-route-crew-assignment h3{margin:0;color:#25384d;font-size:16px;font-weight:800}
