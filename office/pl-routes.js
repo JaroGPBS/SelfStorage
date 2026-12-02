@@ -1775,7 +1775,6 @@
     const plannedLocations=result.locationPlan?.locations||[];
     const locationMarkup=plannedLocations.length
       ?'<section class="pl-route-detail-location-plan" aria-label="Części według lokalizacji">'+
-        '<h4>Części według lokalizacji ('+plannedLocations.filter(g=>Number(g.position)!==0).length+')</h4>'+
         '<table class="pl-route-location-detail-table"><thead><tr>'+
         '<th>#</th><th>Indeks</th><th>Nazwa części</th><th>Wydano</th></tr></thead><tbody>'+
         [...plannedLocations].sort((a,b)=>(Number(a.position)||Infinity)-(Number(b.position)||Infinity)).map(group=>
@@ -1797,6 +1796,8 @@
         exportButton+
       '</div>'+
       warning+
+      (locationMarkup?'<h4 class="pl-route-detail-location-title">Części według lokalizacji ('+
+        plannedLocations.filter(g=>Number(g.position)!==0).length+')</h4>':'')+
       '<div class="pl-route-detail-content">'+
         '<div class="pl-route-detail-lines">'+
           locationMarkup+
