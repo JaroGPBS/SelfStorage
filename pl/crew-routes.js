@@ -53,7 +53,22 @@
       ...(body?{headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{})
     });
     const data=await response.json().catch(()=>null);
-    if(!response.ok||!data?.ok)throw Error(data?.error||'Nie udało się odczytać danych trasy.');
+    if(!response.ok||!data?.ok){
+      const err=Error(data?.error||'Nie udało się odczytać danych trasy.');
+      err.status=response.status;err.code=data?.code||'';throw err;
+    }
+    return data;
+  }
+  async function fetchRouteDetail(id){
+    const url=path+'?id='+encodeURIComponent(id);
+    let data;
+    try{data=await request('GET',url);}
+    catch(e){
+      if(e.code!=='ROUTE_DATA_INCONSISTENT')throw e;
+      // Retry once, never auto-submit and never fall back to stale data.
+      data=await request('GET',url);
+    }
+    if(data.route?.id!==id)throw Error('Otrzymano dane innej trasy. Otwórz trasę ponownie.');
     return data;
   }
   const priority=r=>r.pendingPickup?0:r.pendingReport?1:2;
@@ -190,9 +205,9 @@
     return input;
   }
   // A local stepper keeps the existing one-request pickup payload intact.
-  function pickupStepper(line){
+  function pickupStepper(line,initialOverride){
     const name=line.partName||line.partCode||'Część';
-    const initial=Number(line.confirmedQuantity??line.quantity);
+    const initial=Number(initialOverride??line.confirmedQuantity??line.quantity);
     const expected=Number(line.quantity);
     const wrapper=el('div','crew-pickup-stepper');
     const input=el('input');input.type='hidden';input.dataset.position=String(line.position);
@@ -239,15 +254,19 @@
     }
     preview.append(body);return preview;
   }
-  function showPickup(data){
+  function showPickup(data,{preserved=new Map(),comment='',notice=''}={}){
     routeScreen.classList.remove('is-report');routeMeta.hidden=false;
     pickupLines.replaceChildren();
-    pickupComment.value='';
+    pickupComment.value=comment;
+    if(notice){
+      const info=el('div','crew-pickup-update-notice',notice);
+      info.setAttribute('role','status');pickupLines.append(info);
+    }
     const preview=pickupLocationPreview(data);
     if(preview)pickupLines.append(preview);
     for(const line of data.lines||[]){
       const row=el('div','crew-pickup-line is-compact');
-      row.append(el('strong','crew-pickup-name',line.partName||line.partCode||'Część'),pickupStepper(line));
+      row.append(el('strong','crew-pickup-name',line.partName||line.partCode||'Część'),pickupStepper(line,preserved.get(Number(line.position))));
       pickupLines.append(row);
     }
     pickupForm.hidden=false;
@@ -379,7 +398,7 @@
     detail.hidden=true;
     title.textContent='Trasa';
     try{
-      const data=await request('GET',path+'?id='+encodeURIComponent(routeId));
+      const data=await fetchRouteDetail(routeId);
       if(token!==sequence||user?.id!==id||screen!=='detail')return;
       if(data.route?.id!==routeId)throw Error('Otrzymano dane innej trasy. Otwórz trasę ponownie.');
       current=data;
@@ -437,6 +456,64 @@
     }
     return [...items.values()];
   }
+  // Match by catalogue identity (or exact name/code for legacy lines), not mutable row order.
+  function reconcilePickup(before,after,entered){
+    const key=x=>x.catalogPartId?'id:'+x.catalogPartId:'name:'+JSON.stringify([x.partCode||'',x.partName||'']);
+    const allocation=(data,line)=>JSON.stringify((data.locationPlan?.locations||[]).flatMap(g=>
+      (g.parts||[]).filter(p=>Number(p.linePosition)===Number(line.position))
+        .map(p=>[Number(g.position),String(g.locationCode||''),Number(p.quantity)])
+    ).sort((a,b)=>a[0]-b[0]||a[1].localeCompare(b[1])||a[2]-b[2]));
+    const index=lines=>{
+      const map=new Map();
+      for(const line of lines||[]){
+        const k=key(line);
+        if(!map.has(k))map.set(k,[]);
+        map.get(k).push(line);
+      }
+      return map;
+    };
+    const old=index(before.lines),fresh=index(after.lines);
+    const enteredByPosition=new Map(entered.map(x=>[Number(x.position),x.quantity]));
+    const preserved=new Map(),changes=[];
+    const name=x=>x.partName||x.partCode||'Część';
+    for(const [k,items] of fresh){
+      const previous=old.get(k)||[];
+      if(items.length!==1||previous.length!==1){
+        for(const line of items)changes.push(name(line)+': '+(previous.length?'sprawdź ponownie, zmieniono pozycje':'nowa pozycja – '+line.quantity+' szt.'));
+        continue;
+      }
+      const line=items[0],prior=previous[0];
+      const value=enteredByPosition.get(Number(prior.position));
+      const same=Number(prior.quantity)===Number(line.quantity)&&
+        prior.partName===line.partName&&prior.partCode===line.partCode&&
+        allocation(before,prior)===allocation(after,line);
+      if(same){
+        if(cleanNumber(value))preserved.set(Number(line.position),value);
+      }else{
+        changes.push(name(line)+': '+prior.quantity+' → '+line.quantity+
+          (cleanNumber(value)&&value!==Number(prior.quantity)?' (poprzednio wpisano '+value+')':'')+
+          (Number(prior.quantity)===Number(line.quantity)?' – zmieniono dane lub lokalizację':''));
+      }
+    }
+    for(const [k,items] of old)if(!fresh.has(k))
+      for(const line of items)changes.push(name(line)+': usunięto z listy (było '+line.quantity+' szt.)');
+    return {preserved,changes};
+  }
+  async function refreshPickupAfterConflict(before,entered,comment){
+    const data=await fetchRouteDetail(before.route.id);
+    current=data;
+    title.textContent='Trasa '+data.route.routeNumber;
+    routeMeta.textContent=dateLabel(data.route.routeDate)+' · '+statusLabel(data.route);
+    if(!data.route.pendingPickup){
+      showReadOnly(data);
+      error('Odbiór nie oczekuje już na potwierdzenie. Wyświetlono aktualny stan trasy.');
+      return;
+    }
+    const {preserved,changes}=reconcilePickup(before,data,entered);
+    showPickup(data,{preserved,comment,notice:'Dane trasy zaktualizowano. Sprawdź listę i ponownie potwierdź odbiór.'+
+      (changes.length?'\n\n'+changes.join('\n'):'')});
+    error();
+  }
   async function submitPickup(event){
     event.preventDefault();
     if(busy||!current?.route?.pendingPickup||!user)return;
@@ -446,11 +523,12 @@
       error('Wpisz prawidłowe ilości odebranych części.');return;
     }
     busy=true;pickupButton.disabled=true;error();
+    const before=current,comment=pickupComment.value.trim();
     try{
-      const route=current.route;
+      const route=before.route;
       const result=await request('POST',path,{
         action:'confirmPickup',id:route.id,revision:route.revision,
-        lines,comment:pickupComment.value.trim()
+        lines,comment
       });
       current=null;screen='home';
       const existing=active.find(r=>r.id===route.id);
@@ -461,7 +539,12 @@
       dialogTitle.textContent=result.discrepancy
         ?'Odbiór zapisany — różnice przekazano do biura':'Odbiór potwierdzony';
       if(dialog&&!dialog.open)dialog.showModal();
-    }catch(e){error(e.message);}
+    }catch(e){
+      if(e.code==='ROUTE_CHANGED'||e.code==='ROUTE_DATA_INCONSISTENT'){
+        try{await refreshPickupAfterConflict(before,lines,comment);}
+        catch(refreshError){error(refreshError.message);}
+      }else error(e.message);
+    }
     finally{busy=false;pickupButton.disabled=false;}
   }
   let reportConfirmResolve=null;
