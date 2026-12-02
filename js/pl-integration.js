@@ -9,7 +9,7 @@ const POLISH_SCRIPTS = [
   '/pl/inventory-flow.js?v=6',
   '/pl/warehouse-operations.js?v=21',
   '/pl/crew-routes.js?v=15',
-  '/pl/pl.js?v=30'
+  '/pl/pl.js?v=31'
 ];
 
 let workspacePromise = null;
@@ -94,7 +94,7 @@ async function buildPolishWorkspace() {
   const link = document.createElement('link');
   link.id = 'gpbsPolandStyles';
   link.rel = 'stylesheet';
-  link.href = '/pl/pl.css?v=64';
+  link.href = '/pl/pl.css?v=65';
   document.head.append(link);
 
   // Existing Polish modules bind their handlers to the newly inserted DOM.
