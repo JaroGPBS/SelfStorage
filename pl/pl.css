@@ -1943,7 +1943,7 @@ body.gpbs-market-pl:has(#crewRouteScreen.is-report:not([hidden]))
 .crew-pickup-location-preview summary{padding:10px 9px;color:#c8d7e5;font-size:12px;font-weight:650;cursor:pointer}
 .crew-pickup-location-list{padding:0 9px 8px}
 .crew-pickup-location{padding:7px 0;border-top:1px solid #394957}
-.crew-pickup-location>strong{font-size:12px;color:#b8d2ea}
+.crew-pickup-location>strong{display:block;padding-left:14px;font-size:13px;color:#b8d2ea}
 .crew-pickup-location-part{display:flex;justify-content:space-between;gap:8px;padding:3px 0;font-size:12px;line-height:1.3}
 .crew-pickup-location-part span{min-width:0;overflow-wrap:anywhere}
 .crew-pickup-location-part b{flex:0 0 auto;font-variant-numeric:tabular-nums}
