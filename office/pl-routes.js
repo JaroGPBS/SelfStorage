@@ -1787,30 +1787,28 @@
           }).join('')
         ).join('')+'</tbody></table></section>'
       :'';
-    // All three sections start on the exact table-heading line.
-    // Audit history is to the RIGHT of the vertical button stack.
+    const additionalActions=explainButton+returnApprovalButton+deleteDemoButton;
+    // Primary actions share the exact width of the first table.
     return '<div class="pl-route-detail-layout">'+
-      '<div class="pl-route-detail-head">'+
-        '<strong>'+caption+html(route.routeNumber)+
-          (Number(route.isPresentation)===1?' *':'')+'</strong>'+
-        exportButton+
-      '</div>'+
       warning+
-      (locationMarkup?'<h4 class="pl-route-detail-location-title">Części według lokalizacji ('+
-        plannedLocations.filter(g=>Number(g.position)!==0).length+')</h4>':'')+
       '<div class="pl-route-detail-content">'+
-        '<div class="pl-route-detail-lines">'+
+        '<div class="pl-route-detail-lines'+(locationMarkup?' has-location-plan':'')+'">'+
+          '<div class="pl-route-detail-head">'+
+            '<strong>'+caption+html(route.routeNumber)+
+              (Number(route.isPresentation)===1?' *':'')+'</strong>'+
+            '<div class="pl-route-primary-actions">'+editButton+exportButton+photoButtons+'</div>'+
+          '</div>'+
+          (locationMarkup?'<h4 class="pl-route-detail-location-title">Części według lokalizacji ('+
+            plannedLocations.filter(g=>Number(g.position)!==0).length+')</h4>':'')+
           locationMarkup+
           (locationMarkup?'<h4 class="pl-route-detail-total-heading">Zestawienie zbiorcze – cała trasa</h4>':'')+
           '<table><thead><tr>'+cols+'</tr></thead><tbody>'+
             rows+'</tbody></table>'+
           (history?'':'<p class="pl-route-detail-note">„—” oznacza brak danych o potwierdzeniu lub zakończeniu, nie zero sztuk.</p>')+
         '</div>'+
-        '<div class="pl-route-detail-side">'+
-          '<div class="pl-route-detail-actions">'+photoButtons+editButton+explainButton+
-            returnApprovalButton+deleteDemoButton+'</div>'+
-          activityPanel+
-        '</div>'+
+        (additionalActions||activityPanel?'<div class="pl-route-detail-side">'+
+          (additionalActions?'<div class="pl-route-detail-actions">'+additionalActions+'</div>':'')+
+          activityPanel+'</div>':'')+
       '</div>'+
     '</div>';
   }
