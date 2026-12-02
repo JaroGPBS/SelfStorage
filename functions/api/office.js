@@ -794,6 +794,10 @@ export async function onRequestGet({request,env}){
         return workerJson({ok:true,documents:[],total:0,matched:0});
       const term=(url.searchParams.get('term')||'').trim().slice(0,100);
       const focus=(url.searchParams.get('focus')||'').trim();
+      const balancePart=(url.searchParams.get('balancePart')||'').trim();
+      const balanceFrom=(url.searchParams.get('from')||'').trim();
+      if(balancePart&&(warehouseId!=='PL-TYCHY'||!PART.test(balancePart)||permissions.stocks===false))return error('Brak dostępu do wyjaśnienia bilansu.',403);
+      if(balanceFrom&&!/^\d{4}-\d{2}-\d{2}$/.test(balanceFrom))return error('Nieprawidłowa data.');
       if(focus&&!SESSION.test(focus))return error('Nieprawidłowy identyfikator dokumentu.');
       const relatedDirection=direction==='PZ'?'WZ':'PZ';
       // Read both legacy "NAZWA | REJ: TABLICA" rows and newer sessions
@@ -814,7 +818,7 @@ export async function onRequestGet({request,env}){
         'LEFT JOIN users u ON u.id=s.actor_id '+
         (hasComments?'LEFT JOIN pl_warehouse_session_comments c '+
           'ON c.session_id=s.id AND c.direction=l.direction ':'');
-      const matching="AND (?='' OR LOWER(s.counterparty) LIKE '%'||LOWER(?)||'%' "+
+      let matching="AND (?='' OR LOWER(s.counterparty) LIKE '%'||LOWER(?)||'%' "+
         (hasRegistrationPlate
           ?"OR LOWER(COALESCE(s.registration_plate,'')) LIKE '%'||LOWER(?)||'%' "
           :'')+
@@ -825,9 +829,14 @@ export async function onRequestGet({request,env}){
         "AND (LOWER(p.name) LIKE '%'||LOWER(?)||'%' "+
         "OR LOWER(COALESCE(p.sap_number,'')) LIKE '%'||LOWER(?)||'%' "+
         "OR LOWER(COALESCE(p.part_number,'')) LIKE '%'||LOWER(?)||'%')))";
-      const params=[warehouseId,direction,term,term,
+      let params=[warehouseId,direction,term,term,
         ...(hasRegistrationPlate?[term]:[]),
         term,term,direction,term,term,term];
+      if(balancePart){
+        matching='AND EXISTS(SELECT 1 FROM '+lineSource+' x WHERE x.session_id=s.id AND x.direction=? AND x.part_id=?) ';
+        params=[warehouseId,direction,direction,balancePart];
+        if(balanceFrom){matching+='AND s.committed_at>=? ';params.push(balanceFrom);}
+      }
       const where='WHERE s.warehouse_id=? AND l.direction=? ';
       const count=await env.DB.prepare(
         'SELECT COUNT(DISTINCT s.id) AS n '+join+where
@@ -848,15 +857,32 @@ export async function onRequestGet({request,env}){
         'EXISTS (SELECT 1 FROM '+lineSource+' related '+
         "WHERE related.session_id=s.id AND related.direction='"+relatedDirection+"') AS has_related ";
       const docs=await selectRows(env.DB,fields+join+where+matching+
-        ' GROUP BY s.id ORDER BY s.committed_at DESC,s.id DESC LIMIT 200',params);
+        ' GROUP BY s.id ORDER BY s.committed_at DESC,s.id DESC'+(balancePart?'':' LIMIT 200'),params);
       // Fetch a linked session even if it falls outside the 200 newest documents.
-      if(focus&&!docs.some(doc=>doc.id===focus)){
+      if(focus&&!balancePart&&!docs.some(doc=>doc.id===focus)){
         const focused=await selectRows(env.DB,fields+join+where+
           'AND s.id=? GROUP BY s.id LIMIT 1',[warehouseId,direction,focus]);
         if(focused.length)docs.unshift(focused[0]);
       }
+      let bulkLines=null;
+      if(balancePart){
+        const indexed=await tableExists(env.DB,'pl_part_index_migrations');
+        bulkLines=Object.create(null);
+        for(let i=0;i<docs.length;i+=200){
+          const ids=docs.slice(i,i+200).map(d=>d.id);
+          const lines=await selectRows(env.DB,
+            'SELECT l.session_id,p.id AS part_id,p.sap_number,'+
+            (indexed?'COALESCE(ix.new_index,p.part_number)':'p.part_number')+
+            ' AS part_number,p.name,l.quantity,l.nok,COALESCE(l.shortage_quantity,0) AS shortage_quantity '+
+            'FROM '+lineSource+' l JOIN parts p ON p.id=l.part_id JOIN pl_warehouse_sessions s ON s.id=l.session_id '+
+            (indexed?'LEFT JOIN pl_part_index_migrations ix ON ix.part_id=p.id ':'')+
+            'WHERE s.warehouse_id=? AND l.direction=? AND l.session_id IN (SELECT value FROM json_each(?)) '+
+            'ORDER BY l.session_id,p.name COLLATE NOCASE,l.nok',[warehouseId,direction,JSON.stringify(ids)]);
+          for(const line of lines)(bulkLines[line.session_id]||=[]).push(line);
+        }
+      }
       return workerJson({
-        ok:true,documents:docs.map(d=>{
+        ok:true,...(bulkLines?{bulkLines}:{}),documents:docs.map(d=>{
           if(!hasOfficeComments)return d;
           const {office_comments_json,...row}=d;
           return {...row,office_comments:JSON.parse(office_comments_json||'[]').sort((a,b)=>a.date.localeCompare(b.date)||a.id.localeCompare(b.id))};
