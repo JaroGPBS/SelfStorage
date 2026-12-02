@@ -231,10 +231,7 @@
 
       <div id="crewHome" hidden>
         <h2 id="plCrewTitle" class="section-title">Ekipa</h2>
-        <button id="plCrewActiveRouteButton" type="button"
-          class="crew-active-route" hidden>
-          <span id="plCrewActiveRouteLabel"></span>
-        </button>
+        <div id="plCrewActiveRoutes" class="crew-active-routes" aria-label="Niezakończone trasy" hidden></div>
         <button id="plCrewRoutesButton" type="button" class="crew-history-button">
           <span>Trasy</span><span aria-hidden="true">›</span>
         </button>
