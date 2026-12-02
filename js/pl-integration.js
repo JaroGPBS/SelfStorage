@@ -9,7 +9,7 @@ const POLISH_SCRIPTS = [
   '/pl/inventory-flow.js?v=6',
   '/pl/warehouse-operations.js?v=21',
   '/pl/crew-routes.js?v=15',
-  '/pl/pl.js?v=34'
+  '/pl/pl.js?v=35'
 ];
 
 let workspacePromise = null;
@@ -74,7 +74,7 @@ async function buildPolishWorkspace() {
   if (!workspace) throw new Error('Brak kontenera polskiej części aplikacji.');
 
   // Load the internal PL workspace template into the single main application.
-  const response = await fetch('/pl/workspace.txt?v=18', {
+  const response = await fetch('/pl/workspace.txt?v=19', {
     credentials: 'same-origin',
     cache: 'no-store'
   });
@@ -90,11 +90,13 @@ async function buildPolishWorkspace() {
   // Its IDs are distinct from the existing French application IDs.
   workspace.replaceChildren(...Array.from(parsed.body.children).map(node =>
     document.importNode(node, true)));
+  const versionLabel = workspace.querySelector('#plAppVersion');
+  if (versionLabel) versionLabel.textContent = document.getElementById('appVersion')?.textContent?.trim() || '';
 
   const link = document.createElement('link');
   link.id = 'gpbsPolandStyles';
   link.rel = 'stylesheet';
-  link.href = '/pl/pl.css?v=67';
+  link.href = '/pl/pl.css?v=68';
   document.head.append(link);
 
   // Existing Polish modules bind their handlers to the newly inserted DOM.
