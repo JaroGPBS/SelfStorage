@@ -1522,3 +1522,11 @@ dialog.pl-route-review-dialog::backdrop{background:rgba(15,23,35,.58)}
 .pl-routes-table .pl-route-return-place-label{display:inline-flex;align-items:center;justify-content:center;gap:4px;line-height:1.3}
 .pl-routes-table .pl-route-return-check{display:inline-flex;align-items:center;flex:0 0 15px;width:15px;height:15px;color:#178344}
 .pl-routes-table .pl-route-return-check svg{width:15px;height:15px}
+
+/* Inline quantity status: agreed, discrepancy, or legitimate remaining stock. */
+.pl-routes-table .pl-route-quantity-mark{display:inline-grid;grid-template-columns:1fr 15px;align-items:center;gap:4px;vertical-align:middle;white-space:nowrap;font-variant-numeric:tabular-nums}
+.pl-routes-table .pl-route-quantity-icon{display:inline-flex;width:15px;height:15px;align-items:center;justify-content:center}
+.pl-routes-table .pl-route-quantity-icon svg{width:15px;height:15px}
+.pl-routes-table .pl-route-quantity-icon.is-ok{color:#178344}
+.pl-routes-table .pl-route-quantity-icon.is-mismatch{color:#c62828}
+.pl-routes-table .pl-route-quantity-icon.is-remaining{color:#b16b12}
