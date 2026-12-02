@@ -1702,7 +1702,9 @@ function setModuleCategory(category){
   syncStockTabUI();
   drawModules();
 }
-function selectView(view,warehouse,focusDocument=null){
+function selectView(view,warehouse,focusDocument=null,balanceInvestigation=null){
+  state.balanceInvestigation=balanceInvestigation;
+  state.balanceCollapsed=new Set();
   resetInlinePart();
   const targetWarehouse=warehouse||state.warehouse;
   if(view==='plRoutes'){
@@ -3230,15 +3232,34 @@ async function saveTychyPzComment(form){
     if(user===state.user&&state.view==='pz'&&state.warehouse==='PL-TYCHY')drawDocs();
   }
 }
+let balanceReturnScroll=0;
+window.openBalanceExplanation=(part,period={})=>{
+  if(!part?.partId||!realWarehouse('PL-TYCHY')||state.user?.features?.stocks===false)return;
+  balanceReturnScroll=window.scrollY;
+  const context={partId:part.partId,mg:part.mg,name:part.name,from:part.investigateFrom||'',period};
+  const first=state.user?.features?.pz===false?'wz':'pz';
+  if(state.user?.features?.pz===false&&state.user?.features?.wz===false){errorBanner('Brak dostępu do dokumentów.');return;}
+  selectView(first,'PL-TYCHY',null,context);
+};
+function balanceDocumentTools(direction,context){
+  if(!context)return '';
+  return '<div class="pl-balance-doc-tools"><button type="button" data-balance-back>← Wróć do bilansu</button>'+
+    '<strong>'+escapeHtml(context.mg||'—')+' · '+escapeHtml(context.name||'')+
+    (context.from?' · od '+escapeHtml(dateText(context.from)):'')+'</strong>'+
+    (state.user?.features?.pz===false?'':'<button type="button" data-balance-doc-tab="pz" aria-current="'+String(direction==='PZ')+'">Przyjęcia (PZ)</button>')+
+    (state.user?.features?.wz===false?'':'<button type="button" data-balance-doc-tab="wz" aria-current="'+String(direction==='WZ')+'">Wydania (WZ)</button>')+
+    '<button type="button" data-balance-doc-tab="routes">Trasy</button></div>';
+}
 function drawDocs(){
   const direction=state.view==='pz'?'PZ':'WZ';
+  const investigation=state.warehouse==='PL-TYCHY'?state.balanceInvestigation:null;
   const compactPz=direction==='PZ'&&state.warehouse==='PL-TYCHY'&&!state.preview;
   const opposite=direction==='PZ'?'WZ':'PZ';
   const docs=state.docs;
   const frenchBox=!state.preview&&['FR-TOULOUSE','FR-PARIS'].includes(state.warehouse);
   const rows=docs.map(d=>{
     const over=Number(d.shortage||0)>0;
-    const expanded=state.expanded===d.id;
+    const expanded=investigation?!state.balanceCollapsed?.has(d.id):state.expanded===d.id;
     const related=Number(d.has_related||0)>0;
     const note=String(d.comment||'').trim();
     const commentIndicator=(note||d.office_comments?.length)?'<span class="doc-comment-indicator" title="Dokument zawiera komentarz">✎ Komentarz</span>':'';
@@ -3247,7 +3268,7 @@ function drawDocs(){
       '</div>';
     let expandedHtml='';
     if(expanded){
-      const details=drawDocLines(state.detailCache.get(direction+':'+d.id),direction,compactPz);
+      const details=drawDocLines(state.detailCache.get(direction+':'+d.id),direction,compactPz,investigation?.partId);
       const link=related?'<div class="doc-related-link"><span>W tej samej wizycie wykonano również '+
         (direction==='PZ'?'wydanie.':'przyjęcie.')+'</span>'+
         '<button type="button" data-related-direction="'+opposite+'" data-related-session="'+escapeHtml(d.id)+'">Zobacz '+opposite+' →</button></div>':'';
@@ -3263,7 +3284,7 @@ function drawDocs(){
       '<td>'+escapeHtml(d.worker)+'</td>'+
       '<td class="doc-actions-cell">'+actions+'</td></tr>'+expandedHtml;
   }).join('');
-  $('tableArea').innerHTML=wrapTable([
+  $('tableArea').innerHTML=balanceDocumentTools(direction,investigation)+wrapTable([
     {label:'Data'},{label:'Tydz.'},
     ...(compactPz?[{label:'Trasa'},{label:'Dostawca / Ekipa'},{label:'Typ przyjęcia'}]:[{label:frenchBox?'Ekipa':direction==='PZ'?'Dostawca / Ekipa':'Odbiorca'}]),
     {label:frenchBox?'Operację wykonała':direction==='PZ'?'Przyjmował':'Wydawał'},
@@ -3275,12 +3296,12 @@ function drawDocs(){
   $('searchNote').textContent=state.search.trim()?
     'Znaleziono w '+state.docsMatched+' '+(direction==='PZ'?'dostawach':'wydaniach')+' z '+state.docsTotal+'.':'';
 }
-function drawDocLines(parts,direction,compactPz=false){
+function drawDocLines(parts,direction,compactPz=false,highlightPartId=null){
   if(!parts)return '<div class="loading">Wczytywanie pozycji...</div>';
-  const rows=parts.map(p=>'<tr><td>'+escapeHtml((compactPz?p.part_number:p.sap_number)||'—')+'</td><td>'+
+  const rows=parts.map(p=>'<tr'+(highlightPartId&&p.part_id===highlightPartId?' class="balance-part-highlight"':'')+'><td>'+escapeHtml((compactPz||highlightPartId?p.part_number:p.sap_number)||'—')+'</td><td>'+
     (p.nok?'<span class="office-nok-name">'+escapeHtml(p.name)+' <strong>NOK</strong></span>':escapeHtml(p.name))+
     '</td><td class="num">'+quantity(p.quantity)+'</td></tr>').join('');
-  return '<h3>'+ (compactPz?'Przyjęte części':direction==='PZ'?'Zawartość dostawy':'Wydane części')+'</h3>'+wrapTable([{label:compactPz?'Indeks MG':'Indeks SAP'},{label:'Nazwa części'},{label:'Ilość',numeric:true}],rows,compactPz?'tychy-pz-lines':'');
+  return '<h3>'+ (compactPz?'Przyjęte części':direction==='PZ'?'Zawartość dostawy':'Wydane części')+'</h3>'+wrapTable([{label:compactPz||highlightPartId?'Indeks MG':'Indeks SAP'},{label:'Nazwa części'},{label:'Ilość',numeric:true}],rows,compactPz?'tychy-pz-lines':'');
 }
 function printField(label,value,registrationPlate=null){
   const content=registrationPlate===null?escapeHtml(value||'—'):partyHtml(value,registrationPlate);
@@ -5134,9 +5155,14 @@ async function render({silent=false}={}){
     }else if(state.view==='pz'||state.view==='wz'){
       const direction=state.view==='pz'?'PZ':'WZ';
       const focus=state.focusDocument;
-      const payload=await api('documents',{...params,direction,term:state.search,...(focus?{focus}:{})});
+      const investigation=state.warehouse==='PL-TYCHY'?state.balanceInvestigation:null;
+      const payload=await api('documents',{...params,direction,term:state.search,...(focus?{focus}:{}),
+        ...(investigation?{balancePart:investigation.partId,...(investigation.from?{from:investigation.from}:{})}:{})});
       if(ticket!==state.requestId)return;
       state.docs=payload.documents;state.docsTotal=payload.total;state.docsMatched=payload.matched;
+      if(investigation&&payload.bulkLines){
+        for(const d of state.docs)putDetailCache(direction+':'+d.id,payload.bulkLines[d.id]||[]);
+      }
       drawDocs();
       if(focus){
         if(state.docs.some(d=>d.id===focus)){
@@ -5213,6 +5239,10 @@ function filterCurrent(){
   else if(state.view==='inventories')drawInventories();
 }
 async function expandRow(id){
+  if(state.balanceInvestigation&&state.warehouse==='PL-TYCHY'&&['pz','wz'].includes(state.view)){
+    if(state.balanceCollapsed.has(id))state.balanceCollapsed.delete(id);else state.balanceCollapsed.add(id);
+    drawDocs();return;
+  }
   if(state.expanded===id){state.expanded=null;filterCurrent();return;}
   state.expanded=id;filterCurrent();
   let key,view,params;
@@ -5428,6 +5458,20 @@ document.addEventListener('click',async e=>{
   const commentCancel=e.target.closest('[data-pz-comment-cancel]');
   if(commentCancel&&state.view==='pz'&&state.warehouse==='PL-TYCHY'&&!tychPzCommentBusy){
     tychPzCommentDrafts.delete(tychPzCommentKey(commentCancel.dataset.pzCommentCancel));drawDocs();return;
+  }
+  if(e.target.closest('[data-balance-back]')&&state.balanceInvestigation){
+    state.plRoutesTab='balance';selectView('plRoutes','PL-TYCHY');
+    requestAnimationFrame(()=>window.scrollTo(0,balanceReturnScroll));return;
+  }
+  const balanceTab=e.target.closest('[data-balance-doc-tab]');
+  if(balanceTab&&state.balanceInvestigation){
+    const target=balanceTab.dataset.balanceDocTab,context=state.balanceInvestigation;
+    if(target==='routes'){
+      state.plRoutesTab='balance';selectView('plRoutes','PL-TYCHY');
+      window.showBalanceRouteHistory?.(context);return;
+    }
+    if(['pz','wz'].includes(target))selectView(target,'PL-TYCHY',null,context);
+    return;
   }
   const docPrint=e.target.closest('[data-doc-print]');
   if(docPrint){openDocumentPrint(docPrint.dataset.docPrint,docPrint.dataset.docDirection);return;}
