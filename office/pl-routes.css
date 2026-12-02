@@ -1517,3 +1517,8 @@ dialog.pl-route-review-dialog::backdrop{background:rgba(15,23,35,.58)}
   .pl-routes-table .pl-route-detail-content.has-location-plan>.pl-route-detail-location-column,
   .pl-routes-table .pl-route-detail-content.has-location-plan>.pl-route-detail-total-column{grid-column:1;grid-row:auto}
 }
+
+/* Route destination and persisted return approval, never inferred from a crew declaration. */
+.pl-routes-table .pl-route-return-place-label{display:inline-flex;align-items:center;justify-content:center;gap:4px;line-height:1.3}
+.pl-routes-table .pl-route-return-check{display:inline-flex;align-items:center;flex:0 0 15px;width:15px;height:15px;color:#178344}
+.pl-routes-table .pl-route-return-check svg{width:15px;height:15px}
