@@ -10,7 +10,7 @@
   <link rel="icon" href="/icons/app-icon-192.png">
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="stylesheet" href="./office.css?v=232">
-  <link rel="stylesheet" href="./pl-routes.css?v=76">
+  <link rel="stylesheet" href="./pl-routes.css?v=77">
   <link rel="stylesheet" href="./office-labels.css?v=5">
   <link rel="stylesheet" href="./belleville-loading-plans.css?v=1">
   <link rel="stylesheet" href="./belleville-team-supply-demo.css?v=10">
@@ -208,7 +208,7 @@
           <p class="welcome-wish">Miłego dnia!</p>
           <div class="office-footer-bottom">
             <button type="button" id="logout" class="office-logout-button" title="Wyloguj" aria-label="Wyloguj">WYLOGUJ</button>
-            <div id="officeVersion" class="office-release-version">v.1.65</div>
+            <div id="officeVersion" class="office-release-version">v.1.66</div>
           </div>
         </div>
       </div>
@@ -494,6 +494,7 @@
           <p class="pl-route-eyebrow">POLSKA / TRASY</p>
           <h2 id="plRouteTitle">Dodaj trasę</h2>
         </div>
+        <p class="pl-route-review-notice" id="plRouteReviewNotice" role="status" hidden>Porównaj odczytane dane z oryginałem i sprawdź, czy wszystko się zgadza.</p>
         <div class="pl-route-dialog-tools">
           <button type="button" id="plRouteCopyAi" class="btn outline pl-route-copy-ai"
             title="Skopiuj surowy odczyt AI sprzed łączenia części i dopasowywania do katalogu"
@@ -550,11 +551,8 @@
           <div class="pl-route-edit-fields" id="plRouteEditFields">
             <div class="pl-route-crew-assignment">
               <h3>Przypisz trasę do ekipy</h3>
-              <label>Symbol ekipy
-                  <input id="plRouteCrewSymbol" type="text" required maxlength="20" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Np. GW">
-                </label>
+              <input id="plRouteCrewSymbol" type="text" required maxlength="20" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Symbol ekipy" placeholder="Symbol ekipy">
             </div>
-            <p class="pl-route-review-notice" id="plRouteReviewNotice" role="status" hidden>Porównaj odczytane dane z oryginałem i sprawdź, czy wszystko się zgadza.</p>
             <div class="pl-route-workspace-pane-head pl-route-review-head"><h3>Dane trasy</h3></div>
         <div class="pl-route-grid">
           <label>Numer trasy
