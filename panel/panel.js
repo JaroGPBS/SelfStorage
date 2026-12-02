@@ -1656,6 +1656,7 @@
     document.querySelector('.admin-user-toolbar').classList.toggle('hidden',view!=='users');
     $('addUserBtn').classList.toggle('hidden',view!=='users'||state.showArchives);
     $('addPlTestCrewBtn').classList.toggle('hidden',view!=='users'||state.showArchives);
+    $('addPlTestStaffBtn').classList.toggle('hidden',view!=='users'||state.showArchives);
     $('showArchivedUsers').classList.toggle('hidden',view!=='users');
     $('showArchivedUsers').textContent=state.showArchives?'Wróć do użytkowników':'Pokaż archiwum';
     $('generateMissingPins').classList.toggle('hidden',view!=='users'||state.showArchives);
@@ -2104,6 +2105,24 @@
     }catch(error){
       message(error.message||'Nie udało się utworzyć testowej ekipy.','error');
     }finally{busy(button,false);}
+  }
+
+  async function addPlTestStaff(){
+    const button=$('addPlTestStaffBtn');
+    if(!await confirmAction({
+      title:'Utworzyć konta testowe Tychy i Office?',
+      description:'TEST-MAG: magazynier Tychy, tylko aplikacja mobilna. TEST-OFFICE: koordynator PL, tylko Office. Oba konta otrzymają oddzielne PIN-y. Istniejące konta nie zostaną zmienione.',
+      confirmLabel:'Utwórz konta'
+    }))return;
+    busy(button,true);
+    try{
+      const result=await post({action:'createPlTestStaff'});
+      showGeneratedPins(result.pins||[]);
+      state.records=await api('users');
+      if(state.view==='users')renderList();
+      message('Utworzono TEST-MAG i TEST-OFFICE. Zapisz PIN-y przed zamknięciem okna.','info');
+    }catch(error){message(error.message||'Nie udało się utworzyć kont testowych.','error');}
+    finally{busy(button,false);}
   }
 
   async function saveUser(event) {
@@ -3048,6 +3067,7 @@
     $('boxQrPrintButton').addEventListener('click',()=>window.print());
     $('addUserBtn').addEventListener('click',()=>openUserDialog());
     $('addPlTestCrewBtn').addEventListener('click',addPlTestCrew);
+    $('addPlTestStaffBtn').addEventListener('click',addPlTestStaff);
     $('showArchivedUsers').addEventListener('click',async()=>{
       state.showArchives=!state.showArchives;
       state.expandedUserId=null;
