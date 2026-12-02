@@ -1,5 +1,36 @@
 /* GPBS Storage — practical Office instructions. */
 window.GPBSOfficeHelp={
+  "home": {
+    "title": "GPBS Storage – ogólna instrukcja systemu",
+    "sections": [
+      {
+        "title": "Do czego służy system?",
+        "text": "GPBS Storage umożliwia kontrolowanie przepływu modułów i części pomiędzy magazynami, ekipami oraz miejscami montażu i serwisu na rynku polskim i francuskim. Łączy panel biurowy Office z aplikacją mobilną ekip i magazynierów. Pozwala sprawdzić, co zostało przyjęte, wydane, wykorzystane, zwrócone oraz co pozostaje w magazynie lub w trasie."
+      },
+      {
+        "title": "Polska – przebieg obsługi trasy",
+        "items": [
+          "Biuro wprowadza dokument wydania z InPost (ręcznie lub z wykorzystaniem odczytu zdjęcia dokumentu), sprawdza pozycje i przypisuje trasę do ekipy.",
+          "Ekipa w aplikacji mobilnej potwierdza rzeczywisty odbiór części i zgłasza ewentualne rozbieżności. Biuro może zweryfikować zgłoszone ilości.",
+          "Po wykonaniu trasy ekipa rozlicza wykorzystane części oraz pozostałe ilości i wskazuje miejsce zwrotu: InPost lub Tychy.",
+          "Zwroty do InPost są zatwierdzane w Office. Zwroty do Tychów magazynier przyjmuje w aplikacji mobilnej, określając stan OK lub NOK. Zatwierdzenie przyjęcia aktualizuje ewidencję magazynową i tworzy dokument PZ.",
+          "Bilans pozwala porównać ilości pobrane, wykorzystane, zwrócone, pozostające w trasach oraz oczekiwany i rzeczywisty stan Tychów. Rozbieżności można analizować w historii dokumentów i tras."
+        ]
+      },
+      {
+        "title": "Francja – obsługa magazynów",
+        "items": [
+          "Magazynier rozpoczyna wizytę, wybiera rodzaj operacji i rejestruje przyjmowane lub wydawane moduły i części, korzystając z katalogu, kodów QR lub numerów seryjnych.",
+          "Po sprawdzeniu i zatwierdzeniu operacji system zapisuje ruch magazynowy, aktualizuje stan i udostępnia odpowiedni dokument w Office.",
+          "Zaopatrzenie ekip, inwentaryzacje, ewidencja OK/NOK, etykiety, dokumenty CMR i zapotrzebowanie na części wspierają bieżącą pracę magazynu Belleville. Zakres obsługi zależy od magazynu."
+        ]
+      },
+      {
+        "title": "Kontrola i zarządzanie",
+        "text": "Office umożliwia przegląd stanów, dokumentów, historii operacji, rozbieżności oraz dostępnych raportów i eksportów. Panel administracyjny służy do zarządzania użytkownikami, uprawnieniami i katalogami. Zmiany zatwierdzone w aplikacjach są zapisywane we wspólnej bazie danych; przycisk Synchronizuj pobiera aktualne dane do Office."
+      }
+    ]
+  },
   "carriers": {
     "title": "Przewoźnicy — Belleville",
     "sections": [
