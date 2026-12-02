@@ -1788,29 +1788,24 @@
         ).join('')+'</tbody></table></section>'
       :'';
     const additionalActions=explainButton+returnApprovalButton+deleteDemoButton;
-    // Primary actions share the exact width of the first table.
-    return '<div class="pl-route-detail-layout">'+
-      warning+
-      '<div class="pl-route-detail-content">'+
-        '<div class="pl-route-detail-lines'+(locationMarkup?' has-location-plan':'')+'">'+
-          '<div class="pl-route-detail-head">'+
-            '<strong>'+caption+html(route.routeNumber)+
-              (Number(route.isPresentation)===1?' *':'')+'</strong>'+
-            '<div class="pl-route-primary-actions">'+editButton+exportButton+photoButtons+'</div>'+
-          '</div>'+
-          (locationMarkup?'<h4 class="pl-route-detail-location-title">Części według lokalizacji ('+
-            plannedLocations.filter(g=>Number(g.position)!==0).length+')</h4>':'')+
-          locationMarkup+
+    const headMarkup='<div class="pl-route-detail-head">'+
+      '<strong>'+caption+html(route.routeNumber)+(Number(route.isPresentation)===1?' *':'')+'</strong>'+
+      '<div class="pl-route-primary-actions">'+editButton+exportButton+photoButtons+'</div></div>';
+    const totalsMarkup='<table><thead><tr>'+cols+'</tr></thead><tbody>'+rows+'</tbody></table>'+
+      (history?'':'<p class="pl-route-detail-note">„—” oznacza brak danych o potwierdzeniu lub zakończeniu, nie zero sztuk.</p>');
+    return '<div class="pl-route-detail-layout">'+warning+
+      '<div class="pl-route-detail-content'+(locationMarkup?' has-location-plan':'')+'">'+
+        headMarkup+
+        (locationMarkup?'<div class="pl-route-detail-lines pl-route-detail-location-column">'+
+          '<h4 class="pl-route-detail-location-title">Części według lokalizacji ('+
+          plannedLocations.filter(g=>Number(g.position)!==0).length+')</h4>'+locationMarkup+'</div>':'')+
+        '<div class="pl-route-detail-lines pl-route-detail-total-column">'+
           (locationMarkup?'<h4 class="pl-route-detail-total-heading">Zestawienie zbiorcze – cała trasa</h4>':'')+
-          '<table><thead><tr>'+cols+'</tr></thead><tbody>'+
-            rows+'</tbody></table>'+
-          (history?'':'<p class="pl-route-detail-note">„—” oznacza brak danych o potwierdzeniu lub zakończeniu, nie zero sztuk.</p>')+
-        '</div>'+
-        (additionalActions||activityPanel?'<div class="pl-route-detail-side">'+
+          totalsMarkup+'</div>'+
+        (additionalActions||activityPanel?'<div class="pl-route-detail-side pl-route-detail-bottom">'+
           (additionalActions?'<div class="pl-route-detail-actions">'+additionalActions+'</div>':'')+
           activityPanel+'</div>':'')+
-      '</div>'+
-    '</div>';
+      '</div></div>';
   }
   let routeConfirmResolve=null;
   function finishRouteConfirmation(approved){
