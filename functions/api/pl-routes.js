@@ -310,17 +310,10 @@ function parseLocationPlan(raw){
 // part, and a separate planned allocation referencing those line positions.
 async function resolveRoutePlan(db,route){
   if(!route.locationMode)return {catalogLines:await resolveRouteParts(db,route.lines),plan:null};
-  const unique=[],keys=new Map(),indexes=[];
-  for(const item of route.lines){
-    const fields=routePartFields(item);
-    const key=fields.id?'id:'+fields.id:fields.key;
-    if(!keys.has(key)){keys.set(key,unique.length);unique.push(item);}
-    indexes.push(keys.get(key));
-  }
-  const resolved=await resolveRouteParts(db,unique);
+  const resolved=await resolveRouteParts(db,route.lines);
   const catalogLines=[],parts=new Map(),groups=new Map();
   route.lines.forEach((item,index)=>{
-    const part=resolved[indexes[index]];
+    const part=resolved[index];
     let line=parts.get(part.catalogPartId);
     if(!line){
       line={...part,quantity:0,position:catalogLines.length+1};
@@ -359,7 +352,9 @@ function parseRoute(body){
        !Number.isSafeInteger(quantity)||quantity<1||quantity>999999)return null;
     const catalogPartId=String(item.catalogPartId||'').trim();
     if(catalogPartId&&!/^PL-RPART-[a-f0-9-]{36}$/.test(catalogPartId))return null;
-    const line={partCode,partName,quantity,catalogPartId};
+    const rawPartName=String(item.rawPartName||'').trim();
+    if(rawPartName.length>180)return null;
+    const line={partCode,partName,quantity,catalogPartId,rawPartName};
     if(locationMode){
       const p=item.locationPosition,code=String(item.locationCode??'').trim().toUpperCase();
       if(!Number.isSafeInteger(p)||p<0||p>150||(p===0?code!=='':! /^[A-Z0-9][A-Z0-9-]{0,39}$/.test(code)))return null;
