@@ -423,14 +423,14 @@ function useVehicleCatalogueInDemo(catalogue){
   }
 }
 const OFFICE_OPERATION_PREVIEWS={
-  pz:'Przyjęcia',wz:'Wydania',nok:'Części niekompletne',
+  pz:'Przyjęcia',wz:'Wydania',nok:'Części niekompletne / uszkodzone',
   inventories:'Inwentaryzacje',vehicles:'Stany samochodowe',
   labels:'Drukowanie etykiet',aggregate:'Zestawienie zbiorcze'
 };
 const OFFICE_MARKET_OPERATIONS=[
   {view:'pz',label:'Przyjęcia',icon:'↓'},
   {view:'wz',label:'Wydania',icon:'↑'},
-  {view:'nok',label:'Części niekompletne',icon:'!'},
+  {view:'nok',label:'Części niekompletne / uszkodzone',icon:'!'},
   {view:'inventories',label:'Inwentaryzacje',icon:'☷'},
   {view:'vehicles',label:'Stany samochodowe',icon:'▤'},
   {view:'labels',label:'Drukowanie etykiet',icon:'▦'}
@@ -1557,7 +1557,7 @@ function setHead(title,kicker,desc){
     $('receiptToolbarInfo').querySelector('strong').textContent=state.preview?.type==='module'
       ?state.preview.label:state.view==='frMovements'?'Ruchy magazynowe':aggregateView?'Zestawienie zbiorcze':vehicleView?'Stany samochodowe':
       inventoriesView?'Inwentaryzacje':state.view==='labels'?'Drukowanie etykiet':
-      state.view==='nok'?'Części niekompletne':state.view==='pz'?'Przyjęcia':'Wydania';
+      state.view==='nok'?'Części niekompletne / uszkodzone':state.view==='pz'?'Przyjęcia':'Wydania';
     $('receiptToolbarInfo').querySelector('span').textContent=isBellevilleTeamSupplyDemo()
       ?'Przykładowa wizyta: przyjęcia i wydania części w jednym dokumencie.'
       :isBellevilleOrderDemo()?'Aktualne stany części i indywidualne minima.'
@@ -1643,7 +1643,7 @@ function syncStockTabUI(){
   $('tableCaption').querySelector('strong').textContent=process?(process==='pz'?'PZ — Przyjęcia magazynowe':'WZ — Wydania magazynowe'):
     belleville&&modules?(state.bellevilleModuleStatus==='sum'?'Zestawienie modułów OK / NOK':
       'Numery seryjne modułów '+state.bellevilleModuleStatus.toUpperCase()):
-    modules?'Stany magazynowe modułów':nok?'Części niekompletne (NOK)':'Aktualne stany części w magazynie';
+    modules?'Stany magazynowe modułów':nok?'Części niekompletne / uszkodzone (NOK)':'Aktualne stany części w magazynie';
   $('search').placeholder=belleville&&modules?'Szukaj po numerze seryjnym':
     modules?(isBovisParisStock()?'Szukaj typu lub numeru seryjnego':'Szukaj typu modułu'):
     'Szukaj po SAP lub nazwie części';
@@ -1718,8 +1718,8 @@ function selectView(view,warehouse,focusDocument=null){
   if(view==='vehicles')state.vehicleTab='detail';state.expanded=focusDocument;state.focusDocument=focusDocument;state.positive=false;state.negative=false;
   if(warehouse)state.warehouse=warehouse;
   $('sidebar').classList.remove('open');renderMenu();
-  const titles={stocks:'Stany magazynowe',aggregate:'Zestawienie zbiorcze',pz:'Przyjęcia',wz:'Wydania',nok:'Części niekompletne',inventories:'Inwentaryzacje',vehicles:'Stany samochodowe',labels:'Drukowanie etykiet',plRoutes:'Trasy'};
-  const descriptions={nok:'Oddzielne stany części niekompletnych (NOK).',aggregate:'Porównanie stanów części pomiędzy magazynami.',pz:'Historia przyjęć i dostaw magazynowych.',wz:'Historia wydań magazynowych.',inventories:'Historia inwentaryzacji i bilanse.',vehicles:'Ewidencja części na samochodach serwisowych.',labels:'Wybierz części i wydrukuj dwie etykiety na kartce A4.',plRoutes:'Rozliczenia tras montażowych – Polska.'};
+  const titles={stocks:'Stany magazynowe',aggregate:'Zestawienie zbiorcze',pz:'Przyjęcia',wz:'Wydania',nok:'Części niekompletne / uszkodzone',inventories:'Inwentaryzacje',vehicles:'Stany samochodowe',labels:'Drukowanie etykiet',plRoutes:'Trasy'};
+  const descriptions={nok:'Oddzielne stany części niekompletnych / uszkodzonych (NOK).',aggregate:'Porównanie stanów części pomiędzy magazynami.',pz:'Historia przyjęć i dostaw magazynowych.',wz:'Historia wydań magazynowych.',inventories:'Historia inwentaryzacji i bilanse.',vehicles:'Ewidencja części na samochodach serwisowych.',labels:'Wybierz części i wydrukuj dwie etykiety na kartce A4.',plRoutes:'Rozliczenia tras montażowych – Polska.'};
   const market=view==='aggregate'?'FR':realWarehouse(state.warehouse)?.country_code;
   const marketName=market==='FR'?'FRANCJA':'POLSKA';
   const routeTitles={list:'Aktualne trasy',balance:'Bilans części',history:'Historia tras'};
