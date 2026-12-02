@@ -1981,3 +1981,19 @@ body.gpbs-market-pl:has(#crewRouteScreen.is-report:not([hidden]))
 .crew-active-route-heading small{font-size:11px;font-weight:600;white-space:nowrap;color:#f8dce0}
 .crew-active-route-task{font-size:12px;line-height:1.35;font-weight:650;overflow-wrap:anywhere}
 .crew-active-route-arrow{font-size:20px;line-height:1;color:#f8dce0}
+
+/* Tychy: receipt against a route, one NOK class for incomplete and damaged parts. */
+.tychy-return-search{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;margin:12px 0}
+.tychy-return-search input,.tychy-return-part,.tychy-return-quantity input,#routeReturnComment{min-width:0;width:100%;box-sizing:border-box;background:#17212b;color:#e3eaf1;border:1px solid #485562;border-radius:6px;padding:8px;font:inherit}
+.tychy-return-line{display:grid;gap:8px;padding:12px 0;border-bottom:1px solid #394652}
+.tychy-return-line small{color:#aab8c5;font-size:12px}
+.tychy-return-counts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;align-items:end}
+.tychy-return-quantity{display:grid;gap:5px;text-align:center;font-size:12px}
+.tychy-return-quantity input{text-align:center}
+.tychy-return-ok{display:block;color:#70d39a;padding:8px;font-size:16px}
+.tychy-return-line.has-difference .tychy-return-counts{color:#e6b66b}
+.tychy-return-done{color:#70d39a;font-size:12px}
+.tychy-return-line .tychy-return-warning{color:#e6b66b}
+#routeReturnChoices{display:grid;gap:6px}
+#routeReturnForm{display:grid;gap:12px;margin:12px 0}
+#routeReturnForm[hidden]{display:none}
