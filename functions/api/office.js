@@ -152,7 +152,6 @@ export async function onRequestGet({request,env}){
       String(user.nickname||'').trim().toUpperCase()==='JJ';
     authorizedWarehouses=await officeWarehouses(env.DB,user.id,user.markets,isOwner);
   }catch(e){console.error('Office grants lookup failed',e?.name||'Error');return error('Brak dostępu do magazynów.',503);}
-  if(!authorizedWarehouses.length)return error('Brak przypisanych magazynów Office.',403);
   const view=url.searchParams.get('view')||'warehouses';
   const permissions=user.features||{};
   const needed={
