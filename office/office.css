@@ -10458,12 +10458,25 @@
 }
 
 /* Tychy receipts: a compact, left-aligned expansion, never a floating card. */
-.app .table.tychy-pz-table{table-layout:auto}
-.app .table.tychy-pz-table>thead>tr>th:nth-child(1){width:115px}
-.app .table.tychy-pz-table>thead>tr>th:nth-child(2){width:70px}
-.app .table.tychy-pz-table>thead>tr>th:nth-child(3){width:120px}
-.app .table.tychy-pz-table>thead>tr>th:nth-child(5){width:155px}
-.app .table.tychy-pz-table>thead>tr>th:nth-child(6){width:115px}
+.app .table.tychy-pz-table{table-layout:fixed;min-width:860px}
+.app .table.tychy-pz-table>thead>tr>th:nth-child(1){width:120px}
+.app .table.tychy-pz-table>thead>tr>th:nth-child(2){width:82px}
+.app .table.tychy-pz-table>thead>tr>th:nth-child(3){width:118px}
+.app .table.tychy-pz-table>thead>tr>th:nth-child(4){width:clamp(170px,19%,290px)}
+.app .table.tychy-pz-table>thead>tr>th:nth-child(5){width:150px}
+.app .table.tychy-pz-table>thead>tr>th:nth-child(7){width:205px}
+.app .table.tychy-pz-table>thead>tr>th,
+.app .table.tychy-pz-table>tbody>tr[data-doc-id]>td{padding:7px 12px;line-height:1.35}
+.app .table.tychy-pz-table>tbody>tr[data-doc-id]>td{font-size:13px;overflow-wrap:anywhere}
+.app .table.tychy-pz-table>thead>tr>th:nth-child(6),
+.app .table.tychy-pz-table>tbody>tr[data-doc-id]>td:nth-child(6){text-align:center}
+.app .table.tychy-pz-table .doc-party-name{font-weight:550}
+.app .tychy-pz-table .tychy-pz-toggle{appearance:none;display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:27px;padding:4px 9px;border:1px solid #d1d9e1;border-radius:6px;background:#fff;color:#344456;font:inherit;font-size:12px;font-weight:600;white-space:nowrap;cursor:pointer}
+.app .tychy-pz-table .tychy-pz-toggle:hover{background:#f1f4f7;border-color:#aebbc7}
+.app .tychy-pz-table .tychy-pz-toggle:focus-visible{outline:2px solid #658eae;outline-offset:2px}
+.app .tychy-pz-toggle .tychy-pz-chevron{display:block;flex:none;transition:transform .18s ease}
+.app .tychy-pz-toggle[aria-expanded="true"] .tychy-pz-chevron{transform:rotate(180deg)}
+@media(prefers-reduced-motion:reduce){.app .tychy-pz-toggle .tychy-pz-chevron{transition:none}}
 .app.view-receipts .table.tychy-pz-table .doc-actions-cell,
 .app.view-receipts .table.tychy-pz-table .doc-actions-cell:has(.doc-comment-indicator){width:205px;min-width:175px}
 .app .tychy-pz-table .doc-row-actions{justify-content:flex-start;gap:12px}
@@ -10491,6 +10504,11 @@
 .app .tychy-pz-detail .table.tychy-pz-lines .num,
 .app .table.tychy-nok-table .num{text-align:center;font-variant-numeric:tabular-nums}
 .app .tychy-pz-detail .table.tychy-pz-lines{background:#fff;border:1px solid #e8ebee}
+.app .tychy-pz-detail .table.tychy-pz-lines td{padding:5px 12px;font-size:13px;font-weight:400}
+.app .tychy-pz-detail .table.tychy-pz-lines td.num{font-weight:500}
+.app .tychy-pz-detail .table.tychy-pz-lines .office-nok-name{font-weight:600}
+.app .tychy-pz-detail .table.tychy-pz-lines .office-nok-name strong{font-weight:600}
+.app .tychy-pz-detail h3{font-size:13px;font-weight:600}
 .app .table.tychy-nok-table{margin:0 auto 0 0;background:#fff}
 .app .tychy-pz-original-comment,.app .tychy-pz-added-comment{background:#fffaf3;border:1px solid #e7d7bd;border-radius:6px;padding:9px 10px;margin:0 0 8px;white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;line-height:1.45}
 .app .tychy-pz-added-comment{background:#fff;border-color:#e1e5e9}
