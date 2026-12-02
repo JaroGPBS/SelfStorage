@@ -69,6 +69,7 @@
           <button id="openReceiptButton" class="action-tile action-available" type="button">
             <strong>Rozpocznij wizytę</strong>
           </button>
+          <button id="openRouteReturnButton" class="action-tile action-available" type="button" hidden><strong>Zwrot z trasy</strong></button>
           <button id="openInventoryButton" class="action-tile action-available" type="button">
             <strong>Inwentaryzacja</strong>
           </button>
@@ -90,6 +91,23 @@
         </section>
       </div>
 
+      <section id="routeReturnScreen" hidden>
+        <button id="backFromRouteReturnButton" class="text-button back-button" type="button">← Wróć do magazynu</button>
+        <h2 class="section-title">Zwrot z trasy – Tychy</h2>
+        <form id="routeReturnSearch" class="tychy-return-search">
+          <input id="routeReturnNumber" type="text" maxlength="80" placeholder="Numer trasy" autocapitalize="characters" required>
+          <button type="submit" class="btn btn-primary">Znajdź</button>
+        </form>
+        <div id="routeReturnChoices"></div>
+        <p id="routeReturnStatus" class="operation-status" role="status" hidden></p>
+        <form id="routeReturnForm" hidden>
+          <strong id="routeReturnHeading"></strong>
+          <div id="routeReturnLines"></div>
+          <label for="routeReturnComment" class="input-label">Komentarz do przyjęcia</label>
+          <textarea id="routeReturnComment" maxlength="500" rows="3" placeholder="Wymagany przy NOK lub różnicy w ilości"></textarea>
+          <button id="routeReturnSave" type="submit" class="btn btn-primary">Zatwierdź przyjęcie PZ</button>
+        </form>
+      </section>
       <div id="stockScreen" hidden>
         <button id="backFromStockButton" class="text-button back-button" type="button">← Wróć do magazynu</button>
         <h2 class="section-title">Stany magazynowe</h2>
@@ -458,7 +476,7 @@
       </div>
       <label class="operation-nok-choice" for="operationNok">
         <input id="operationNok" type="checkbox">
-        <span>Część niekompletna (NOK)</span>
+        <span>Część niekompletna / uszkodzona (NOK)</span>
       </label>
       <div class="inventory-dialog-actions">
         <button id="operationCancelPart" class="btn btn-outline" type="button">Anuluj</button>
