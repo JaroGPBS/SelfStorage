@@ -166,7 +166,7 @@
     return data;
   }
   const balanceColumns=[
-    ['Indeks MG',p=>p.mg||'—'],['Nazwa części',p=>p.name||'—'],
+    ['Indeks GPBS',p=>p.mg||'—'],['Nazwa części',p=>p.name||'—'],
     ['Stan pocz.',p=>p.opening],['Pobrano z InPost',p=>p.issued],
     ['Dostawy',p=>p.deliveries],['Wykorzystano',p=>p.used],
     ['Zwrot InPost',p=>p.returnedInpost],['W trasach',p=>p.inRoute],
