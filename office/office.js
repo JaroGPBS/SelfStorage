@@ -466,6 +466,7 @@ const state={bellevilleModuleStatus:'ok',user:null,warehouses:[],warehouse:'',pr
 window.getPlRoutesContext=()=>({
   view:state.view,tab:state.plRoutesTab,role:state.user?.role||''
 });
+window.GPBSOfficeSortScope=()=>JSON.stringify([state.user?.id||'',officeHelpViewKey(),state.moduleCategory,state.vehiclePreviewCrew,state.frVehicleCrew,state.frVehicleDetailView,state.frMovementCrew,state.frCrewWarehouseFilter,state.bovisParisSnStatus]);
 function realWarehouse(id){return state.warehouses.find(w=>w.id===id);}
 window.openLinkedRoutePz=(warehouseId,sessionId)=>{
   const warehouse=realWarehouse(warehouseId);
@@ -3588,13 +3589,12 @@ function setupVehicleHistoryRail(){
 function setupVehiclePairedRowHover(){
   const split=$('tableArea').querySelector('.vehicle-preview-split-table');
   if(!split)return;
-  const fixed=[...split.querySelectorAll('.vehicle-split-fixed-table tbody tr')];
-  const history=[...split.querySelectorAll('.vehicle-split-history-table tbody tr')];
+  const fixed=()=>[...split.querySelectorAll('.vehicle-split-fixed-table tbody tr')];
+  const history=()=>[...split.querySelectorAll('.vehicle-split-history-table tbody tr')];
   let active=-1;
   const clear=()=>{
     if(active<0)return;
-    fixed[active]?.classList.remove('vehicle-paired-hover');
-    history[active]?.classList.remove('vehicle-paired-hover');
+    split.querySelectorAll('.vehicle-paired-hover').forEach(row=>row.classList.remove('vehicle-paired-hover'));
     active=-1;
   };
   split.addEventListener('mouseover',event=>{
@@ -3603,9 +3603,9 @@ function setupVehiclePairedRowHover(){
     if(index===active)return;
     clear();
     if(!Number.isInteger(index)||index<0||
-       (fixed[index]!==row&&history[index]!==row))return;
-    fixed[index]?.classList.add('vehicle-paired-hover');
-    history[index]?.classList.add('vehicle-paired-hover');
+       (fixed()[index]!==row&&history()[index]!==row))return;
+    fixed()[index]?.classList.add('vehicle-paired-hover');
+    history()[index]?.classList.add('vehicle-paired-hover');
     active=index;
   });
   split.addEventListener('mouseleave',clear);
