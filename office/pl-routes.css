@@ -1544,16 +1544,22 @@ dialog.pl-route-review-dialog::backdrop{background:rgba(15,23,35,.58)}
 /* Verified quantity retains an understated pencil; resolved warnings become green checks. */
 .pl-routes-table .pl-route-quantity-icon.is-verified,.pl-routes-toolbar .pl-route-icon-legend-entry.is-verified svg{color:#64748b}
 
-/* Office route entry: keep the index width, reduce name by 40% and quantity
-   by about half, with all columns packed against the left edge.
-   A 58px quantity minimum preserves room for the existing steppers. */
+/* Give the unused right-pane space back to the source document.
+   Keep the compact entry columns and all location actions aligned. */
 @media(min-width:1051px){
+  #plRouteDialog .pl-route-edit-layout,
+  #plRouteDialog .pl-route-edit-layout.has-photo{
+    grid-template-columns:minmax(0,1fr) minmax(0,clamp(420px,38%,550px));
+  }
   #plRouteDialog .pl-route-part-row,
   #plRouteDialog .pl-route-parts-columns{
-    grid-template-columns:minmax(0,calc(14.02% - 7.43px)) minmax(0,calc(42.07% - 22.30px)) minmax(58px,calc(7.93% - 4.20px)) 32px;
+    grid-template-columns:minmax(0,clamp(72px,19%,92px)) minmax(0,1fr) 58px 32px;
     column-gap:7px;
     justify-content:start;
   }
+  #plRouteDialog .pl-route-part-row>*{min-width:0}
   #plRouteDialog .pl-route-part-quantity{margin-right:0}
   #plRouteDialog .pl-route-edit-fields input[data-pl-route-part-quantity]:not([type=file]):not([type=checkbox]){padding-right:20px;padding-left:4px}
+  #plRouteDialog .pl-route-location-head>label.pl-route-location-code-field{min-width:0}
+  #plRouteDialog .pl-route-location-remove{flex:0 0 32px}
 }
