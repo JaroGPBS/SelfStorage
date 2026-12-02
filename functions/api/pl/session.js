@@ -497,10 +497,10 @@ async function postRouteReturn(db,auth,body){
   }catch(e){return fail(e.message,400);}
   const comment=String(body.comment||'').trim();
   if(comment.length>MAX_COMMENT_CHARS)return fail('Komentarz może mieć do 500 znaków.',400);
-  if(!prior.length&&built.lines.some(x=>{
-    const line=detail.lines.find(l=>Number(l.position)===x.position);
-    return x.nok>0||x.ok+x.nok!==line.remaining;
-  })&&!comment)return fail('Dodaj komentarz do NOK lub różnicy w przyjęciu.',400);
+  const submitted=new Map(built.lines.map(x=>[x.position,x]));
+  if(!prior.length&&(built.lines.some(x=>x.nok>0)||detail.lines.some(line=>
+    line.remaining>0&&((submitted.get(Number(line.position))?.ok||0)+(submitted.get(Number(line.position))?.nok||0))!==line.remaining
+  ))&&!comment)return fail('Dodaj komentarz do NOK lub różnicy w przyjęciu.',400);
   const input={id,warehouseId:auth.warehouse.id,counterparty:('TRASA '+detail.route.routeNumber+' / EKIPA '+detail.route.crewSymbol).toLocaleUpperCase('pl-PL'),
     registrationPlate:'',pz:built.pz,wz:[],pzComment:comment,wzComment:'',confirmedOverissue:false,
     routeReturn:{id:routeId,revision,lines:built.lines}};
@@ -587,20 +587,21 @@ export async function onRequestPost({request,env}){
     return fail('Niedozwolone pochodzenie żądania.',403);
   if(!(request.headers.get('Content-Type')||'').toLowerCase().startsWith('application/json'))
     return fail('Wymagany JSON.',415);
-  let input;
+  let body;
   try{
     const raw=await request.text();
-    if(raw.length>16000)return fail('Zbyt duża sesja.',413);
-    const body=JSON.parse(raw);
+    if(raw.length>45000)return fail('Zbyt duża sesja.',413);
+    body=JSON.parse(raw);
+  }catch{return fail('Nieprawidłowe dane.',400);}
+  try{
     if(body?.action==='routeReturn'){
       const auth=await authorized(request,env,String(body.warehouseId||''));
       if(auth.error)return auth.error;
       if(!await schemaReady(env.DB))return fail('Moduł PZ/WZ wymaga aktualizacji schematu.',503);
       return await postRouteReturn(env.DB,auth,body);
     }
-    input=normalize(body);
-  }catch(error){return fail(error?.message||'Nieprawidłowe dane.',400);}
-  try{
+    let input;
+    try{input=normalize(body);}catch(error){return fail(error?.message||'Nieprawidłowe dane.',400);}
     const auth=await authorized(request,env,input.warehouseId);
     if(auth.error)return auth.error;
     if(input.pz.length&&auth.user.features?.pz===false)
