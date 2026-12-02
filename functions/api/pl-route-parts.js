@@ -1,7 +1,7 @@
 // Authenticated read-only suggestions for the Polish route catalogue.
 import {verifyWorkerSession,workerAuthReady,workerJson} from '../../lib/pl-worker-auth.js';
 import {verifyRememberSession} from '../../lib/pl-office-remember.js';
-import {listRouteParts} from '../../lib/pl-route-parts.js';
+import {listRouteParts,listRoutePartsWithAliases} from '../../lib/pl-route-parts.js';
 
 export async function onRequestGet({request,env}){
   if(!env.DB||!workerAuthReady(env))
@@ -19,8 +19,9 @@ export async function onRequestGet({request,env}){
   if(q.length>100)return workerJson({ok:false,error:'Zbyt długie wyszukiwanie.'},400);
   try{
     const all=new URL(request.url).searchParams.get('all')==='1';
-    const parts=await listRouteParts(env.DB,all?'':q,all?3000:35);
-    return workerJson({ok:true,parts,truncated:all&&parts.length>=3000});
+    if(all)return workerJson({ok:true,...await listRoutePartsWithAliases(env.DB)});
+    const parts=await listRouteParts(env.DB,q,35);
+    return workerJson({ok:true,parts,truncated:false});
   }catch(error){
     console.error('PL route part lookup failed',error?.name||'Error');
     return workerJson({ok:false,error:'Nie udało się pobrać katalogu części.'},503);
