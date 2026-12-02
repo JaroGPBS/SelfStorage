@@ -326,8 +326,6 @@ function formatRawAiOutput(headerAnswer,tableAnswer){
     'Powtórzenia pomiędzy sekcjami są celowo zachowane, aby znaleźć źródło błędów.',
     '',
     'NAGŁÓWEK DOKUMENTU',
-    'Numer trasy: '+rawAiValue(head.route_number?.value),
-    'Data załadunku: '+rawAiValue(head.loading_date?.value),
     'Liczba Lp. z całego zdjęcia: '+rawAiValue(head.printed_positions?.value),
     'Liczba Lp. z tabeli: '+rawAiValue(table.printed_positions?.value),
     'Numery Lp. rozpoznane w tabeli: '+rawAiValue(table.row_numbers?.value),
@@ -453,14 +451,12 @@ function structuredPart(raw){
 }
 function structuredPreview(answer){
   const d=extractValue(answer,'document')||{};
-  const date=clean(d.routeDate,20);
-  const routeDate=validISODate(date)?date:'';
-  const routeNumber=clean(d.routeNumber,80).toUpperCase();
+  // Loading date and route number are not OCR fields.
+  const routeDate='',routeNumber='';
   const expected=validRowNumber(d.printedPositions);
   const rawRows=extractValue(answer,'locations');
   const rawExtras=extractValue(answer,'additional_parts');
   const warnings=[],locations=[],seen=new Set(),totals=new Map();
-  if(!routeNumber||!routeDate)warnings.push('Sprawdź numer i datę trasy.');
   if(!expected)warnings.push('Nie rozpoznano liczby pozycji Lp.');
   if(!Array.isArray(rawRows))warnings.push('Nie rozpoznano tabeli lokalizacji.');
   function addTotal(part){
@@ -534,14 +530,14 @@ function structuredPreview(answer){
 const QWEN_MODEL='@cf/qwen/qwen3.8-27b';
 async function runStructuredTest(env,photo,fragment=''){
   const prompt='Przepisz polski dokument WYDANIE PACZKOMATÓW InPost. Wyłącznie JSON: '+
-    '{"document":{"routeNumber":null,"routeDate":null,"printedPositions":null},"locations":[{"position":1,"locationCode":null,"partsText":""}],"additional_parts":[]}.\n'+
+    '{"document":{"printedPositions":null},"locations":[{"position":1,"locationCode":null,"partsText":""}],"additional_parts":[]}.\n'+
     'Główna tabela ma Lp. i jedną szeroką kolumnę Rodzaj modułu / Numer seryjny / Lokalizacja. Jeden rekord na każdy Lp.; przepisuj wszystkie zawinięte linie tego samego wiersza. '+
     'Najważniejsze jest dosłowne odczytanie WSZYSTKICH akcesoriów. Po typie STANDARD..., adresie, kodzie paczkomatu i słowie Montaż lub Dostawka występuje blok części, a na końcu numery seryjne. '+
     'partsText: przepisz CAŁY blok pomiędzy Montaż/Dostawka (lub inną czynnością) a pierwszym numerem seryjnym. Teksty otoczone ** są nazwami części, nie pomijaj ich ani tych bez liczby. '+
     'Zachowaj każdy osobny fragment rozdzielony /, oryginalne ilości, kropki i długości. Przykład formatu (nie dane dokumentu): **NAZWA CZĘŚCI** / **3xINNA.CZĘŚĆ** / **2x2,5m Płyta**. Nie ograniczaj się do ostatniego fragmentu ani samych płyt. '+
     'Nie uzupełniaj brakujących części z przykładu. Jeśli nazwa albo ilość nieczytelna, zachowaj widoczny tekst i znak [?]. '+
     'Nie zwracaj typów modułów, numerów seryjnych, adresów ani dopisków do S/N. Numery seryjne (np. 26/RQU123456789) służą wyłącznie jako granica bloku części: pomiń je także wtedy, gdy są rozdzielone przecinkiem, ukośnikiem lub oznaczone gwiazdkami. '+
-    'locationCode = dokładny kod paczkomatu, przepisz znak po znaku, nie dodawaj ani nie zamieniaj znaków (w szczególności O/0, I/1, S/5). Nie zgaduj. routeNumber i routeDate z pola Numer Trasy i Data w stopce (YYYY-MM-DD), printedPositions = liczba wierszy głównej tabeli. '+
+    'locationCode = dokładny kod paczkomatu, przepisz znak po znaku, nie dodawaj ani nie zamieniaj znaków (w szczególności O/0, I/1, S/5). Nie zgaduj. Nie odczytuj numeru trasy ani daty załadunku ze stopki. printedPositions = liczba wierszy głównej tabeli. '+
     'Dodatkowe wydane elementy z osobnej tabeli jako [{"partName":"nazwa","quantity":1}], pomiń puste wiersze. Brak = null. Bez sumowania, bez podpisów i bez komentarzy.'+ (fragment?'\nTo jest '+fragment+' dokumentu z zakładką na sąsiedni fragment. Odczytaj tylko CAŁE wiersze głównej tabeli z widocznym oryginalnym Lp., kodem paczkomatu i pełnym blokiem części. Nie numeruj od nowa. Pomiń wiersze ucięte na górnej lub dolnej krawędzi. Nie zgaduj brakującego tekstu. document: wszystkie pola null; additional_parts: [].':'');
   const result=await env.AI.run(QWEN_MODEL,{
     messages:[{role:'user',content:[
@@ -692,8 +688,6 @@ export async function onRequestPost({request,env}){
   }
   try{
     const headerFields={
-      route_number:{type:'text',instructions:'Wartość pola Numer Trasy, nie numer WZ ani indeks części.'},
-      loading_date:{type:'date',source_only:true,instructions:'Data załadunku w stopce dokumentu (pole Data), w formacie ISO YYYY-MM-DD.'},
       printed_positions:{type:'number',integer:true,instructions:
         'Ile osobnych numerowanych wierszy Lp. znajduje się w głównej tabeli Wydane paczkomaty? '+
         'Liczba ostatniego Lp. w ciągłej numeracji od 1, nie suma sztuk ani liczba innych wpisów.'}
@@ -702,7 +696,7 @@ export async function onRequestPost({request,env}){
     let headerFailure=null,tableFailure=null;
     try{
       headerAnswer=await aiRead(env,full,headerFields,
-        'Polski dokument WZ dla trasy montażowej. Przeczytaj nagłówek i stopkę. '+
+        'Polski dokument WZ dla trasy montażowej. Ustal wyłącznie liczbę pozycji Lp.; nie odczytuj numeru trasy ani daty. '+
         'Nie zgaduj brakujących danych. Nie zwracaj podpisów, nazwisk ani numerów seryjnych.');
     }catch(error){
       headerFailure=error;
@@ -776,9 +770,7 @@ export async function onRequestPost({request,env}){
         diagnostic:{stage:'both',reason:problem.id,
           ...aiFailureCode(tableFailure||headerFailure)}},problem.status);
     }
-    const routeNumber=clean(extractValue(headerAnswer,'route_number'),80).toUpperCase();
-    const rawDate=clean(extractValue(headerAnswer,'loading_date'),20);
-    const routeDate=validISODate(rawDate)?rawDate:'';
+    const routeNumber='',routeDate='';
     // The raw model output must remain copyable even when the catalogue is
     // temporarily unreachable or postprocessing fails.
     const rawAiText=formatRawAiOutput(headerAnswer,tableAnswer);
@@ -802,8 +794,6 @@ export async function onRequestPost({request,env}){
       warnings.push('Nie udało się odczytać nagłówka dokumentu.');
     if(!tableAnswer)
       warnings.push('Nie udało się odczytać tabeli części.');
-    if(!routeNumber)warnings.push('Nie rozpoznano numeru trasy.');
-    if(!routeDate)warnings.push('Nie rozpoznano daty załadunku.');
     if(!parsed.lines.length)
       warnings.push('Nie udało się ustalić liczby pozycji. Wpisz je ręcznie.');
     if(parsed.missingPositions.length)
