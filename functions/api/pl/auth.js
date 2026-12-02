@@ -110,7 +110,7 @@ async function login(request,env,pin) {
   ).bind(digest).first();
   if(!existing)return fail('Nieprawidłowy PIN lub brak dostępu.',401);
 
-  // Current activation, archives and PL warehouse grants are mandatory.
+  // Current activation and application access are mandatory; warehouse grants are optional.
   const user=await loadActiveWorker(env,existing.user_id);
   if(!user||(!user.apps.mobile&&!user.apps.office))
     return fail('Nieprawidłowy PIN lub brak dostępu.',401);
