@@ -95,7 +95,7 @@
         <button id="backFromRouteReturnButton" class="text-button back-button" type="button">← Wróć do magazynu</button>
         <h2 class="section-title">Zwrot z trasy – Tychy</h2>
         <form id="routeReturnSearch" class="tychy-return-search">
-          <input id="routeReturnNumber" type="text" maxlength="80" placeholder="Numer trasy" autocapitalize="characters" required>
+          <input id="routeReturnNumber" type="text" maxlength="80" placeholder="Numer trasy" autocapitalize="characters">
           <button type="submit" class="btn btn-primary">Znajdź</button>
         </form>
         <div id="routeReturnChoices"></div>
