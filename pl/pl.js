@@ -57,7 +57,7 @@
     return {ask};
   })();
   const pinInput = byId('workerPin');
-  const subscreens = ['warehouseSelection','warehouseHome','stockScreen','operationScreen','inventoryScreen','crewHome','crewRouteScreen','officeHome'];
+  const subscreens = ['warehouseSelection','warehouseHome','stockScreen','operationScreen','inventoryScreen','routeReturnScreen','crewHome','crewRouteScreen','officeHome'];
   const warehouseRoles = new Set(['ADMIN','KIEROWNIK','KOORDYNATOR','MAGAZYNIER']);
   const roleLabels = {
     ADMIN:'Administrator', KIEROWNIK:'Kierownik', KOORDYNATOR:'Koordynator',
@@ -239,6 +239,7 @@
   }
 
   function clearSession() {
+    resetRouteReturn();
     window.GPBSPlCrewRoutes?.clear();
     forgetScreen();
     window.GPBSPlInventory?.close();
@@ -269,6 +270,7 @@
 
   function renderWarehouseHeading() {
     if (!state.warehouse) return;
+    byId('openRouteReturnButton').hidden=state.warehouse.id!=='PL-TYCHY'||state.user?.features?.pz===false;
     byId('warehouseName').textContent=state.warehouse.name;
     byId('warehouseCode').textContent=state.warehouse.id;
     byId('stockWarehouseCaption').textContent=state.warehouse.name+' · '+state.warehouse.id;
@@ -355,7 +357,7 @@
       state.warehouse?.id:null;
     const previousSubview=state.subview;
     const keepWorkScreen=Boolean(previous &&
-      (previousSubview==='inventoryScreen'||previousSubview==='operationScreen') &&
+      (previousSubview==='inventoryScreen'||previousSubview==='operationScreen'||previousSubview==='routeReturnScreen') &&
       warehouses.some(w=>w.id===previous) && warehouseRoles.has(role));
     if(!keepWorkScreen) {
       stopStockRequest();
@@ -888,6 +890,151 @@
       ()=>subview('crewRouteScreen'),()=>subview('crewHome'),button.dataset.activeRouteId);
   });
   byId('openInventoryButton').addEventListener('click',openInventory);
+  let routeReturnDetail=null,routeReturnPending=null,routeReturnBusy=false,routeReturnSequence=0;
+  function routeReturnMessage(message='',failure=false){
+    const node=byId('routeReturnStatus');node.textContent=message;node.hidden=!message;
+    node.classList.toggle('is-error',failure);
+  }
+  function resetRouteReturn(){
+    routeReturnSequence++;
+    routeReturnDetail=null;routeReturnPending=null;routeReturnBusy=false;
+    byId('routeReturnForm').hidden=true;byId('routeReturnLines').replaceChildren();
+    byId('routeReturnChoices').replaceChildren();byId('routeReturnNumber').value='';
+    byId('routeReturnComment').value='';routeReturnMessage();
+    byId('routeReturnSave').disabled=false;
+  }
+  function routeReturnElement(tag,cls='',value=''){
+    const node=document.createElement(tag);if(cls)node.className=cls;if(value!=='')node.textContent=String(value);return node;
+  }
+  function routeReturnControl(label,value){
+    const group=routeReturnElement('label','tychy-return-quantity');
+    const input=routeReturnElement('input');input.type='number';input.inputMode='numeric';input.min='0';input.max='100000';input.step='1';input.required=true;input.value=String(value);
+    group.append(routeReturnElement('span','',label),input);return {group,input};
+  }
+  function showRouteReturnDetail(data){
+    routeReturnDetail=data;routeReturnPending=null;
+    const container=byId('routeReturnLines');container.replaceChildren();
+    byId('routeReturnHeading').textContent=data.route.routeNumber+' · ekipa '+data.route.crewSymbol+' · '+data.route.routeDate;
+    byId('routeReturnComment').value='';
+    let available=0;
+    for(const line of data.lines){
+      const row=routeReturnElement('section','tychy-return-line');
+      row.dataset.position=String(line.position);
+      row.append(routeReturnElement('strong','',line.partName||line.partCode||'Część'));
+      row.append(routeReturnElement('small','','Zgłoszono: '+line.expected+' · przyjęto: '+(line.receivedOk+line.receivedNok)+' (OK '+line.receivedOk+' / NOK '+line.receivedNok+') · pozostało: '+line.remaining));
+      if(line.remaining<=0){
+        row.append(routeReturnElement('span','tychy-return-done',line.receivedOk+line.receivedNok===line.expected?'✓ Przyjęto w całości':'Niezgodność – do wyjaśnienia w Office'));
+        container.append(row);continue;
+      }
+      available++;
+      const part=routeReturnElement('select','tychy-return-part');part.required=true;
+      part.setAttribute('aria-label','Część w katalogu magazynowym: '+line.partName);
+      const placeholder=routeReturnElement('option','','Wybierz część z katalogu magazynu');placeholder.value='';part.append(placeholder);
+      for(const item of data.catalogue){
+        const option=routeReturnElement('option','',item.name+' · '+(item.sap||item.number||item.id));
+        option.value=item.id;part.append(option);
+      }
+      part.value=line.suggestedPartId||'';
+      if(line.partId)part.disabled=true;
+      if(!part.value)row.append(routeReturnElement('small','tychy-return-warning','Wybierz właściwą pozycję katalogową.'));
+      row.append(part);
+      const total=routeReturnControl('Przyjęto',line.remaining),nok=routeReturnControl('NOK',0);
+      total.input.dataset.field='total';nok.input.dataset.field='nok';part.dataset.field='partId';
+      const okLabel=routeReturnElement('span','tychy-return-ok',String(line.remaining));
+      const okBox=routeReturnElement('div','tychy-return-quantity');okBox.append(routeReturnElement('span','','OK'),okLabel);
+      function calc(){
+        const t=Number(total.input.value),n=Number(nok.input.value);
+        const valid=total.input.value!==''&&nok.input.value!==''&&Number.isSafeInteger(t)&&Number.isSafeInteger(n)&&t>=0&&n>=0&&n<=t;
+        nok.input.setCustomValidity(valid?'':'NOK nie może przekraczać przyjętej ilości.');
+        part.required=t>0;okLabel.textContent=valid?String(t-n):'—';
+        row.classList.toggle('has-difference',t!==line.remaining);
+      }
+      total.input.addEventListener('input',calc);nok.input.addEventListener('input',calc);
+      const counts=routeReturnElement('div','tychy-return-counts');counts.append(total.group,okBox,nok.group);
+      row.append(counts);container.append(row);
+    }
+    byId('routeReturnForm').hidden=false;byId('routeReturnSave').disabled=!available;
+    byId('routeReturnComment').hidden=!available;
+    if(!available)routeReturnMessage('Nie ma kolejnych zgłoszonych części do przyjęcia.');
+  }
+  async function loadRouteReturn(id){
+    const seq=++routeReturnSequence;
+    routeReturnMessage('Pobieranie trasy…');
+    byId('routeReturnForm').hidden=true;
+    routeReturnDetail=null;routeReturnPending=null;
+    try{
+      const data=await request('GET','/api/pl/session?warehouse=PL-TYCHY&view=route-return&routeId='+encodeURIComponent(id));
+      if(seq!==routeReturnSequence||state.subview!=='routeReturnScreen')return;
+      routeReturnMessage();showRouteReturnDetail(data);
+    }catch(e){if(seq===routeReturnSequence)routeReturnMessage(e.message,true);}
+  }
+  byId('openRouteReturnButton').addEventListener('click',()=>{
+    if(state.warehouse?.id!=='PL-TYCHY'||state.user?.features?.pz===false)return;
+    resetRouteReturn();subview('routeReturnScreen');
+  });
+  byId('backFromRouteReturnButton').addEventListener('click',()=>{
+    if(routeReturnBusy)return;
+    if(routeReturnPending){routeReturnMessage('Najpierw ponów zapis tego przyjęcia.',true);return;}
+    resetRouteReturn();subview('warehouseHome');
+  });
+  byId('routeReturnSearch').addEventListener('submit',async event=>{
+    event.preventDefault();
+    if(routeReturnBusy||routeReturnPending||state.warehouse?.id!=='PL-TYCHY')return;
+    const seq=++routeReturnSequence,number=byId('routeReturnNumber').value.trim().toUpperCase();
+    byId('routeReturnNumber').value=number;byId('routeReturnChoices').replaceChildren();
+    byId('routeReturnForm').hidden=true;routeReturnDetail=null;
+    routeReturnMessage('Wyszukiwanie…');
+    try{
+      const data=await request('GET','/api/pl/session?warehouse=PL-TYCHY&view=route-return&routeNumber='+encodeURIComponent(number));
+      if(seq!==routeReturnSequence||state.subview!=='routeReturnScreen')return;
+      if(data.routes.length===1){await loadRouteReturn(data.routes[0].id);return;}
+      if(!data.routes.length){routeReturnMessage('Nie znaleziono trasy ze zwrotem na Tychy.',true);return;}
+      routeReturnMessage('Wybierz trasę według daty i ekipy.');
+      for(const r of data.routes){
+        const b=routeReturnElement('button','btn btn-outline',r.routeNumber+' · '+r.crewSymbol+' · '+r.routeDate);b.type='button';
+        b.addEventListener('click',()=>loadRouteReturn(r.id));byId('routeReturnChoices').append(b);
+      }
+    }catch(e){if(seq===routeReturnSequence)routeReturnMessage(e.message,true);}
+  });
+  function lockRouteReturn(locked){
+    for(const el of byId('routeReturnForm').querySelectorAll('input,select,textarea'))el.disabled=locked||Boolean(el.dataset.field==='partId'&&routeReturnDetail?.lines.find(l=>String(l.position)===el.closest('[data-position]')?.dataset.position)?.partId);
+    for(const el of byId('routeReturnSearch').querySelectorAll('input,button'))el.disabled=locked;
+    for(const el of byId('routeReturnChoices').querySelectorAll('button'))el.disabled=locked;
+  }
+  byId('routeReturnForm').addEventListener('submit',async event=>{
+    event.preventDefault();
+    if(routeReturnBusy||!routeReturnDetail||state.warehouse?.id!=='PL-TYCHY')return;
+    if(!routeReturnPending){
+      const lines=[];
+      for(const row of byId('routeReturnLines').querySelectorAll('[data-position]')){
+        const total=row.querySelector('[data-field=total]'),nok=row.querySelector('[data-field=nok]'),part=row.querySelector('[data-field=partId]');
+        if(!total)continue;
+        const t=Number(total.value),n=Number(nok.value);
+        if(!Number.isSafeInteger(t)||!Number.isSafeInteger(n)||t<0||n<0||n>t||t>100000||t>0&&!part.value){routeReturnMessage('Sprawdź przypisanie części, ilość i stan NOK.',true);return;}
+        if(t)lines.push({position:Number(row.dataset.position),partId:part.value,ok:t-n,nok:n});
+      }
+      if(!lines.length){routeReturnMessage('Nie przyjęto żadnych części.',true);return;}
+      const comment=byId('routeReturnComment').value.trim();
+      const different=routeReturnDetail.lines.some(l=>l.remaining>0&&(lines.find(x=>x.position===Number(l.position))?.ok||0)+(lines.find(x=>x.position===Number(l.position))?.nok||0)!==l.remaining);
+      if((different||lines.some(x=>x.nok>0))&&!comment){routeReturnMessage('Dodaj komentarz do NOK lub różnicy ilości.',true);return;}
+      if(!window.confirm('Zapisać PZ dla trasy '+routeReturnDetail.route.routeNumber+'?\nOK: '+lines.reduce((n,x)=>n+x.ok,0)+' szt. · NOK: '+lines.reduce((n,x)=>n+x.nok,0)+' szt.'))return;
+      routeReturnPending={action:'routeReturn',warehouseId:'PL-TYCHY',id:'PL-SES-'+crypto.randomUUID(),routeId:routeReturnDetail.route.id,revision:Number(routeReturnDetail.route.revision),lines,comment};
+    }
+    routeReturnBusy=true;lockRouteReturn(true);byId('routeReturnSave').disabled=true;routeReturnMessage('Zapisywanie PZ…');
+    try{
+      const data=await request('POST','/api/pl/session',routeReturnPending);
+      const number=routeReturnDetail.route.routeNumber;
+      resetRouteReturn();
+      routeReturnMessage('Zapisano PZ – trasa '+number+'. '+data.pzItems+' pozycji. Stany OK / NOK zaktualizowane.');
+      document.dispatchEvent(new Event('gpbs-pl-operation-committed'));
+    }catch(e){
+      if([400,403,404,409].includes(e.status)){routeReturnPending=null;lockRouteReturn(false);}
+      routeReturnMessage(e.message+(routeReturnPending?' Ponów ten sam zapis – bez podwójnego naliczenia.':''),true);
+    }finally{
+      routeReturnBusy=false;byId('routeReturnSave').disabled=false;
+      if(!routeReturnPending)lockRouteReturn(false);
+    }
+  });
   function openOperation() {
     if(!state.warehouse||!state.user||!warehouseRoles.has(state.user.role))return;
     window.GPBSPlInventory?.close();
