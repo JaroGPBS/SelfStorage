@@ -1563,3 +1563,8 @@ dialog.pl-route-review-dialog::backdrop{background:rgba(15,23,35,.58)}
   #plRouteDialog .pl-route-location-head>label.pl-route-location-code-field{min-width:0}
   #plRouteDialog .pl-route-location-remove{flex:0 0 32px}
 }
+
+/* Direct link to the actual receipt from route history. */
+.pl-route-receipt-card{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.pl-route-receipt-card .pl-route-linked-pz{padding:5px 9px;border:1px solid #aebac7;border-radius:6px;color:#294c6b;background:#f3f6fa;font:inherit;font-weight:700;white-space:nowrap;cursor:pointer}
+.pl-route-receipt-card .pl-route-linked-pz:hover{background:#e2ebf5}
