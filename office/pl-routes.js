@@ -1571,6 +1571,7 @@
     if(!kind)return quantity;
     const mark=kind==='ok'
       ?'<path d="m3 8 3.2 3.2L13 4.5"/>'
+      :kind==='verified'?'<path d="m10.5 3.2 2.3 2.3M3 13l3.3-.8 7-7a1.6 1.6 0 0 0-2.3-2.3l-7 7L3 13z"/>'
       :'<circle cx="8" cy="8" r="6"/><path d="M8 4.8v3.7M8 11.1h.01"/>';
     return '<span class="pl-route-quantity-mark">'+
       '<span>'+quantity+'</span><span class="pl-route-quantity-icon is-'+kind+'" title="'+html(title)+'" aria-label="'+html(title)+'" role="img">'+
@@ -1610,16 +1611,23 @@
         Number(line.confirmedQuantity)!==Number(line.quantity);
       const hasConfirmation=line.confirmedQuantity!=null;
       const confirmationMatches=hasConfirmation&&Number(line.confirmedQuantity)===Number(line.quantity);
-      const confirmationKind=hasConfirmation?(confirmationMatches?'ok':'mismatch'):'';
-      const confirmationTitle=confirmationMatches?'Ilość potwierdzona przez ekipę zgodna z wydaną':
-        line.verifiedQuantity!=null?'Pierwotna rozbieżność ilości – zweryfikowana':'Rozbieżność ilości potwierdzonej i wydanej';
+      const verified=line.verifiedQuantity!=null;
+      const confirmationKind=hasConfirmation?(confirmationMatches||verified?'ok':'mismatch'):'';
+      const confirmationTitle=verified?'Rozbieżność wyjaśniona przez biuro. Ilość po weryfikacji: '+line.verifiedQuantity:
+        confirmationMatches?'Ilość potwierdzona przez ekipę zgodna z wydaną':'Rozbieżność ilości potwierdzonej i wydanej';
+      const location=String(line.returnLocation||'').trim();
+      const approval=approvalsByPosition.get(Number(line.position));
+      const hasReturn=completed&&Number(line.returnedQuantity)>0;
+      const approved=Boolean(hasReturn&&location&&approval&&
+        Number(approval.quantity)===Number(line.returnedQuantity)&&
+        String(approval.location||'')===location);
       let row='<tr'+(mismatch?' class="pl-route-detail-mismatch"':'')+'>'+
         '<td>'+html(line.position)+'</td>'+
         '<td>'+html(line.partCode||'—')+'</td>'+
         '<td>'+html(line.partName||'—')+'</td>'+
         '<td>'+html(line.quantity)+'</td>'+
         '<td>'+routeQuantityIndicator(line.confirmedQuantity,confirmationKind,confirmationTitle)+'</td>';
-      if(showVerification)row+='<td>'+routeQuantity(line.verifiedQuantity)+'</td>';
+      if(showVerification)row+='<td>'+routeQuantityIndicator(line.verifiedQuantity,verified?'verified':'','Ilość zweryfikowana przez biuro')+'</td>';
       if(completed){
         // Used = actual confirmed/verified pieces minus returned pieces.
         // Do not guess when either count is unknown or still disputed.
@@ -1628,20 +1636,15 @@
         const valid=actual!=null&&returned!=null&&!mismatch&&
           Number.isSafeInteger(Number(actual))&&Number.isSafeInteger(Number(returned))&&
           Number(actual)>=Number(returned)&&Number(returned)>=0;
-        const returnKind=returned==null?'':!valid?'mismatch':Number(returned)===0?'ok':'remaining';
+        const returnKind=returned==null?'':!valid?'mismatch':Number(returned)===0||approved?'ok':'remaining';
         const returnTitle=!valid?'Niespójne dane rozliczenia':
-          Number(returned)===0?'Zakończono – brak części do zwrotu':'Pozostałe części zgłoszone do zwrotu lub pozostawienia';
+          Number(returned)===0?'Zakończono – brak części do zwrotu':
+          approved?'Zwrot lub pozostawienie części zatwierdzone':'Pozostałe części zgłoszone do zwrotu lub pozostawienia';
         row+='<td>'+routeQuantity(valid?Number(actual)-Number(returned):null)+'</td>'+
           '<td>'+routeQuantityIndicator(returned,returnKind,returnTitle)+'</td>';
       }else{
         row+='<td>—</td>';
       }
-      const location=String(line.returnLocation||'').trim();
-      const approval=approvalsByPosition.get(Number(line.position));
-      const hasReturn=completed&&Number(line.returnedQuantity)>0;
-      const approved=hasReturn&&location&&approval&&
-        Number(approval.quantity)===Number(line.returnedQuantity)&&
-        String(approval.location||'')===location;
       const placeKey=location.toLocaleLowerCase('pl-PL');
       const placeLabel=/tychy/.test(placeKey)?'Tychy':
         /inpost|opole/.test(placeKey)?'InPost':
