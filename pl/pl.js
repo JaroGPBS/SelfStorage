@@ -902,6 +902,8 @@
     routeReturnSequence++;
     routeReturnDetail=null;routeReturnPending=null;routeReturnBusy=false;routeReturnRoutes=[];
     byId('routeReturnForm').hidden=true;byId('routeReturnLines').replaceChildren();
+    byId('routeReturnScreen').classList.remove('has-return-detail');
+    byId('routeReturnTitle').textContent='Zwrot z trasy – Tychy';
     byId('routeReturnChoices').replaceChildren();byId('routeReturnNumber').value='';
     byId('routeReturnComment').value='';routeReturnMessage();
     byId('routeReturnSave').disabled=false;
@@ -910,28 +912,43 @@
   function routeReturnElement(tag,cls='',value=''){
     const node=document.createElement(tag);if(cls)node.className=cls;if(value!=='')node.textContent=String(value);return node;
   }
-  function routeReturnControl(label,value){
-    const group=routeReturnElement('label','tychy-return-quantity');
-    const input=routeReturnElement('input');input.type='number';input.inputMode='numeric';input.min='0';input.max='100000';input.step='1';input.required=true;input.value=String(value);
-    group.append(routeReturnElement('span','',label),input);return {group,input};
+  function routeReturnStepper(field,value,label){
+    const group=routeReturnElement('div','tychy-return-stepper');
+    const input=routeReturnElement('input');input.type='hidden';input.dataset.field=field;input.value=String(value);
+    const minus=routeReturnElement('button','tychy-return-step','−'),plus=routeReturnElement('button','tychy-return-step','+');
+    minus.type=plus.type='button';minus.setAttribute('aria-label','Zmniejsz '+label);plus.setAttribute('aria-label','Zwiększ '+label);
+    const display=routeReturnElement('span','tychy-return-value',value);display.setAttribute('aria-live','polite');
+    group.append(minus,display,plus,input);
+    return {group,input,minus,plus,display};
+  }
+  function routeReturnDateMeta(value){
+    const d=new Date(String(value)+'T00:00:00Z');
+    if(!Number.isFinite(d.getTime()))return String(value||'');
+    const th=new Date(d);th.setUTCDate(th.getUTCDate()+4-(th.getUTCDay()||7));
+    const week=Math.ceil(((th-new Date(Date.UTC(th.getUTCFullYear(),0,1)))/86400000+1)/7);
+    return 'T'+String(week).padStart(2,'0')+'   '+String(d.getUTCDate()).padStart(2,'0')+'.'+String(d.getUTCMonth()+1).padStart(2,'0')+'.'+d.getUTCFullYear();
   }
   function showRouteReturnDetail(data){
     routeReturnDetail=data;routeReturnPending=null;
     const container=byId('routeReturnLines');container.replaceChildren();
-    byId('routeReturnHeading').textContent=data.route.routeNumber+' · ekipa '+data.route.crewSymbol+' · '+data.route.routeDate;
+    byId('routeReturnScreen').classList.add('has-return-detail');
+    byId('routeReturnTitle').textContent='Zwrot z '+data.route.routeNumber;
+    byId('routeReturnHeading').textContent=[data.route.crewSymbol,routeReturnDateMeta(data.route.routeDate)].filter(Boolean).join('   ');
     byId('routeReturnComment').value='';
     let available=0;
     for(const line of data.lines){
       const row=routeReturnElement('section','tychy-return-line');
       row.dataset.position=String(line.position);
-      row.append(routeReturnElement('strong','',line.partName||line.partCode||'Część'));
-      row.append(routeReturnElement('small','','Zgłoszono: '+line.expected+' · przyjęto: '+(line.receivedOk+line.receivedNok)+' (OK '+line.receivedOk+' / NOK '+line.receivedNok+') · pozostało: '+line.remaining));
+      const head=routeReturnElement('div','tychy-return-line-head');
+      head.append(routeReturnElement('strong','',line.partName||line.partCode||'Część'),routeReturnElement('span','tychy-return-expected',line.remaining+' szt.'));
+      row.append(head);
       if(line.remaining<=0){
-        row.append(routeReturnElement('span','tychy-return-done',line.receivedOk+line.receivedNok===line.expected?'✓ Przyjęto w całości':'Niezgodność – do wyjaśnienia w Office'));
+        row.append(routeReturnElement('span','tychy-return-done','Przyjęto: '+(line.receivedOk+line.receivedNok)+' szt.'));
         container.append(row);continue;
       }
       available++;
       const part=routeReturnElement('select','tychy-return-part');part.required=true;
+      part.dataset.field='partId';
       part.setAttribute('aria-label','Część w katalogu magazynowym: '+line.partName);
       const placeholder=routeReturnElement('option','','Wybierz część z katalogu magazynu');placeholder.value='';part.append(placeholder);
       for(const item of data.catalogue){
@@ -940,22 +957,47 @@
       }
       part.value=line.suggestedPartId||'';
       if(line.partId)part.disabled=true;
-      if(!part.value)row.append(routeReturnElement('small','tychy-return-warning','Wybierz właściwą pozycję katalogową.'));
+      const matched=Boolean(part.value);
+      part.hidden=matched;
+      if(!matched){
+        row.append(routeReturnElement('small','tychy-return-warning','Wybierz właściwą pozycję katalogową.'));
+      }
       row.append(part);
-      const total=routeReturnControl('Przyjęto',line.remaining),nok=routeReturnControl('NOK',0);
-      total.input.dataset.field='total';nok.input.dataset.field='nok';part.dataset.field='partId';
-      const okLabel=routeReturnElement('span','tychy-return-ok',String(line.remaining));
-      const okBox=routeReturnElement('div','tychy-return-quantity');okBox.append(routeReturnElement('span','','OK'),okLabel);
+      const total=routeReturnStepper('total',line.remaining,'ilość przyjętą');
+      const nok=routeReturnStepper('nok',0,'ilość NOK');
+      const options=routeReturnElement('div','tychy-return-options');
+      const makeRadio=(label,cls)=>{
+        const wrap=routeReturnElement('label','tychy-return-radio '+cls);
+        const input=routeReturnElement('input');input.type='radio';input.name='return-condition-'+line.position;input.value=label;
+        wrap.append(input,routeReturnElement('span','',label));options.append(wrap);return input;
+      };
+      const okRadio=makeRadio('OK','is-ok'),nokRadio=makeRadio('NOK','is-nok');okRadio.checked=true;
+      const controls=routeReturnElement('div','tychy-return-main-controls');controls.append(total.group,options);
+      const split=routeReturnElement('div','tychy-return-split');split.hidden=true;
+      const okLabel=routeReturnElement('span','tychy-return-ok','OK: '+line.remaining);
+      const nokSide=routeReturnElement('div','tychy-return-nok-side');nokSide.append(routeReturnElement('span','','NOK:'),nok.group);split.append(okLabel,nokSide);
       function calc(){
-        const t=Number(total.input.value),n=Number(nok.input.value);
-        const valid=total.input.value!==''&&nok.input.value!==''&&Number.isSafeInteger(t)&&Number.isSafeInteger(n)&&t>=0&&n>=0&&n<=t;
-        nok.input.setCustomValidity(valid?'':'NOK nie może przekraczać przyjętej ilości.');
-        part.required=t>0;okLabel.textContent=valid?String(t-n):'—';
+        const t=Number(total.input.value);
+        let n=Math.max(0,Math.min(t,Number(nok.input.value)));
+        if(!nokRadio.checked)n=0;
+        if(!t){okRadio.checked=true;n=0;}
+        nok.input.value=String(n);
+        total.display.textContent=String(t);nok.display.textContent=String(n);
+        split.hidden=!nokRadio.checked;okLabel.textContent='OK: '+(t-n);
+        part.required=t>0;
         row.classList.toggle('has-difference',t!==line.remaining);
       }
-      total.input.addEventListener('input',calc);nok.input.addEventListener('input',calc);
-      const counts=routeReturnElement('div','tychy-return-counts');counts.append(total.group,okBox,nok.group);
-      row.append(counts);container.append(row);
+      function changeTotal(delta){
+        total.input.value=String(Math.max(0,Math.min(100000,Number(total.input.value)+delta)));calc();
+      }
+      function changeNok(delta){
+        nok.input.value=String(Math.max(0,Math.min(Number(total.input.value),Number(nok.input.value)+delta)));calc();
+      }
+      total.minus.addEventListener('click',()=>changeTotal(-1));total.plus.addEventListener('click',()=>changeTotal(1));
+      nok.minus.addEventListener('click',()=>changeNok(-1));nok.plus.addEventListener('click',()=>changeNok(1));
+      okRadio.addEventListener('change',calc);
+      nokRadio.addEventListener('change',()=>{if(nokRadio.checked)nok.input.value=String(Math.min(1,Number(total.input.value)));calc();});
+      row.append(controls,split);container.append(row);calc();
     }
     byId('routeReturnForm').hidden=false;byId('routeReturnSave').disabled=!available;
     byId('routeReturnComment').hidden=!available;
@@ -1029,7 +1071,7 @@
     routeReturnMessage();renderPendingRouteReturns();
   });
   function lockRouteReturn(locked){
-    for(const el of byId('routeReturnForm').querySelectorAll('input,select,textarea'))el.disabled=locked||Boolean(el.dataset.field==='partId'&&routeReturnDetail?.lines.find(l=>String(l.position)===el.closest('[data-position]')?.dataset.position)?.partId);
+    for(const el of byId('routeReturnForm').querySelectorAll('input,select,textarea,button:not([type=submit])'))el.disabled=locked||Boolean(el.dataset.field==='partId'&&routeReturnDetail?.lines.find(l=>String(l.position)===el.closest('[data-position]')?.dataset.position)?.partId);
     for(const el of byId('routeReturnSearch').querySelectorAll('input,button'))el.disabled=locked;
     for(const el of byId('routeReturnChoices').querySelectorAll('button'))el.disabled=locked;
   }
