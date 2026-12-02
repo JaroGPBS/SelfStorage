@@ -9,7 +9,7 @@ const POLISH_SCRIPTS = [
   '/pl/inventory-flow.js?v=6',
   '/pl/warehouse-operations.js?v=21',
   '/pl/crew-routes.js?v=15',
-  '/pl/pl.js?v=28'
+  '/pl/pl.js?v=29'
 ];
 
 let workspacePromise = null;
@@ -74,7 +74,7 @@ async function buildPolishWorkspace() {
   if (!workspace) throw new Error('Brak kontenera polskiej części aplikacji.');
 
   // Load the internal PL workspace template into the single main application.
-  const response = await fetch('/pl/workspace.txt?v=14', {
+  const response = await fetch('/pl/workspace.txt?v=15', {
     credentials: 'same-origin',
     cache: 'no-store'
   });
@@ -94,7 +94,7 @@ async function buildPolishWorkspace() {
   const link = document.createElement('link');
   link.id = 'gpbsPolandStyles';
   link.rel = 'stylesheet';
-  link.href = '/pl/pl.css?v=63';
+  link.href = '/pl/pl.css?v=64';
   document.head.append(link);
 
   // Existing Polish modules bind their handlers to the newly inserted DOM.
@@ -205,6 +205,7 @@ export function handlePolishSystemBack() {
   const screens = [
     ['crewRouteScreen', 'plCrewRoutesBack'],
     ['operationScreen', 'backFromOperationButton'],
+    ['routeReturnScreen', 'backFromRouteReturnButton'],
     ['inventoryScreen', 'backFromInventoryButton'],
     ['stockScreen', 'backFromStockButton']
   ];
