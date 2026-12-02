@@ -10532,3 +10532,36 @@ button.office-column-sort.is-icon-only{display:inline-flex;width:16px;max-width:
 .vehicle-split-history-table th:has(>.office-column-sort.is-icon-only){position:relative}
 .vehicle-split-history-table th>.office-column-sort.is-icon-only{position:absolute;right:2px;bottom:2px}
 @media print{.office-column-sort-icon{display:none!important}.office-column-sort.is-icon-only{display:none!important}}
+
+/* Private sticky notes: deliberately conspicuous, immediately after the warehouse label. */
+#officeStickyButton{display:inline-flex;align-items:center;justify-content:center;vertical-align:middle;flex:0 0 auto;margin:3px 14px 3px 22px;padding:8px 13px;border:1px solid #e2c900;border-radius:2px;background:#ffed00;color:#252000;box-shadow:2px 3px 5px #0003;transform:rotate(-5deg);font-family:inherit;font-size:13px;font-weight:800;line-height:1.2;white-space:nowrap;cursor:pointer}
+#officeStickyButton.hidden{display:none!important}
+#officeStickyButton:hover{background:#fff42e;box-shadow:2px 4px 7px #0004}
+#officeStickyButton:focus-visible{outline:2px solid #615600;outline-offset:3px}
+#officeStickyDialog{box-sizing:border-box;width:min(560px,calc(100vw - 28px));max-height:88dvh;overflow:auto;padding:20px;border:1px solid #c9c4a8;border-radius:12px;background:#fffdf1;color:#29271d;box-shadow:0 18px 70px #0005;font-family:inherit}
+#officeStickyDialog::backdrop{background:#17202a99}
+.office-sticky-head{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-bottom:8px}
+.office-sticky-head h2{font-size:20px;margin:0;font-weight:800}
+.office-sticky-head button{font:inherit;font-size:24px;border:0;background:transparent;color:inherit;cursor:pointer}
+.office-sticky-sub{font-size:12px;color:#756e49;margin:0 0 16px}
+#officeStickyForm{display:grid;gap:8px;margin-bottom:14px}
+#officeStickyText{box-sizing:border-box;width:100%;min-height:96px;resize:vertical;padding:10px 12px;background:#fffef9;color:#29271d;border:1px solid #d3c76f;border-radius:5px;font:inherit;font-size:14px}
+#officeStickyText:focus{outline:2px solid #c0a800;outline-offset:1px}
+.office-sticky-form-actions,.office-sticky-card-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+#officeStickyDialog button:not(#officeStickyClose){font-family:inherit;cursor:pointer}
+#officeStickyDialog button:disabled{opacity:.5;cursor:not-allowed}
+#officeStickySave{background:#ffed00;border:1px solid #d9c400;border-radius:4px;color:#29271d;font-size:13px;font-weight:800;padding:8px 17px}
+#officeStickyCancelEdit,#officeStickyHistory{border:1px solid #d5cfac;background:transparent;color:#4f4a32;padding:7px 10px;border-radius:4px;font-size:12px;font-weight:650}
+#officeStickyStatus{font-size:12px;color:#9e3b2b;white-space:pre-wrap;margin:8px 0}
+#officeStickyList{display:grid;gap:11px;margin-top:12px}
+.office-sticky-card{background:#ffef70;border:1px solid #e6d457;padding:12px;border-radius:2px;box-shadow:1px 3px 5px #0002}
+.office-sticky-card.is-done{background:#f0eddd;border-color:#dbd6bc;box-shadow:none}
+.office-sticky-card small{display:block;color:#6b6031;font-size:11px}
+.office-sticky-card p{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.45;margin:10px 0;font-size:14px}
+.office-sticky-card-actions button{background:transparent;border:1px solid #9a8b4b70;color:#403b23;padding:5px 8px;border-radius:3px;font-size:12px;font-weight:650}
+.office-sticky-card-actions .sticky-done{color:#22623c;border-color:#487b5080}
+.office-sticky-card-actions .sticky-delete{color:#923b2f}
+.office-sticky-card-actions span{font-size:12px}
+.office-sticky-empty{color:#817a5d;font-size:13px;margin:8px 0}
+@media(max-width:850px){#officeStickyButton{margin-left:10px;margin-right:6px;padding:6px 8px;font-size:11px}.breadcrumbs:has(#officeStickyButton:not(.hidden)){flex-wrap:wrap}}
+@media print{#officeStickyButton,#officeStickyDialog{display:none!important}}
