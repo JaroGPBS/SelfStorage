@@ -468,6 +468,12 @@ window.getPlRoutesContext=()=>({
 });
 window.GPBSOfficeSortScope=()=>JSON.stringify([state.user?.id||'',officeHelpViewKey(),state.moduleCategory,state.vehiclePreviewCrew,state.frVehicleCrew,state.frVehicleDetailView,state.frMovementCrew,state.frCrewWarehouseFilter,state.bovisParisSnStatus]);
 function realWarehouse(id){return state.warehouses.find(w=>w.id===id);}
+window.GPBSOfficeStickyContext=()=>{
+ const user=state.user;
+ if(!user?.id||state.view==='home')return {userId:user?.id||'',market:''};
+ const market=['plMarketHome','plRoutes'].includes(state.view)?'PL':state.view==='aggregate'?state.aggregateMarket:state.view==='frMarketHome'||state.view==='bovisOverview'||state.preview?'FR':realWarehouse(state.warehouse)?.country_code;
+ return {userId:user.id,market:user.markets?.[market]?market:''};
+};
 window.openLinkedRoutePz=(warehouseId,sessionId)=>{
   const warehouse=realWarehouse(warehouseId);
   if(!state.user?.markets?.PL||state.user?.features?.pz===false||warehouse?.country_code!=='PL'){
@@ -699,6 +705,7 @@ async function saveOfficeNewPart(event){
 }
 function errorBanner(message){$('errorBanner').textContent=message||'';$('errorBanner').classList.toggle('hidden',!message);}
 function showLogin(message=''){
+  window.GPBSOfficeStickyNotes?.reset();
   hideBelleReceiptTip();
   if($('belOpeningDialog')?.open)$('belOpeningDialog').close();
   belOpeningContext=null;
@@ -949,6 +956,7 @@ function officeMenuIcon(view){
     'stroke-linejoin="round" aria-hidden="true">'+paths[view]+'</svg>';
 }
 function renderMenu(){
+  window.GPBSOfficeStickyNotes?.onViewChange();
   updateOfficeNoteIndicator();
   // Keep planned-loading pane in sync with navigation, including home screens.
   window.GPBSBellevilleLoadingPlans?.onViewChange(
@@ -6164,6 +6172,7 @@ async function synchronizeOffice(){
   }
   try{
     invalidateOfficeReadCache(); // Current view reloads now; others on demand.
+    void window.GPBSOfficeStickyNotes?.refresh();
     if(belTestOwner())void refreshOfficeNoteIndex();
     if(isBellevilleCarriers()){
       await loadBellevilleCarriers();
