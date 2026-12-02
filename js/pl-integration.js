@@ -9,7 +9,7 @@ const POLISH_SCRIPTS = [
   '/pl/inventory-flow.js?v=6',
   '/pl/warehouse-operations.js?v=21',
   '/pl/crew-routes.js?v=15',
-  '/pl/pl.js?v=35'
+  '/pl/pl.js?v=36'
 ];
 
 let workspacePromise = null;
