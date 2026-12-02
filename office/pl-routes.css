@@ -1408,9 +1408,16 @@
 
 /* One prominent review message instead of repeated location reminders. */
 .pl-route-dialog .pl-route-review-head{align-items:center;justify-content:space-between;gap:8px 18px}
-.pl-route-dialog .pl-route-review-notice{margin:0;flex:1 1 270px;color:#8b5b20;font-size:16px;font-weight:800;line-height:1.35;text-align:right}
+.pl-route-dialog .pl-route-review-notice{margin:0 0 12px;color:#b91c2c;font-size:clamp(18px,1.5vw,23px);font-weight:850;line-height:1.3;text-align:center}
+.pl-route-dialog .pl-route-crew-assignment{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:0 0 12px;margin:0 0 12px;border-bottom:1px solid #dce3eb}
+.pl-route-dialog .pl-route-crew-assignment h3{margin:0;color:#25384d;font-size:16px;font-weight:800}
+.pl-route-dialog .pl-route-crew-assignment label{width:min(190px,100%);flex:0 1 190px}
+.pl-route-dialog .pl-route-crew-assignment input{width:100%;font-weight:800}
+.pl-route-dialog .pl-route-crew-assignment~.pl-route-grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+.pl-route-dialog .pl-route-crew-assignment~.pl-route-grid .pl-route-date-field{grid-column:auto}
+@media(max-width:480px){.pl-route-dialog .pl-route-crew-assignment~.pl-route-grid{grid-template-columns:1fr}}
 .pl-route-dialog .pl-route-location-actions{justify-content:flex-end}
-@media(max-width:1050px){.pl-route-dialog .pl-route-review-notice{flex-basis:100%;text-align:left}}
+
 
 /* Fit the entire crop frame into the remaining desktop pane height.
    The source image and normalized crop coordinates stay unchanged. */
