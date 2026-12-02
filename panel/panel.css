@@ -1876,3 +1876,10 @@ tr:hover td{background:#ffffff04}
 .repair-result-group.repair-warning strong{color:#cf924c}
 #repairResult:empty{display:none}
 @media(max-width:600px){.repair-modules-form{padding:16px}}
+
+/* Admin PWA installation: local browser action, no API requests. */
+[data-admin-install][hidden],[data-admin-install-help][hidden]{display:none!important}
+.admin-install-login{margin-top:16px}
+.admin-install-login .btn{width:100%;min-height:36px;padding:8px 12px;font-size:12px}
+.admin-install-settings{padding:18px 24px}
+.admin-install-help{margin:8px 0 0;color:var(--mute);font-size:12px;line-height:1.5}
