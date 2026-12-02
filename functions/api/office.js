@@ -97,9 +97,47 @@ export async function onRequestPost({request,env}){
     if(raw.length>260000)return error('Zbyt duże żądanie.',413);
     body=JSON.parse(raw);
     if(!body||typeof body!=='object'||Array.isArray(body)||
-       (body.action!=='newPart'&&raw.length>200))
+       (!['newPart','appendPzComment'].includes(body.action)&&raw.length>200))
       return error('Nieprawidłowe dane.',400);
   }catch{return error('Nieprawidłowe dane.',400);}
+  if(body.action==='appendPzComment'){
+    const id=String(body.id||''),commentId=String(body.commentId||'');
+    const comment=typeof body.comment==='string'?body.comment.trim():'';
+    if(body.warehouseId!=='PL-TYCHY'||!SESSION.test(id)||
+       !/^PL-PZC-[a-f0-9-]{36}$/.test(commentId)||!comment||comment.length>500)
+      return error('Podaj poprawny komentarz (maks. 500 znaków).',400);
+    try{
+      const user=await verifyWorkerSession(request,env)||await verifyRememberSession(request,env);
+      if(!user)return error('Zaloguj się ponownie.',401);
+      if(!user.apps?.office||!ALLOWED.has(user.role)||!user.markets?.PL||user.features?.pz===false)
+        return error('Brak uprawnień do przyjęć.',403);
+      const grants=await officeWarehouses(env.DB,user.id,user.markets);
+      if(!grants.some(w=>w.id==='PL-TYCHY'&&w.country_code==='PL'))return error('Brak dostępu do Tychów.',403);
+      const hasNok=await tableExists(env.DB,'pl_nok_session_lines');
+      const exists=await env.DB.prepare(
+        "SELECT s.id FROM pl_warehouse_sessions s WHERE s.id=? AND s.warehouse_id='PL-TYCHY' AND ("+
+        "EXISTS(SELECT 1 FROM pl_warehouse_session_lines l WHERE l.session_id=s.id AND l.direction='PZ')"+
+        (hasNok?" OR EXISTS(SELECT 1 FROM pl_nok_session_lines n WHERE n.session_id=s.id AND n.direction='PZ')":"")+")"
+      ).bind(id).first();
+      if(!exists)return error('Nie znaleziono przyjęcia.',404);
+      await env.DB.prepare('CREATE TABLE IF NOT EXISTS pl_pz_office_comments ('+
+        'id TEXT PRIMARY KEY,session_id TEXT NOT NULL REFERENCES pl_warehouse_sessions(id) ON DELETE CASCADE,'+
+        'actor_id TEXT NOT NULL,comment TEXT NOT NULL CHECK(length(comment) BETWEEN 1 AND 500),'+
+        'created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)').run();
+      await env.DB.prepare('INSERT INTO pl_pz_office_comments(id,session_id,actor_id,comment) VALUES(?,?,?,?) ON CONFLICT(id) DO NOTHING')
+        .bind(commentId,id,user.id,comment).run();
+      const saved=await env.DB.prepare(
+        "SELECT c.id,c.session_id AS sessionId,c.actor_id AS actorId,c.comment,c.created_at AS date,COALESCE(u.name,c.actor_id) AS worker "+
+        'FROM pl_pz_office_comments c LEFT JOIN users u ON u.id=c.actor_id WHERE c.id=?'
+      ).bind(commentId).first();
+      if(!saved||saved.sessionId!==id||saved.actorId!==user.id||saved.comment!==comment)
+        return error('Identyfikator komentarza już wykorzystany.',409);
+      return workerJson({ok:true,comment:saved});
+    }catch(ex){
+      console.error('Office PZ comment append failed',ex?.name||'Error');
+      return error('Nie udało się zapisać komentarza.',503);
+    }
+  }
   if(body.action==='newPart'){
     const warehouseId=String(body.warehouseId||'');
     if(!WAREHOUSE.test(warehouseId))return error('Nieprawidłowy magazyn.',400);
@@ -762,6 +800,9 @@ export async function onRequestGet({request,env}){
       const columns=await env.DB.prepare('PRAGMA table_info(pl_warehouse_sessions)').all();
       const hasRegistrationPlate=(columns.results||[]).some(col=>col.name==='registration_plate');
       const hasComments=await tableExists(env.DB,'pl_warehouse_session_comments');
+      const tychPz=warehouseId==='PL-TYCHY'&&direction==='PZ';
+      const hasReturnLinks=tychPz&&await tableExists(env.DB,'pl_route_tychy_receipts');
+      const hasOfficeComments=tychPz&&await tableExists(env.DB,'pl_pz_office_comments');
       const hasNok=await tableExists(env.DB,'pl_nok_session_lines');
       const lineSource='(SELECT session_id,direction,part_id,quantity,shortage_quantity,0 AS nok '+
         'FROM pl_warehouse_session_lines'+
@@ -799,6 +840,10 @@ export async function onRequestGet({request,env}){
         'COALESCE(SUM(l.quantity),0) AS units,'+
         'COALESCE(SUM(l.shortage_quantity),0) AS shortage,'+
         (hasComments?"COALESCE(MAX(c.comment),'') AS comment,":"'' AS comment,")+
+        (tychPz?(hasReturnLinks?"EXISTS(SELECT 1 FROM pl_route_tychy_receipts tr WHERE tr.session_id=s.id)":"0")+" AS is_route_return,":"")+
+        (hasReturnLinks?"(SELECT r.route_number FROM pl_route_tychy_receipts tr JOIN pl_routes r ON r.id=tr.route_id WHERE tr.session_id=s.id LIMIT 1) AS route_number,"+
+          "(SELECT r.crew_symbol FROM pl_route_tychy_receipts tr JOIN pl_routes r ON r.id=tr.route_id WHERE tr.session_id=s.id LIMIT 1) AS route_crew,":"")+
+        (hasOfficeComments?"(SELECT json_group_array(json_object('id',oc.id,'comment',oc.comment,'date',oc.created_at,'worker',COALESCE(ou.name,oc.actor_id))) FROM pl_pz_office_comments oc LEFT JOIN users ou ON ou.id=oc.actor_id WHERE oc.session_id=s.id) AS office_comments_json,":"")+
         'EXISTS (SELECT 1 FROM '+lineSource+' related '+
         "WHERE related.session_id=s.id AND related.direction='"+relatedDirection+"') AS has_related ";
       const docs=await selectRows(env.DB,fields+join+where+matching+
@@ -810,7 +855,11 @@ export async function onRequestGet({request,env}){
         if(focused.length)docs.unshift(focused[0]);
       }
       return workerJson({
-        ok:true,documents:docs,total:Number(count?.n||0),matched:Number(matches?.n||0)
+        ok:true,documents:docs.map(d=>{
+          if(!hasOfficeComments)return d;
+          const {office_comments_json,...row}=d;
+          return {...row,office_comments:JSON.parse(office_comments_json||'[]').sort((a,b)=>a.date.localeCompare(b.date)||a.id.localeCompare(b.id))};
+        }),total:Number(count?.n||0),matched:Number(matches?.n||0)
       });
     }
     if(view==='document'){
