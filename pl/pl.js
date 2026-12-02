@@ -314,6 +314,10 @@
     stopStockRequest();
     const list=byId('warehousePicker');
     list.replaceChildren();
+    byId('warehouseSelectionTitle').textContent=state.user.warehouses.length?'Wybierz magazyn':'Brak przypisanych magazynów';
+    byId('warehouseSelectionInfo').textContent=state.user.warehouses.length
+      ?'Wybierz magazyn, w którym pracujesz.'
+      :'Zalogowano prawidłowo. Operacje magazynowe będą dostępne po nadaniu dostępu do magazynu.';
     for (const warehouse of state.user.warehouses) {
       const button=document.createElement('button');
       button.className='warehouse-item warehouse-option';
@@ -346,9 +350,8 @@
       typeof w?.id==='string' && typeof w?.name==='string'
     ):[];
     const role=String(user?.role||'').toUpperCase();
-    if(!nickname||!user?.id||!roleLabels[role]||
-       (role!=='EKIPA'&&warehouses.length===0))
-      throw new Error('Konto nie ma przypisanego aktywnego magazynu w Polsce.');
+    if(!nickname||!user?.id||!roleLabels[role]||!user.apps?.mobile||!user.markets?.PL)
+      throw new Error('Brak dostępu do aplikacji mobilnej na rynku PL.');
 
     const firstLoad=!state.user;
     const saved=firstLoad && warehouseRoles.has(role)
@@ -369,7 +372,7 @@
     byId('sessionTitle').textContent=nickname;
     byId('workerRole').textContent=roleLabels[role];
     byId('plCrewPlannedAdmin').hidden=role!=='ADMIN';
-    byId('warehouseName').closest('.session-compact-warehouse').hidden=role==='EKIPA';
+    byId('warehouseName').closest('.session-compact-warehouse').hidden=role==='EKIPA'||!warehouses.length;
     byId('plCrewTitle').textContent='Ekipa '+
       String(user.displayCode||nickname).trim().toLocaleUpperCase('pl-PL');
     byId('workerBadge').textContent=nickname
