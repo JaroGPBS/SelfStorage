@@ -189,16 +189,65 @@
     input.setAttribute('aria-label',label);
     return input;
   }
-  function showPickup(lines){
+  // A local stepper keeps the existing one-request pickup payload intact.
+  function pickupStepper(line){
+    const name=line.partName||line.partCode||'Część';
+    const initial=Number(line.confirmedQuantity??line.quantity);
+    const expected=Number(line.quantity);
+    const wrapper=el('div','crew-pickup-stepper');
+    const input=el('input');input.type='hidden';input.dataset.position=String(line.position);
+    input.dataset.field='quantity';input.value=String(initial);
+    const minus=el('button','crew-pickup-step','−');
+    const plus=el('button','crew-pickup-step','+');
+    minus.type=plus.type='button';
+    minus.setAttribute('aria-label','Zmniejsz ilość: '+name);
+    plus.setAttribute('aria-label','Zwiększ ilość: '+name);
+    const number=el('output','crew-pickup-count',initial);
+    number.setAttribute('aria-label','Odebrano: '+name);
+    number.setAttribute('aria-live','polite');
+    function update(value){
+      if(!cleanNumber(value))return;
+      input.value=String(value);number.textContent=String(value);
+      minus.disabled=value===0;plus.disabled=value===999999;
+      wrapper.classList.toggle('has-difference',value!==expected);
+      number.title='Wydano: '+expected+' szt.';
+      number.setAttribute('aria-label',name+': odebrano '+value+', wydano '+expected);
+    }
+    minus.addEventListener('click',()=>{if(!busy)update(Number(input.value)-1);});
+    plus.addEventListener('click',()=>{if(!busy)update(Number(input.value)+1);});
+    wrapper.append(minus,number,plus,input);update(initial);
+    return wrapper;
+  }
+  function pickupLocationPreview(data){
+    const groups=data.locationPlan?.locations;
+    if(!Array.isArray(groups)||!groups.length)return null;
+    const byPosition=new Map((data.lines||[]).map(line=>[Number(line.position),line]));
+    const preview=el('details','crew-pickup-location-preview');
+    preview.append(el('summary','','Podgląd części według lokalizacji'));
+    const body=el('div','crew-pickup-location-list');
+    const sorted=[...groups].sort((a,b)=>(Number(a.position)||Infinity)-(Number(b.position)||Infinity));
+    for(const group of sorted){
+      const section=el('section','crew-pickup-location');
+      section.append(el('strong','',Number(group.position)===0?'Części dodatkowe':group.locationCode||('Lokalizacja '+group.position)));
+      for(const part of Array.isArray(group.parts)?group.parts:[]){
+        const line=byPosition.get(Number(part.linePosition));
+        const row=el('div','crew-pickup-location-part');
+        row.append(el('span','',line?.partName||line?.partCode||('Pozycja '+part.linePosition)),el('b','',part.quantity));
+        section.append(row);
+      }
+      body.append(section);
+    }
+    preview.append(body);return preview;
+  }
+  function showPickup(data){
     routeScreen.classList.remove('is-report');routeMeta.hidden=false;
     pickupLines.replaceChildren();
     pickupComment.value='';
-    for(const line of lines){
-      const row=el('div','crew-pickup-line');
-      const head=lineHeader(line);
-      head.append(el('small','','Wydano: '+line.quantity+' szt.'));
-      row.append(head,quantityInput(line.confirmedQuantity??line.quantity,
-        'Faktycznie odebrano: '+(line.partName||line.partCode),line.position,'quantity'));
+    const preview=pickupLocationPreview(data);
+    if(preview)pickupLines.append(preview);
+    for(const line of data.lines||[]){
+      const row=el('div','crew-pickup-line is-compact');
+      row.append(el('strong','crew-pickup-name',line.partName||line.partCode||'Część'),pickupStepper(line));
       pickupLines.append(row);
     }
     pickupForm.hidden=false;
@@ -337,7 +386,7 @@
       title.textContent='Trasa '+route.routeNumber;
       routeMeta.textContent=dateLabel(route.routeDate)+' · '+statusLabel(route);
       detail.hidden=false;
-      if(origin==='action'&&route.pendingPickup)showPickup(data.lines);
+      if(origin==='action'&&route.pendingPickup)showPickup(data);
       else if(origin==='action'&&route.pendingReport)showReport(data.lines);
       else showReadOnly(data);
     }catch(e){if(token===sequence)error(e.message);}
