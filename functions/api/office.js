@@ -124,6 +124,7 @@ export async function onRequestPost({request,env}){
         'id TEXT PRIMARY KEY,session_id TEXT NOT NULL REFERENCES pl_warehouse_sessions(id) ON DELETE CASCADE,'+
         'actor_id TEXT NOT NULL,comment TEXT NOT NULL CHECK(length(comment) BETWEEN 1 AND 500),'+
         'created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)').run();
+      await env.DB.prepare('CREATE INDEX IF NOT EXISTS idx_pl_pz_office_comments_session ON pl_pz_office_comments(session_id,created_at)').run();
       await env.DB.prepare('INSERT INTO pl_pz_office_comments(id,session_id,actor_id,comment) VALUES(?,?,?,?) ON CONFLICT(id) DO NOTHING')
         .bind(commentId,id,user.id,comment).run();
       const saved=await env.DB.prepare(
