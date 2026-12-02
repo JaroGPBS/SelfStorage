@@ -10,7 +10,7 @@
   <link rel="icon" href="/icons/app-icon-192.png">
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="stylesheet" href="./office.css?v=232">
-  <link rel="stylesheet" href="./pl-routes.css?v=77">
+  <link rel="stylesheet" href="./pl-routes.css?v=78">
   <link rel="stylesheet" href="./office-labels.css?v=5">
   <link rel="stylesheet" href="./belleville-loading-plans.css?v=1">
   <link rel="stylesheet" href="./belleville-team-supply-demo.css?v=10">
@@ -139,7 +139,7 @@
   <script defer src="./office.js?v=259"></script>
   <script defer src="./belleville-loading-plans.js?v=6"></script>
   <script defer src="./pl-routes-export.js?v=5"></script>
-  <script defer src="./pl-routes.js?v=87"></script>
+  <script defer src="./pl-routes.js?v=88"></script>
 </head>
 <body>
   <section id="loginScreen" class="login-screen" aria-labelledby="loginTitle">
@@ -208,7 +208,7 @@
           <p class="welcome-wish">Miłego dnia!</p>
           <div class="office-footer-bottom">
             <button type="button" id="logout" class="office-logout-button" title="Wyloguj" aria-label="Wyloguj">WYLOGUJ</button>
-            <div id="officeVersion" class="office-release-version">v.1.66</div>
+            <div id="officeVersion" class="office-release-version">v.1.67</div>
           </div>
         </div>
       </div>
@@ -602,6 +602,10 @@
         <button type="submit" id="plRouteSubmit" class="btn dark">Zapisz trasę</button>
       </div>
     </form>
+  </dialog>
+  <dialog id="plRouteReviewDialog" class="pl-route-review-dialog" aria-labelledby="plRouteReviewMessage">
+    <button type="button" id="plRouteReviewClose" class="pl-route-review-close" aria-label="Zamknij komunikat" autofocus>×</button>
+    <p id="plRouteReviewMessage">Porównaj odczytane dane z oryginałem i sprawdź, czy wszystko się zgadza.</p>
   </dialog>
   <dialog id="belLoadingDialog" class="bel-loading-dialog" aria-labelledby="belLoadingTitle">
     <form id="belLoadingForm" class="bel-loading-form">
