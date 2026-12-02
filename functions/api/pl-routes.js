@@ -4,7 +4,7 @@ import {verifyRememberSession} from '../../lib/pl-office-remember.js';
 import {routeEditablePredicate,canEditRoute,ROUTE_SETTLEMENT_COLUMNS} from '../../lib/pl-route-editability.js';
 import {ensureRouteAuditSchema,auditEntry} from '../../lib/pl-route-audit.js';
 import {getPlRouteCrewNotes} from '../../lib/pl-route-crew.js';
-import {resolveRouteParts,routePartsLineColumnExists,routePartsTableExists,routePartFields} from '../../lib/pl-route-parts.js';
+import {resolveRouteParts,routePartsLineColumnExists,routePartsTableExists,routePartFields,routePartReadFields,readCheckedLocationPlan} from '../../lib/pl-route-parts.js';
 
 const CAN_CREATE=new Set(['ADMIN','KIEROWNIK','KOORDYNATOR']);
 // TEMPORARY: true during initial presentation-data entry.
@@ -386,17 +386,13 @@ export async function onRequestGet({request,env}){
       const routeColumns=(await env.DB.prepare('PRAGMA table_info(pl_routes)').all()).results||[];
       const revisionColumn=routeColumns.some(col=>col.name==='edit_revision')
         ?'edit_revision AS editRevision,':'0 AS editRevision,';
-      const routeRow=await env.DB.prepare(
+      const detailRouteStatement=env.DB.prepare(
         'SELECT r.id,r.route_number AS routeNumber,r.route_date AS routeDate,'+
         'r.crew_symbol AS crewSymbol,r.status,r.created_at AS createdAt,'+
         revisionColumn+(routeColumns.some(col=>col.name==='location_plan_json')?'r.location_plan_json AS locationPlanJson,':'NULL AS locationPlanJson,')+flag+','+authorColumns(hasAuthorProfiles)+
         ' FROM pl_routes r'+authorJoins(hasAuthorProfiles,'r.created_by')+
         ' WHERE r.id=?'
-      ).bind(id).first();
-      if(!routeRow)return send('Nie znaleziono trasy.',404);
-      const route=withAuthorLabel(routeRow,'enteredBy');
-      const locationPlan=parseLocationPlan(route.locationPlanJson);
-      delete route.locationPlanJson;
+      ).bind(id);
       const columns=await routeLineColumns(env.DB);
       const hasCataloguePartColumn=await routePartsLineColumnExists(env.DB);
       const canonicalPartNames=hasCataloguePartColumn&&await routePartsTableExists(env.DB);
@@ -412,14 +408,19 @@ export async function onRequestGet({request,env}){
         hasCataloguePartColumn
           ?'catalog_part_id AS catalogPartId':'NULL AS catalogPartId'
       ].join(',');
-      const lines=(await env.DB.prepare(
-        'SELECT position,'+
-        (canonicalPartNames
-          ?'COALESCE((SELECT p.part_code FROM pl_route_part_catalog p WHERE p.id=pl_route_lines.catalog_part_id),part_code) AS partCode,'+
-            'COALESCE((SELECT p.part_name FROM pl_route_part_catalog p WHERE p.id=pl_route_lines.catalog_part_id),part_name) AS partName,'
-          :'part_code AS partCode,part_name AS partName,')+
-        'quantity,'+optional+' FROM pl_route_lines WHERE route_id=? ORDER BY position'
-      ).bind(id).all()).results||[];
+      const [routeResult,lineResult]=await env.DB.batch([
+        detailRouteStatement,
+        env.DB.prepare('SELECT position,'+routePartReadFields(canonicalPartNames)+
+          'quantity,'+optional+' FROM pl_route_lines WHERE route_id=? ORDER BY position').bind(id)
+      ]);
+      const routeRow=routeResult.results?.[0];
+      if(!routeRow)return send('Nie znaleziono trasy.',404);
+      const route=withAuthorLabel(routeRow,'enteredBy');
+      const lines=lineResult.results||[];
+      let locationPlan;
+      try{locationPlan=readCheckedLocationPlan(route.locationPlanJson,lines);}
+      catch{return send('Niezgodność zapisanych danych trasy '+route.routeNumber+' – suma lokalizacji nie odpowiada liście zbiorczej. Wymaga sprawdzenia.',409);}
+      delete route.locationPlanJson;
       // Metadata only. The JPEG bytes are read from a separate authenticated R2 endpoint.
       const documents=await exists(env.DB,'pl_route_documents')
         ?(await env.DB.prepare(
