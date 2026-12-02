@@ -4,6 +4,7 @@ import {verifyRememberSession} from '../../lib/pl-office-remember.js';
 import {routeEditablePredicate,canEditRoute,ROUTE_SETTLEMENT_COLUMNS} from '../../lib/pl-route-editability.js';
 import {ensureRouteAuditSchema,auditEntry} from '../../lib/pl-route-audit.js';
 import {getPlRouteCrewNotes,readLocationUsage} from '../../lib/pl-route-crew.js';
+import {isTychyReturn,isTychySql,hasTychyReceipts,tychReceiptTotalSql,readTychyReceipts,sumTychyReceipts} from '../../lib/pl-route-returns.js';
 import {resolveRouteParts,routePartsLineColumnExists,routePartsTableExists,routePartFields,routePartReadFields,readCheckedLocationPlan} from '../../lib/pl-route-parts.js';
 
 const CAN_CREATE=new Set(['ADMIN','KIEROWNIK','KOORDYNATOR']);
@@ -490,22 +491,37 @@ export async function onRequestGet({request,env}){
           approvalRecords=(await readApprovals(false)).results||[];
         }
       }
-      const returnApprovals=approvalRecords.map(item=>withAuthorLabel(item,'approvedBy'));
+      const tychReceipts=await readTychyReceipts(env.DB,id);
+      const tychTotals=sumTychyReceipts(tychReceipts);
+      // Old manual approvals are not evidence of physical receipt in Tychy.
+      const returnApprovals=approvalRecords.filter(item=>!isTychyReturn(item.location)).map(item=>withAuthorLabel(item,'approvedBy'));
+      for(const line of lines){
+        if(!isTychyReturn(line.returnLocation)||Number(line.returnedQuantity)<=0)continue;
+        const t=tychTotals.get(Number(line.position));
+        line.receivedTychyOk=t?.ok||0;
+        line.receivedTychyNok=t?.nok||0;
+        line.pendingTychy=Math.max(0,Number(line.returnedQuantity)-line.receivedTychyOk-line.receivedTychyNok);
+        if(t&&t.ok+t.nok===Number(line.returnedQuantity))returnApprovals.push({
+          position:line.position,quantity:line.returnedQuantity,location:String(line.returnLocation).trim(),
+          approvedBy:t.last.actor,approvedById:t.last.actorId,approvedAt:t.last.createdAt,
+          comment:'Przyjęcie magazynowe Tychy: '+t.ok+' OK / '+t.nok+' NOK. Ostatnie PZ: '+t.last.sessionId,source:'TYCHY_PZ'
+        });
+      }
       const approvalsByPosition=new Map(returnApprovals.map(item=>[Number(item.position),item]));
       const positiveReturns=lines.filter(line=>Number(line.returnedQuantity)>0);
       route.returnCount=positiveReturns.length;
       route.pendingReturnApprovals=positiveReturns.filter(line=>
         !returnApprovalMatches(line,approvalsByPosition.get(Number(line.position)))).length;
-      route.canApproveReturns=route.status==='COMPLETED'&&route.pendingReturnApprovals>0&&
+      route.canApproveReturns=route.status==='COMPLETED'&&positiveReturns.some(line=>
+        !isTychyReturn(line.returnLocation)&&!returnApprovalMatches(line,approvalsByPosition.get(Number(line.position))))&&
         ['KOORDYNATOR','ADMIN'].includes(auth.user.role);
       route.canEdit=canEditRoute(route.status,lines);
       const crewComments=await getPlRouteCrewNotes(env.DB,id);
       return workerJson({ok:true,route,lines,locationPlan,locationUsage,documents,audit:history,
-        crewComments,crewActivity,returnApprovals,storageReady:true});
+        crewComments,crewActivity,returnApprovals,tychReceipts,storageReady:true});
     }
     const scope=url.searchParams.get('scope')||'active';
     if(scope!=='active'&&scope!=='history')return send('Nieprawidłowy widok tras.',400);
-    const today=polandToday();
     const columns=await routeLineColumns(env.DB);
     const hasConfirmations=columns.has('confirmed_quantity');
     const blockedExpression=ROUTE_SETTLEMENT_COLUMNS.filter(col=>columns.has(col))
@@ -526,26 +542,24 @@ export async function onRequestGet({request,env}){
       ?'COALESCE(SUM(CASE WHEN l.position IS NOT NULL '+
        'AND l.confirmed_quantity IS NULL THEN 1 ELSE 0 END),0)'
       :'COUNT(l.position)';
-    // One-time display archive for ISO week 45/2026 at the user's request.
-    // Keep original statuses and recorded quantities: no fake "COMPLETED"
-    // confirmations and no D1 mutations. All other weeks keep the existing
-    // rule: archived only when completed, reconciled, and after week end.
     const approvalTable=await exists(env.DB,'pl_route_return_approvals');
+    const hasReceipts=await hasTychyReceipts(env.DB);
+    const received=hasReceipts?tychReceiptTotalSql('l.route_id','l.position'):'0';
     const pendingReturns=columns.has('returned_quantity')
-      ?'COALESCE(SUM(CASE WHEN l.returned_quantity>0 AND '+
+      ?'COALESCE(SUM(CASE WHEN l.returned_quantity>0 AND (CASE WHEN '+isTychySql('l.return_location')+
+        ' THEN '+received+'<>l.returned_quantity ELSE '+
         (approvalTable
           ?'NOT EXISTS (SELECT 1 FROM pl_route_return_approvals ap '+
             'WHERE ap.route_id=l.route_id AND ap.position=l.position '+
             'AND ap.quantity=l.returned_quantity '+
             "AND ap.location=trim(COALESCE(l.return_location,'')))"
           :'1=1')+
-        ' THEN 1 ELSE 0 END),0)'
+        ' END) THEN 1 ELSE 0 END),0)'
       :'0';
-    // Even the special week-45 display archive must wait for return approval.
+    // Fully settled routes leave the active list immediately. Preserve the explicitly archived historical week.
     const eligible="(r.route_date>='2026-11-02' AND r.route_date<='2026-11-08' AND "+
       pendingReturns+"=0) OR ("+
-      "r.status='COMPLETED' AND date(r.route_date,'weekday 0')<? "+
-      'AND '+mismatch+'=0 AND '+unconfirmed+'=0 AND '+pendingReturns+'=0)';
+      "r.status='COMPLETED' AND "+mismatch+'=0 AND '+unconfirmed+'=0 AND '+pendingReturns+'=0)';
     const hasAudit=await exists(env.DB,'pl_route_audit');
     const hasCrewNotes=await exists(env.DB,'pl_route_crew_notes');
     // Existence flags are part of the same list query. Never fetch 200
@@ -588,7 +602,7 @@ export async function onRequestGet({request,env}){
       ' GROUP BY r.id HAVING '+(scope==='history'?'':'NOT ')+
       '('+eligible+') '+
       'ORDER BY r.route_date DESC,r.created_at DESC,r.id DESC LIMIT 200';
-    const routeRows=(await env.DB.prepare(listSql).bind(today).all()).results||[];
+    const routeRows=(await env.DB.prepare(listSql).all()).results||[];
     const routes=routeRows.map(row=>withAuthorLabel(row,'enteredBy'));
     if(scope==='active'){
       // Newest calendar week first; within each week:
@@ -680,7 +694,7 @@ export async function onRequestPost({request,env}){
       ).bind(id).all()).results||[];
       const byPosition=new Map(approvals.map(item=>[Number(item.position),item]));
       const pending=positive.filter(line=>
-        !returnApprovalMatches(line,byPosition.get(Number(line.position))));
+        !isTychyReturn(line.returnLocation)&&!returnApprovalMatches(line,byPosition.get(Number(line.position))));
       if(!pending.length)return workerJson({ok:true,approved:0,alreadyApproved:true});
       const token=crypto.randomUUID();
       const statements=[env.DB.prepare(
