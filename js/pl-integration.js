@@ -9,7 +9,7 @@ const POLISH_SCRIPTS = [
   '/pl/inventory-flow.js?v=6',
   '/pl/warehouse-operations.js?v=21',
   '/pl/crew-routes.js?v=15',
-  '/pl/pl.js?v=29'
+  '/pl/pl.js?v=30'
 ];
 
 let workspacePromise = null;
@@ -74,7 +74,7 @@ async function buildPolishWorkspace() {
   if (!workspace) throw new Error('Brak kontenera polskiej części aplikacji.');
 
   // Load the internal PL workspace template into the single main application.
-  const response = await fetch('/pl/workspace.txt?v=15', {
+  const response = await fetch('/pl/workspace.txt?v=16', {
     credentials: 'same-origin',
     cache: 'no-store'
   });
