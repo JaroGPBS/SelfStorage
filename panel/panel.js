@@ -2050,27 +2050,30 @@
       const roleInput=$('userRole');roleInput.replaceChildren();
       roleInput.disabled=protectedAdmin;
       for(const role of roles) {
+        if(role.code==='ADMIN'&&!protectedAdmin)continue;
         const option=document.createElement('option');
         option.value=role.code;option.textContent=role.name;
         roleInput.append(option);
       }
-      if(existing)roleInput.value=existing.role_code;
-      const toggleCrewMarket=()=>{
+      if(existing)roleInput.value=existing.role_code==='ADMIN'&&!protectedAdmin?'KIEROWNIK':existing.role_code;
+      const pl=$('userMarketPL'),fr=$('userMarketFR'),mobile=$('userAppMobile'),office=$('userAppOffice');
+      pl.checked=Boolean(existing?.market_pl);fr.checked=Boolean(existing?.market_fr);
+      mobile.checked=Boolean(existing?.app_mobile);office.checked=Boolean(existing?.app_office);
+      for(const input of [pl,fr,mobile,office])input.disabled=protectedAdmin;
+      const updateRoleAccess=()=>{
         const isCrew=roleInput.value==='EKIPA';
-        $('userCrewMarketField').hidden=!isCrew;
-        // Single-letter identifiers are allowed only for French crews.
-        $('userName').minLength=isCrew&&$('userCrewMarket').value==='FR'?1:2;
+        office.disabled=protectedAdmin||isCrew;
+        if(isCrew)office.checked=false;
+        $('userName').minLength=isCrew&&fr.checked?1:2;
       };
-      roleInput.onchange=toggleCrewMarket;
-      $('userCrewMarket').onchange=toggleCrewMarket;
-      $('userCrewMarket').value=existing?.market_fr?'FR':
-        existing?.market_pl?'PL':'FR';
-      toggleCrewMarket();
+      roleInput.onchange=updateRoleAccess;
+      fr.onchange=updateRoleAccess;
+      updateRoleAccess();
 
       const assigned=new Set((existing?.warehouses||'').split(',').map(x=>x.trim()).filter(Boolean));
       const field=$('userWarehouses');field.replaceChildren();
       const legend=document.createElement('legend');
-      legend.textContent='Dostęp do magazynów';field.append(legend);
+      legend.textContent='Dostęp do magazynów (opcjonalnie)';field.append(legend);
       for(const warehouse of warehouses.filter(w=>w.active||assigned.has(w.id))) {
         const row=document.createElement('div');row.className='checkbox-row';
         const checkbox=document.createElement('input');
@@ -2111,7 +2114,7 @@
     const button=$('addPlTestStaffBtn');
     if(!await confirmAction({
       title:'Utworzyć konta testowe Tychy i Office?',
-      description:'TEST-MAG: magazynier Tychy, tylko aplikacja mobilna. TEST-OFFICE: koordynator PL, tylko Office. Oba konta otrzymają oddzielne PIN-y. Istniejące konta nie zostaną zmienione.',
+      description:'TEST-MAG: magazynier Tychy, tylko aplikacja mobilna. TEST-OFFICE: koordynator PL, tylko Office, bez przypisanego magazynu. Oba konta otrzymają oddzielne PIN-y. Istniejące konta nie zostaną zmienione.',
       confirmLabel:'Utwórz konta'
     }))return;
     busy(button,true);
@@ -2138,7 +2141,9 @@
         lastName:$('userLastName').value.trim(),
         phone:$('userPhone').value.trim(),
         role:$('userRole').value,
-        crewMarket:$('userRole').value==='EKIPA' ? $('userCrewMarket').value : null,
+        crewMarket:$('userRole').value==='EKIPA' ? ($('userMarketFR').checked?'FR':$('userMarketPL').checked?'PL':null) : null,
+        markets:{PL:$('userMarketPL').checked,FR:$('userMarketFR').checked},
+        apps:{mobile:$('userAppMobile').checked,office:$('userAppOffice').checked},
         warehouses,
         ...(userId?{userId,active:Number($('userStatus').value)}:{})
       };
