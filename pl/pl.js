@@ -923,17 +923,19 @@
   }
   function routeReturnDateMeta(value){
     const d=new Date(String(value)+'T00:00:00Z');
-    if(!Number.isFinite(d.getTime()))return String(value||'');
+    if(!Number.isFinite(d.getTime()))return {week:'—',date:String(value||'—')};
     const th=new Date(d);th.setUTCDate(th.getUTCDate()+4-(th.getUTCDay()||7));
     const week=Math.ceil(((th-new Date(Date.UTC(th.getUTCFullYear(),0,1)))/86400000+1)/7);
-    return 'T'+String(week).padStart(2,'0')+'   '+String(d.getUTCDate()).padStart(2,'0')+'.'+String(d.getUTCMonth()+1).padStart(2,'0')+'.'+d.getUTCFullYear();
+    return {week:String(week).padStart(2,'0'),date:String(d.getUTCDate()).padStart(2,'0')+'.'+String(d.getUTCMonth()+1).padStart(2,'0')+'.'+d.getUTCFullYear()};
   }
   function showRouteReturnDetail(data){
     routeReturnDetail=data;routeReturnPending=null;
     const container=byId('routeReturnLines');container.replaceChildren();
     byId('routeReturnScreen').classList.add('has-return-detail');
-    byId('routeReturnTitle').textContent='Zwrot z '+data.route.routeNumber;
-    byId('routeReturnHeading').textContent=[data.route.crewSymbol,routeReturnDateMeta(data.route.routeDate)].filter(Boolean).join('   ');
+    byId('routeReturnTitle').textContent='Zwrot z '+data.route.routeNumber+' · Ekipa '+(data.route.crewSymbol||'—');
+    const meta=routeReturnDateMeta(data.route.routeDate);
+    byId('routeReturnWeek').textContent='Tydzień: '+meta.week;
+    byId('routeReturnDate').textContent='Data: '+meta.date;
     byId('routeReturnComment').value='';
     let available=0;
     for(const line of data.lines){
