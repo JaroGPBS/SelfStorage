@@ -9,7 +9,7 @@
   <title>GPBS Storage - Office</title>
   <link rel="icon" href="/icons/app-icon-192.png">
   <link rel="manifest" href="./manifest.webmanifest">
-  <link rel="stylesheet" href="./office.css?v=235">
+  <link rel="stylesheet" href="./office.css?v=236">
   <link rel="stylesheet" href="./pl-routes.css?v=95">
   <link rel="stylesheet" href="./office-labels.css?v=5">
   <link rel="stylesheet" href="./belleville-loading-plans.css?v=1">
@@ -136,11 +136,12 @@
   <script defer src="./belleville-labels-demo.js?v=17"></script>
   <script defer src="./belleville-mail.js?v=5"></script>
   <script defer src="./office-help.js?v=16"></script>
-  <script defer src="./office.js?v=269"></script>
+  <script defer src="./office.js?v=270"></script>
   <script defer src="./belleville-loading-plans.js?v=6"></script>
   <script defer src="./pl-routes-export.js?v=9"></script>
   <script defer src="./pl-routes.js?v=109"></script>
   <script defer src="./column-sort.js?v=1"></script>
+  <script defer src="./sticky-notes.js?v=1"></script>
 </head>
 <body>
   <section id="loginScreen" class="login-screen" aria-labelledby="loginTitle">
@@ -209,7 +210,7 @@
           <p class="welcome-wish">Miłego dnia!</p>
           <div class="office-footer-bottom">
             <button type="button" id="logout" class="office-logout-button" title="Wyloguj" aria-label="Wyloguj">WYLOGUJ</button>
-            <div id="officeVersion" class="office-release-version">v.1.99</div>
+            <div id="officeVersion" class="office-release-version">v.1.100</div>
           </div>
         </div>
       </div>
@@ -217,7 +218,7 @@
     <div class="main">
       <header class="topbar">
         <button class="icon-btn mobile-menu" id="mobileMenu" aria-label="Pokaż menu">☰</button>
-        <div class="breadcrumbs">GPBS Storage <span>/</span> <strong id="crumb">Stany magazynowe</strong><span id="plRoutesTopDescription" class="pl-routes-top-description hidden">Rozliczenie części z tras montażowych – Polska</span><span id="warehouseCrumb" class="warehouse-crumb hidden">TYCHY</span><span id="bovisParisDemoNotice" class="bovis-paris-demo-notice hidden">FIKCYJNE DANE SŁUŻĄCE DO PREZENTACJI</span></div>
+        <div class="breadcrumbs">GPBS Storage <span>/</span> <strong id="crumb">Stany magazynowe</strong><span id="plRoutesTopDescription" class="pl-routes-top-description hidden">Rozliczenie części z tras montażowych – Polska</span><span id="warehouseCrumb" class="warehouse-crumb hidden">TYCHY</span><button type="button" id="officeStickyButton" class="hidden">Żółte karteczki (…)</button><span id="bovisParisDemoNotice" class="bovis-paris-demo-notice hidden">FIKCYJNE DANE SŁUŻĄCE DO PREZENTACJI</span></div>
         <span id="bovisTopDescription" class="bovis-top-description hidden" title="Ilości i powierzchnie są na razie pokazowe, nie są pobierane ze stanów magazynowych.">Wszystkie magazyny · maszyny i powierzchnia</span>
         <div id="vehicleTopContext" class="vehicle-top-context hidden">
           <span class="vehicle-top-description">Ewidencja części na samochodach serwisowych</span>
@@ -936,5 +937,17 @@
  </div>
 </dialog>
 
+<dialog id="officeStickyDialog" aria-labelledby="officeStickyTitle">
+  <div class="office-sticky-head"><h2 id="officeStickyTitle">Żółte karteczki</h2><button type="button" id="officeStickyClose" aria-label="Zamknij karteczki">×</button></div>
+  <p class="office-sticky-sub">Prywatne zadania – widoczne wyłącznie na Twoim koncie.</p>
+  <form id="officeStickyForm">
+    <label for="officeStickyText">Treść karteczki</label>
+    <textarea id="officeStickyText" rows="3" maxlength="2000" placeholder="Co trzeba zrobić? Możesz też użyć Windows + H." required></textarea>
+    <div class="office-sticky-form-actions"><button type="submit" id="officeStickySave" disabled>Przyklej</button><button type="button" id="officeStickyCancelEdit" hidden>Anuluj edycję</button></div>
+  </form>
+  <p id="officeStickyStatus" role="status" aria-live="polite"></p>
+  <button type="button" id="officeStickyHistory" aria-expanded="false">Wykonane (0)</button>
+  <div id="officeStickyList"></div>
+</dialog>
 </body>
 </html>
