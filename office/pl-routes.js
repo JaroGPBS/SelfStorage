@@ -7,6 +7,8 @@
     '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'
   }[ch]));
   const endpoint='/api/pl-routes';
+  // Temporarily prefer one OCR pass; keep the fragment implementation available.
+  const ROUTE_OCR_FRAGMENTED=false;
   let savedRouteId=null; // Retry a failed R2 upload without duplicating the D1 route.
   let photoPreviewUrl=null;
   let photoZoomFactor=1;
@@ -940,12 +942,16 @@
     photoAiStatus('');
     let completed=false,reviewRequired=false;
     try{
-      const prepared=await mainRouteCrop.prepareFragments(file);
+      const prepared=ROUTE_OCR_FRAGMENTED
+        ?await mainRouteCrop.prepareFragments(file)
+        :{full:await mainRouteCrop.prepare(file)};
       if(recognitionSequence!==seq)return;
       const form=new FormData();
       form.append('photo',prepared.full.file);
-      form.append('topPhoto',prepared.top.file);
-      form.append('bottomPhoto',prepared.bottom.file);
+      if(ROUTE_OCR_FRAGMENTED){
+        form.append('topPhoto',prepared.top.file);
+        form.append('bottomPhoto',prepared.bottom.file);
+      }
       form.append('mode','structured-test');
       const result=await jsonResponse(await fetch('/api/pl-routes-recognize',{
         method:'POST',credentials:'same-origin',body:form
