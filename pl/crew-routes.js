@@ -2,8 +2,7 @@
 (() => {
   'use strict';
   const get=id=>document.getElementById(id);
-  const activeButton=get('plCrewActiveRouteButton');
-  const activeLabel=get('plCrewActiveRouteLabel');
+  const activeContainer=get('plCrewActiveRoutes');
   const historyButton=get('plCrewRoutesButton');
   const title=get('plCrewRouteTitle');
   const routeScreen=get('crewRouteScreen');
@@ -76,20 +75,22 @@
   const activeSorted=()=>[...active].sort((a,b)=>priority(a)-priority(b)||
     String(b.routeDate).localeCompare(String(a.routeDate))||
     String(b.routeNumber).localeCompare(String(a.routeNumber),'pl',{numeric:true}));
-  function activeChoice(){return activeSorted().find(r=>r.pendingPickup||r.pendingReport)||null;}
   function renderTile(){
-    const route=activeChoice();
-    activeButton.hidden=!route;
-    if(!route)return;
-    const pickup=route.pendingPickup;
-    activeButton.classList.toggle('pickup',pickup);
-    activeButton.classList.toggle('report',!pickup);
-    activeLabel.replaceChildren();
-    if(pickup){
-      activeLabel.append(el('strong','',route.routeNumber),
-        el('span','','Potwierdź odbiór części'));
-    }else{
-      activeLabel.append(el('span','',route.routeNumber+' – Zdaj raport z wykorzystanych części'));
+    const routes=activeSorted().filter(r=>r.status!=='COMPLETED');
+    activeContainer.replaceChildren();
+    activeContainer.hidden=routes.length===0;
+    for(const route of routes){
+      const button=el('button','crew-active-route '+(route.pendingPickup?'pickup':'report'));
+      button.type='button';button.dataset.activeRouteId=route.id;
+      const label=el('span','crew-active-route-label');
+      const heading=el('span','crew-active-route-heading');
+      heading.append(el('strong','',route.routeNumber),el('small','',dateLabel(route.routeDate)));
+      const task=route.pendingPickup?'Potwierdź odbiór części':
+        route.requiresOfficeReview?'Do weryfikacji w Office':
+        route.pendingReport?'Zdaj raport z wykorzystanych części':statusLabel(route);
+      label.append(heading,el('span','crew-active-route-task',task));
+      button.append(label,el('span','crew-active-route-arrow','›'));
+      activeContainer.append(button);
     }
   }
   async function refresh(nextUser){
@@ -99,7 +100,17 @@
     try{
       const result=await request('GET',path+'?view=active');
       if(token!==sequence||user?.id!==userId)return;
-      active=Array.isArray(result.routes)?result.routes:[];
+      const routes=Array.isArray(result.routes)?[...result.routes]:[];
+      let page=result;
+      while(page.hasMore){
+        const offset=Number(page.nextOffset);
+        if(!Number.isSafeInteger(offset)||offset<=0||offset>100000)throw Error('Nie można pobrać pełnej listy tras.');
+        page=await request('GET',path+'?view=active&offset='+offset);
+        if(token!==sequence||user?.id!==userId)return;
+        if(page.hasMore&&Number(page.nextOffset)<=offset)throw Error('Nie można pobrać pełnej listy tras.');
+        if(Array.isArray(page.routes))routes.push(...page.routes);
+      }
+      active=[...new Map(routes.map(r=>[r.id,r])).values()];
       renderTile();
     }catch(e){
       if(token===sequence&&screen!=='home')error(e.message);
@@ -115,7 +126,7 @@
     routeMeta.hidden=false;
     detail.hidden=true;pickupForm.hidden=true;reportForm.hidden=true;readOnly.hidden=true;
     searchWrap.hidden=true;more.hidden=true;
-    activeButton.hidden=true;
+    activeContainer.replaceChildren();activeContainer.hidden=true;
     if(dialog?.open)dialog.close();
   }
   const dateLabel=date=>{
@@ -599,15 +610,10 @@
     user=userAccount;showScreen=show;hideScreen=hide;showScreen?.();
     error();screen='home';current=null;
   }
-  async function openAction(userAccount,show,hide){
+  async function openAction(userAccount,show,hide,routeId){
+    if(busy||!routeId||!active.some(r=>r.id===routeId&&r.status!=='COMPLETED'))return;
     setup(userAccount,show,hide);
-    let route=activeChoice();
-    if(!route){
-      try{await refresh(userAccount);}catch{}
-      route=activeChoice();
-    }
-    if(route)await openDetail(route.id,'action');
-    else hideScreen?.();
+    await openDetail(routeId,'action');
   }
   async function openHistory(userAccount,show,hide){
     setup(userAccount,show,hide);
@@ -717,7 +723,7 @@
       current=null;screen='home';
       const existing=active.find(r=>r.id===route.id);
       if(existing){existing.pendingPickup=false;existing.pendingReport=true;
-        existing.status=result.status;renderTile();}
+        existing.status=result.status;existing.requiresOfficeReview=Boolean(result.discrepancy);renderTile();}
       hideScreen?.();
       await refresh(user);
       dialogTitle.textContent=result.discrepancy
