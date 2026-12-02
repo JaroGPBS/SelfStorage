@@ -3,7 +3,7 @@
 import {verifyWorkerSession,workerAuthReady,workerJson} from '../../lib/pl-worker-auth.js';
 import {verifyRememberSession} from '../../lib/pl-office-remember.js';
 import {readValidatedPhoto} from '../../lib/pl-r2-photos.js';
-import {listRoutePartsWithAliases,normalizeRoutePart} from '../../lib/pl-route-parts.js';
+import {listRoutePartsWithAliases,normalizeRoutePart,exactRoutePartMatch} from '../../lib/pl-route-parts.js';
 
 const ROLES=new Set(['ADMIN','KIEROWNIK','KOORDYNATOR']);
 const AI_MODEL='@cf/cloudflare/clairic';
@@ -39,17 +39,7 @@ function readCount(answer,key){
   return count&&(confidence>=.55||field?.valid===true)?count:null;
 }
 function catalogueMatch(name,code,parts){
-  const normName=normalizeRoutePart(name);
-  const normCode=normalizeRoutePart(code);
-  if(normCode){
-    const byCode=parts.filter(part=>normalizeRoutePart(part.code)===normCode);
-    if(byCode.length===1)return byCode[0];
-  }
-  if(normName){
-    const byName=parts.filter(part=>[part.name,...(part.aliases||[])].some(value=>normalizeRoutePart(value)===normName));
-    if(byName.length===1)return byName[0];
-  }
-  return null; // No fuzzy guesses or automatic substitution.
+  return exactRoutePartMatch(name,code,parts);
 }
 function normalizedRow(raw,hint=null){
   if(!raw||typeof raw!=='object'||Array.isArray(raw))return null;
