@@ -1209,7 +1209,7 @@ export async function onRequestPost({request,env}){
         const add=(name,sql)=>{names.push(name);statements.push(env.DB.prepare(sql).bind(warehouseId));};
         const sessionParent=await exists(env.DB,'pl_warehouse_sessions');
         const inventoryParent=await exists(env.DB,'pl_warehouse_inventories');
-        for(const table of ['pl_warehouse_session_comments','pl_nok_session_lines','pl_warehouse_session_lines']){
+        for(const table of ['pl_pz_office_comments','pl_warehouse_session_comments','pl_nok_session_lines','pl_warehouse_session_lines']){
           if(sessionParent&&await exists(env.DB,table))add(table,'DELETE FROM '+table+' WHERE session_id IN (SELECT id FROM pl_warehouse_sessions WHERE warehouse_id=?)');
         }
         for(const table of ['pl_warehouse_inventory_events','pl_warehouse_inventory_changes','pl_warehouse_inventory_lines']){
@@ -1223,6 +1223,10 @@ export async function onRequestPost({request,env}){
         // Clear recorded quantities; never add a row for every catalogue part.
         // Uncounted catalogue items stay unknown, as in the original empty DB.
         if(await exists(env.DB,'warehouse_stock'))add('warehouse_stock','DELETE FROM warehouse_stock WHERE warehouse_id=?');
+        if(await exists(env.DB,'pl_route_balance_archives')){
+          names.push('pl_route_balance_archives');
+          statements.push(env.DB.prepare('DELETE FROM pl_route_balance_archives WHERE demo=1'));
+        }
         if(statements.length){
           const results=await env.DB.batch(statements);
           names.forEach((name,i)=>warehouseReset[name]=Number(results[i]?.meta?.changes||0));
