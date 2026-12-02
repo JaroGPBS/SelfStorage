@@ -1501,7 +1501,7 @@ function setHead(title,kicker,desc){
   if(isPlRoutes){
     const detail={
       list:'Aktualne trasy montażowe, wprowadzane przez biuro.',
-      balance:'Lista części z wprowadzonych tras PL. Rozliczenia ilości uzupełnimy później.',
+      balance:'Bilans wszystkich tras i stanów magazynu Tychy.',
       history:'Historia tras zakończonych, pogrupowana według tygodni.'
     };
     $('officePlRoutesMessage').textContent=detail[state.plRoutesTab]||detail.list;
