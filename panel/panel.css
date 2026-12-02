@@ -981,20 +981,20 @@ tr:hover td{background:#ffffff04}
 /* Compact, restrained permission controls, shared by market and app columns.
    Preserve the native checkbox semantics, focus and disabled behavior. */
 .users-table{
-  --access-border:#657383;
-  --access-empty:#192029;
-  --access-hover:#27323d;
-  --access-on:#244b3e;
-  --access-on-border:#568d76;
-  --access-tick:#c0e8d4;
+  --access-border:#bb7176;
+  --access-empty:transparent;
+  --access-hover:#bb717618;
+  --access-on:transparent;
+  --access-on-border:#72b69a;
+  --access-dot:#7fa8d4;
 }
 :root:is([data-admin-theme="white"],[data-admin-theme="gray"]) .users-table{
-  --access-border:#8b99a8;
-  --access-empty:#f7f9fb;
-  --access-hover:#e3eaf0;
-  --access-on:#32644f;
-  --access-on-border:#32644f;
-  --access-tick:#fff;
+  --access-border:#b66b71;
+  --access-empty:transparent;
+  --access-hover:#b66b7114;
+  --access-on:transparent;
+  --access-on-border:#438567;
+  --access-dot:#477bb2;
 }
 .users-table th:nth-child(5),.users-table th:nth-child(6),
 .users-table th:nth-child(7),.users-table th:nth-child(8),
@@ -1012,12 +1012,12 @@ tr:hover td{background:#ffffff04}
   box-sizing:border-box;width:17px!important;height:17px!important;
   min-width:17px!important;min-height:17px!important;
   max-width:17px;max-height:17px;padding:0!important;margin:0;
-  vertical-align:middle;border:1px solid var(--access-border);border-radius:3px;
+  vertical-align:middle;border:1.5px solid var(--access-border);border-radius:50%;
   background:var(--access-empty);box-shadow:none!important;cursor:pointer;
   transition:background-color .12s,border-color .12s;
 }
 .users-table input:is(.market-access-check,.app-access-check):not(:disabled):not(:checked):hover{
-  background:var(--access-hover);border-color:var(--mute);
+  background:var(--access-hover);border-color:var(--access-border);
 }
 .users-table input.market-access-check:checked,
 .users-table input.app-access-check:checked{
@@ -1025,13 +1025,11 @@ tr:hover td{background:#ffffff04}
 }
 .users-table input.market-access-check:checked::after,
 .users-table input.app-access-check:checked::after{
-  content:'';display:block;width:8px;height:5px;
-  border-left:1.75px solid var(--access-tick);
-  border-bottom:1.75px solid var(--access-tick);
-  transform:translateY(-1px) rotate(-45deg);
+  content:'';display:block;width:7px;height:7px;
+  border:0;border-radius:50%;background:var(--access-dot);transform:none;
 }
 .users-table input:is(.market-access-check,.app-access-check):not(:disabled):checked:hover{
-  border-color:var(--access-tick);
+  background:#72b69a14;border-color:var(--access-on-border);
 }
 .users-table input.market-access-check:disabled,
 .users-table input.app-access-check:disabled{opacity:.55;cursor:not-allowed}
