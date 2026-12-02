@@ -167,7 +167,7 @@
   }
   const balanceColumns=[
     ['Indeks GPBS',p=>p.mg||'—'],['Nazwa części',p=>p.name||'—'],
-    ['Stan pocz.',p=>p.opening],['Pobrano z InPost',p=>p.issued],
+    ['Pobrano z InPost',p=>p.issued],
     ['Dostawy',p=>p.deliveries],['Wykorzystano',p=>p.used],
     ['Zwrot InPost',p=>p.returnedInpost],['W trasach',p=>p.inRoute],
     ['Wydano z Tychów',p=>p.issuedTychy],['Stan oczekiwany',p=>p.expected],
