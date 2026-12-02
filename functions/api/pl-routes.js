@@ -3,7 +3,7 @@ import {verifyWorkerSession,workerAuthReady,workerJson} from '../../lib/pl-worke
 import {verifyRememberSession} from '../../lib/pl-office-remember.js';
 import {routeEditablePredicate,canEditRoute,ROUTE_SETTLEMENT_COLUMNS} from '../../lib/pl-route-editability.js';
 import {ensureRouteAuditSchema,auditEntry} from '../../lib/pl-route-audit.js';
-import {getPlRouteCrewNotes} from '../../lib/pl-route-crew.js';
+import {getPlRouteCrewNotes,readLocationUsage} from '../../lib/pl-route-crew.js';
 import {resolveRouteParts,routePartsLineColumnExists,routePartsTableExists,routePartFields,routePartReadFields,readCheckedLocationPlan} from '../../lib/pl-route-parts.js';
 
 const CAN_CREATE=new Set(['ADMIN','KIEROWNIK','KOORDYNATOR']);
@@ -454,16 +454,21 @@ export async function onRequestGet({request,env}){
         ).bind(id).first();
         if(pickup)crewActivity.push({...pickup,action:'PICKUP'});
       }
+      let locationUsage=null;
       if(await exists(env.DB,'pl_route_reports')){
         const report=await env.DB.prepare(
-          'SELECT p.submitted_at AS createdAt,'+
+          'SELECT p.submitted_at AS createdAt,p.details_json AS detailsJson,'+
           "COALESCE(NULLIF(TRIM(profile.display_code),''),u.name,'Ekipa') AS actor "+
           'FROM pl_route_reports p '+
           'LEFT JOIN users u ON u.id=p.actor_id '+
           'LEFT JOIN user_private_profiles profile ON profile.user_id=p.actor_id '+
           'WHERE p.route_id=?'
         ).bind(id).first();
-        if(report)crewActivity.push({...report,action:'REPORT'});
+        if(report){
+          locationUsage=readLocationUsage(report.detailsJson);
+          const {detailsJson,...activity}=report;
+          crewActivity.push({...activity,action:'REPORT'});
+        }
       }
       const approvedTable=await exists(env.DB,'pl_route_return_approvals');
       // Read pre-migration approvals without writing to D1 on every detail view.
@@ -495,7 +500,7 @@ export async function onRequestGet({request,env}){
         ['KOORDYNATOR','ADMIN'].includes(auth.user.role);
       route.canEdit=canEditRoute(route.status,lines);
       const crewComments=await getPlRouteCrewNotes(env.DB,id);
-      return workerJson({ok:true,route,lines,locationPlan,documents,audit:history,
+      return workerJson({ok:true,route,lines,locationPlan,locationUsage,documents,audit:history,
         crewComments,crewActivity,returnApprovals,storageReady:true});
     }
     const scope=url.searchParams.get('scope')||'active';
