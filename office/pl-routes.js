@@ -234,11 +234,18 @@
     })().catch(()=>({parts:[],truncated:true,unavailable:true}));
     return routeCataloguePromise;
   }
+  // Exact spelling (ignoring accents, case and ordinary word separators).
+  // Preserve decimal separators between digits: 2.5 m is not 25 m.
+  const exactPartKey=value=>String(value??'').normalize('NFD')
+    .replace(/[\u0300-\u036f]/g,'').replace(/[łŁ]/g,'l').toLowerCase()
+    .replace(/(\d),(?=\d)/g,'$1.')
+    .replace(/(?<!\d)\.|\.(?!\d)|[\s_]/g,'');
+  const catalogueSpellings=part=>[part.name,part.code,...(Array.isArray(part.aliases)?part.aliases:[])];
   function exactCatalogueMatch(name,catalogue){
     if(catalogue.truncated)return null;
-    const key=partKey(name);
+    const key=exactPartKey(name);
     if(!key)return null;
-    const matches=catalogue.parts.filter(p=>partKey(p.name)===key||partKey(p.code)===key);
+    const matches=catalogue.parts.filter(part=>catalogueSpellings(part).some(value=>exactPartKey(value)===key));
     return matches.length===1?matches[0]:null;
   }
   // Suggestions may use a small edit distance, but only unique exact
@@ -472,7 +479,7 @@
     try{
       const catalogue=await loadRouteCatalogue();
       const key=partKey(query);
-      const matches=key?catalogue.parts.filter(part=>[partKey(part.name),partKey(part.code)].some(k=>k&&(k.includes(key)||(key.length>=5&&partDistance(k,key)<=1)))):[];
+      const matches=key?catalogue.parts.filter(part=>catalogueSpellings(part).map(partKey).some(k=>k&&(k.includes(key)||(key.length>=5&&partDistance(k,key)<=1)))):[];
       const result=catalogue.truncated?await jsonResponse(await fetch(partSuggestionsEndpoint+'?q='+encodeURIComponent(query),{credentials:'same-origin',cache:'no-store'})):{parts:matches};
       if(!row.isConnected||Number(row.dataset.suggestionSequence)!==seq||
          byId('plRouteDialog').open===false)return;
