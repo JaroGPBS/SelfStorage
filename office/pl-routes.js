@@ -1812,8 +1812,9 @@
       group.ok+=Number(entry.okQuantity);group.nok+=Number(entry.nokQuantity);
     }
     const receiptCards=[...receiptGroups.values()].map(entry=>
-      '<div class="pl-route-audit-event" title="'+html(entry.sessionId)+'"><span>Przyjęcie Tychy – '+html(entry.actor)+' – '+html(auditTime(entry.createdAt))+
-      ' · '+html(entry.ok)+' OK / '+html(entry.nok)+' NOK</span></div>').join('');
+      '<div class="pl-route-audit-event pl-route-receipt-card" title="'+html(entry.sessionId)+'"><span>Przyjęcie – '+html(entry.warehouseName||'Tychy')+' – '+html(entry.actor)+' – '+html(auditTime(entry.createdAt))+
+      ' · '+html(entry.ok)+' OK / '+html(entry.nok)+' NOK</span>'+
+      '<button type="button" class="pl-route-linked-pz" data-pl-route-pz="'+html(entry.sessionId)+'" data-warehouse="'+html(entry.warehouseId||'PL-TYCHY')+'">Zobacz PZ</button></div>').join('');
     const activity=editCards+approvalCards+receiptCards+crewCards;
     const activityPanel=activity
       ?'<div class="pl-route-detail-feed">'+
@@ -2957,6 +2958,8 @@
       byId('plRoutesTable').querySelector('[data-pl-route-sort="'+key+'"]')?.focus({preventScroll:true});
       return;
     }
+    const linkedPz=e.target.closest('[data-pl-route-pz]');
+    if(linkedPz){window.openLinkedRoutePz?.(linkedPz.dataset.warehouse,linkedPz.dataset.plRoutePz);return;}
     const approveButton=e.target.closest('[data-pl-route-approve-returns]');
     if(approveButton){approveRouteReturns(approveButton);return;}
     const exportButton=e.target.closest('[data-pl-route-export]');
