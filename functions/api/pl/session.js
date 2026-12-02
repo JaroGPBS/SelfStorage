@@ -1,7 +1,9 @@
 // GPBS Storage PL: one atomic receipt/issue session, worker PIN cookie only.
 // Never calls the legacy French Apps Script API or accepts raw PINs.
 import {verifyWorkerSession,workerJson,workerAuthReady} from '../../../lib/pl-worker-auth.js';
-import {isTychySql,hasTychyReceipts,tychReceiptTotalSql,ensureTychyReceipts,lookupReturnRoute,suggestWarehousePart,buildTychyReceipt} from '../../../lib/pl-route-returns.js';
+import {isTychySql,hasTychyReceipts,tychReceiptTotalSql,ensureTychyReceipts,lookupReturnRoute,resolveTychyReceiptParts,buildTychyReceipt} from '../../../lib/pl-route-returns.js';
+
+import {allocateMGIndex} from '../../../lib/pl-part-indexes.js';
 
 const ROLES=new Set(['ADMIN','KIEROWNIK','KOORDYNATOR','MAGAZYNIER']);
 const ID=/^PL-SES-[a-f0-9-]{36}$/;
@@ -241,8 +243,11 @@ async function preview(db,input){
   const rows=new Map((result.results||[]).map(r=>[
     r.part_id+':'+(r.nok?'NOK':'OK'),r
   ]));
-  if(rows.size!==parts.length||parts.some(p=>!rows.get(key(p))?.valid_id||
-    Number(rows.get(key(p)).active)!==1))
+  const newPartIds=new Set((input.routeNewParts||[]).map(p=>p.id));
+  if(rows.size!==parts.length||parts.some(p=>{
+    const row=rows.get(key(p));
+    return !row||(!row.valid_id?!newPartIds.has(p.partId):Number(row.active)!==1);
+  }))
     return fail('Część została wyłączona lub nie istnieje w katalogu. Odśwież listę.',409);
   const stockSnapshot=[];
   const warnings=[];
@@ -328,7 +333,11 @@ async function commit(db,input,actorId){
     snapshotJson,input.warehouseId,...(usesNok?[input.warehouseId]:[]),
     input.confirmedOverissue?1:0,
     ...(input.routeReturn?[input.routeReturn.id,input.routeReturn.revision]:[])];
-  const statements=[db.prepare(guardSql).bind(...guardArgs)];
+  // New route-only names receive standard MG IDs in the very same atomic batch as PZ.
+  const statements=(input.routeNewParts||[]).map(part=>db.prepare(
+    'INSERT INTO parts(id,part_number,name,sap_number,active) VALUES (?,?,?,NULL,1) ON CONFLICT(id) DO NOTHING'
+  ).bind(part.id,part.number,part.name));
+  statements.push(db.prepare(guardSql).bind(...guardArgs));
   for(const part of parts){
     if(part.nok){
       // NOK entries are never added to warehouse_stock (complete goods).
@@ -464,9 +473,7 @@ async function getRouteReturn(db,auth,url){
     if(!routeIdPattern.test(id))return fail('Nieprawidłowa trasa.',400);
     const detail=await lookupReturnRoute(db,id);
     if(!detail)return fail('Nie znaleziono zakończonej trasy ze zwrotem na Tychy.',404);
-    const catalogue=(await db.prepare('SELECT id,name,part_number AS number,sap_number AS sap FROM parts WHERE active=1 ORDER BY name,id LIMIT 5001').all()).results||[];
-    if(catalogue.length>5000)return fail('Katalog przekracza limit widoku. Skontaktuj się z administratorem.',409);
-    return workerJson({ok:true,...detail,catalogue,lines:detail.lines.map(line=>({...line,suggestedPartId:suggestWarehousePart(line,catalogue)}))});
+    return workerJson({ok:true,...detail});
   }
   if(number.length>80)return fail('Nieprawidłowy numer trasy.',400);
   const received=await hasTychyReceipts(db)?tychReceiptTotalSql('l.route_id','l.position'):'0';
@@ -488,15 +495,21 @@ async function postRouteReturn(db,auth,body){
   if(!detail)return fail('Trasa nie oczekuje na zwrot do Tychów.',409);
   // A retry after a lost response must match the same route, quantities and operator.
   const prior=(await db.prepare('SELECT route_id AS routeId,position,part_id AS partId,ok_quantity AS ok,nok_quantity AS nok FROM pl_route_tychy_receipts WHERE session_id=? ORDER BY position').bind(id).all()).results||[];
-  let built;
+  let built,newParts=[];
   try{
     if(prior.length){
       if(prior.some(x=>x.routeId!==routeId))return fail('Identyfikator przyjęcia już wykorzystany.',409);
       const oldDetail={...detail,lines:detail.lines.map(x=>({...x,remaining:Math.max(1,x.remaining)}))};
-      built=buildTychyReceipt(oldDetail,body.lines);
+      const savedByPosition=new Map(prior.map(x=>[Number(x.position),x.partId]));
+      const entries=Array.isArray(body.lines)?body.lines.map(x=>({position:x?.position,ok:x?.ok,nok:x?.nok,partId:savedByPosition.get(x?.position)})):null;
+      built=buildTychyReceipt(oldDetail,entries);
     }else{
       if(Number(detail.route.revision)!==revision)return fail('Trasa została zmieniona. Wyszukaj ją ponownie.',409);
-      built=buildTychyReceipt(detail,body.lines);
+      const needsPart=detail.lines.some(l=>!l.partId&&Array.isArray(body.lines)&&body.lines.some(x=>x?.position===Number(l.position)));
+      const parts=needsPart?(await db.prepare('SELECT id,name,part_number AS number,sap_number AS sap,active FROM parts').all()).results||[]:[];
+      const resolved=await resolveTychyReceiptParts(detail,body.lines,parts);
+      built=buildTychyReceipt(detail,resolved.entries);
+      newParts=resolved.newParts;
     }
   }catch(e){return fail(e.message,400);}
   const comment=String(body.comment||'').trim();
@@ -507,13 +520,14 @@ async function postRouteReturn(db,auth,body){
   ))&&!comment)return fail('Dodaj komentarz do NOK lub różnicy w przyjęciu.',400);
   const input={id,warehouseId:auth.warehouse.id,counterparty:('TRASA '+detail.route.routeNumber+' / EKIPA '+detail.route.crewSymbol).toLocaleUpperCase('pl-PL'),
     registrationPlate:'',pz:built.pz,wz:[],pzComment:comment,wzComment:'',confirmedOverissue:false,
-    routeReturn:{id:routeId,revision,lines:built.lines}};
+    routeReturn:{id:routeId,revision,lines:built.lines},routeNewParts:newParts};
   if(input.pz.length>MAX_LINES)return fail('Za dużo pozycji w jednym przyjęciu. Przyjmij części w kilku dokumentach.',400);
   if(prior.length)return (await duplicate(db,input,auth.user.id,await hasRegistrationColumn(db)))||fail('Nie znaleziono dokumentu przyjęcia.',409);
   if(built.pz.some(x=>x.nok))await ensureNokTables(db);
   const checked=await preview(db,input);
   if(!checked.ok)return checked;
   input.stockSnapshot=(await checked.json()).stockSnapshot;
+  for(const part of newParts)part.number=await allocateMGIndex(db);
   return commit(db,input,auth.user.id);
 }
 export async function onRequestGet({request,env}){
