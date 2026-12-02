@@ -1497,7 +1497,7 @@
         columns.map((value,i)=>{
           if(i===6){
             const pending=Number(part.unconfirmed)||0;
-            const tooltip=String(value)+' szt. w trasach'+(pending>0?'; w tym '+balanceAmount(pending)+' szt. oczekuje na potwierdzenie odbioru przez ekipę. Ilość w nawiasie jest już wliczona w stan w trasach.':'. Odbiór potwierdzony przez ekipę.');
+            const tooltip=String(value)+' szt. w trasach'+(pending>0?'; w tym '+balanceAmount(pending)+' szt. oczekuje na potwierdzenie odbioru przez ekipę. Ilość w nawiasie jest już wliczona w stan w trasach.':'.');
             return '<td class="pl-balance-in-route"><span title="'+html(tooltip)+'" aria-label="'+html(tooltip)+'">'+html(value)+(pending>0?' <small class="pl-balance-pending">('+html(balanceAmount(pending))+')</small>':'')+'</span></td>';
           }
           return '<td'+(i===9&&part.warehouse!=null?' title="OK: '+html(part.stockOk)+' · NOK: '+html(part.stockNok)+'"':'')+'>'+html(value)+'</td>';
