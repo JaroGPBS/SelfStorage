@@ -1426,27 +1426,26 @@
     const [year,month,day]=value.split('-');
     return day+'.'+month+'.'+year;
   }
+  let lastBalance=null, balanceArchiveMonth='';
+  function signedBalance(value){
+    if(value===null||value===undefined)return '—';
+    const n=Number(value);return Number.isSafeInteger(n)?(n>0?'+':'')+n:'—';
+  }
   function balanceTable(parts,period={}){
-    if(!parts.length)
-      return '<div class="pl-routes-empty">Brak części w zapisanych trasach.</div>';
-    const headings=['Indeks SAP','Nazwa części','Ilość pobrana',
-      'Ilość wykorzystana','Ilość zwrócona','Stan Tychy'];
-    const currentWeek='W trasach · tydzień '+
-      (period.week||'—')+' / '+(period.year||'—');
+    if(!parts.length)return '<div class="pl-routes-empty">Brak ruchów części w bilansie.</div>';
+    const headings=['Indeks MG','Nazwa części','Stan pocz.','Pobrano z InPost','Dostawy','Wykorzystano','Zwrot InPost','W trasach','Wydano z Tychów','Stan oczekiwany','Stan Tychy','Różnica'];
     const head='<table class="pl-route-balance-table"><thead><tr>'+
-      headings.map(name=>'<th scope="col">'+html(name)+'</th>').join('')+
-      '<th scope="col" class="pl-route-balance-current-head">'+
-        html(currentWeek)+'<small>Poza bilansem</small></th>'+
-      '</tr></thead><tbody>';
+      headings.map(name=>'<th scope="col">'+html(name)+'</th>').join('')+'</tr></thead><tbody>';
     const rows=parts.map(part=>{
-      const columns=[part.sap||'—',part.name||'—',
-        balanceAmount(part.issued),balanceAmount(part.used),
-        balanceAmount(part.returned),balanceAmount(part.warehouse)];
-      const current='<td class="pl-route-balance-current">'+
-        '<strong>'+balanceAmount(part.inRoute)+'</strong></td>';
+      const columns=[part.mg||'—',part.name||'—',balanceAmount(part.opening),balanceAmount(part.issued),
+        balanceAmount(part.deliveries),balanceAmount(part.used),balanceAmount(part.returnedInpost),balanceAmount(part.inRoute),
+        balanceAmount(part.issuedTychy),part.expected==null?'—':String(part.expected),balanceAmount(part.warehouse)];
+      const diff=part.difference,valid=diff!==null&&diff!==undefined;
+      const difference='<td class="balance-difference '+(!valid?'is-unknown':diff===0?'is-match':'is-mismatch')+'">'+
+        (!valid?'Brak powiązania':diff===0?'0':html(signedBalance(diff))+
+          (part.partId?'<button type="button" class="pl-balance-explain" data-balance-explain="'+html(part.partId)+'">Wyjaśnij</button>':''))+'</td>';
       return '<tr data-pl-route-balance-part="'+html(part.catalogPartId||'')+'">'+
-        columns.map(value=>'<td>'+html(value)+'</td>').join('')+
-        current+'</tr>';
+        columns.map((value,i)=>'<td'+(i===10&&part.warehouse!=null?' title="OK: '+html(part.stockOk)+' · NOK: '+html(part.stockNok)+'"':'')+'>'+html(value)+(i===7&&part.unconfirmed>0?' <small title="Ilość bez potwierdzenia odbioru">* '+html(part.unconfirmed)+'</small>':'')+'</td>').join('')+difference+'</tr>';
     }).join('');
     return head+rows+'</tbody></table>';
   }
@@ -1468,7 +1467,7 @@
     byId('plRoutesSectionTitle').textContent=balance?'Bilans części':
       history?'Historia tras':'Aktualne trasy';
     byId('plRoutesSectionDescription').textContent=balance
-      ?'Bilans od pierwszego dokumentu do końca poprzedniego tygodnia. Bieżący tydzień osobno.'
+      ?'Bilans wszystkich tras i ruchów Tychów, z bieżącym tygodniem.'
       :history?'Zakończone trasy według tygodnia realizacji.'
       :'Lista tras w trakcie realizacji.';
     const role=context?.role;
@@ -1498,17 +1497,11 @@
         if(seq!==loadSeq)return;
         routeAuditCache.clear(); crewCommentsCache.clear(); returnApprovalsCache.clear();
         const period=result.period||{};
+        lastBalance=result;balanceArchiveMonth='';
         table.innerHTML=balanceTable(result.parts||[],period);
         byId('plRouteBalanceExport').disabled=!(result.parts||[]).length;
-        status.textContent='Bilans '+balanceDate(period.firstDocumentDate)+
-          ' – '+balanceDate(period.closedThrough)+
-          '. Bieżący tydzień: pobrano '+balanceAmount(period.currentWeekIssued)+
-          ' szt. (poza bilansem).'+
-          (Number(period.unsettledHistoricalUnits)>0
-            ?' Starsze nierozliczone pozycje: '+
-              balanceAmount(period.unsettledHistoricalUnits)+' szt.'
-            :'')+
-          ' Stan magazynu Tychy: do powiązania z ewidencją.';
+        status.textContent='Bilans na '+balanceDate(period.asOf)+' · OK + NOK · W trasach: wszystkie nierozliczone ilości. * Bez potwierdzenia odbioru.'+
+          (result.stockAccess===false?' Brak uprawnień do stanów Tychów.':'');
         return;
       }
       const result=await cachedRouteRead(
@@ -2772,7 +2765,7 @@
     routeExportDialog.dataset.routeId='BALANCE';
     byId('plRouteExportTitle').textContent='Bilans części – Trasy PL';
     byId('plRouteExportHint').textContent=
-      'PDF: w oknie drukowania wybierz „Zapisz jako PDF”. Bieżący tydzień pokazano osobno.';
+      'PDF: w oknie drukowania wybierz „Zapisz jako PDF”. Bilans obejmuje wszystkie tygodnie.';
     const error=byId('plRouteExportError');
     error.hidden=true;
     error.textContent='';
@@ -2990,6 +2983,12 @@
       const expanded=week.getAttribute('aria-expanded')==='true';
       week.setAttribute('aria-expanded',String(!expanded));
       container.classList.toggle('hidden',expanded);
+      return;
+    }
+    const explain=e.target.closest('[data-balance-explain]');
+    if(explain&&routeContext()?.tab==='balance'){
+      const part=lastBalance?.parts?.find(p=>p.partId===explain.dataset.balanceExplain);
+      if(part)window.openBalanceExplanation?.(part,lastBalance?.period||{});
       return;
     }
     const button=e.target.closest('[data-pl-route-details]');
