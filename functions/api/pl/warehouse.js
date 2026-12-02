@@ -4,6 +4,7 @@
 // warehouse grants in D1. The legacy French /api gateway is not involved.
 import { verifyWorkerSession, workerJson, workerAuthReady } from '../../../lib/pl-worker-auth.js';
 import {ensurePartIndexes} from '../../../lib/pl-part-indexes.js';
+import {hasTychyStockDisplayNames} from '../../../lib/pl-route-parts.js';
 
 const STOCK_ROLES = new Set(['ADMIN', 'KIEROWNIK', 'KOORDYNATOR', 'MAGAZYNIER']);
 const PAGE_SIZE = 60;
@@ -105,24 +106,28 @@ export async function onRequestGet({request,env}) {
         sap:p.sap_number||null,needsVerification:p.review_status==='PENDING'}});
     }
 
+    const displayNames=warehouseId==='PL-TYCHY'&&url.searchParams.get('stockDisplay')==='1'&&await hasTychyStockDisplayNames(env.DB);
     const filters=['p.active=1'];
     const params=[warehouseId];
     if(query) {
       filters.push("(p.part_number LIKE ? ESCAPE '\\' OR p.name LIKE ? ESCAPE '\\' "+
         "OR p.sap_number LIKE ? ESCAPE '\\' "+
         "OR ix.new_index LIKE ? ESCAPE '\\' "+
-        "OR (ix.old_active=1 AND ix.old_index LIKE ? ESCAPE '\\'))");
+        "OR (ix.old_active=1 AND ix.old_index LIKE ? ESCAPE '\\')"+
+        (displayNames?" OR dn.display_name LIKE ? ESCAPE '\\'":"")+")");
       const q='%'+query.replace(/[\\%_]/g,'\\$&')+'%';
-      params.push(q,q,q,q,q);
+      params.push(q,q,q,q,q,...(displayNames?[q]:[]));
     }
     const sql='SELECT p.id,COALESCE(ix.new_index,p.part_number) AS part_number,p.name,p.sap_number,s.quantity '+
+      (displayNames?',dn.display_name AS stock_display_name ':'')+
       (verifiedTable?' ,v.status AS review_status ':' ,NULL AS review_status ')+
       'FROM parts p LEFT JOIN warehouse_stock s '+
       'ON s.part_id=p.id AND s.warehouse_id=? '+
       'LEFT JOIN pl_part_index_migrations ix ON ix.part_id=p.id '+
       (verifiedTable?'LEFT JOIN pl_part_verifications v ON v.part_id=p.id ':'')+
+      (displayNames?'LEFT JOIN pl_tychy_stock_display_names dn ON dn.part_id=p.id ':'')+
       'WHERE '+filters.join(' AND ')+' '+
-      'ORDER BY p.name COLLATE NOCASE,p.id LIMIT ? OFFSET ?';
+      'ORDER BY '+(displayNames?'COALESCE(dn.display_name,p.name)':'p.name')+' COLLATE NOCASE,p.id LIMIT ? OFFSET ?';
     params.push(PAGE_SIZE+1,Number(pageValue)*PAGE_SIZE);
     const result=await env.DB.prepare(sql).bind(...params).all();
     const rows=result.results||[];
@@ -134,6 +139,7 @@ export async function onRequestGet({request,env}) {
           id:p.id,
           number:p.part_number,
           name:p.name,
+          ...(displayNames?{stock_display_name:p.stock_display_name||null}:{}),
           sap:p.sap_number||null,
           needsVerification:p.review_status==='PENDING',
           quantity:p.quantity===null||p.quantity===undefined?null:Number(p.quantity)
