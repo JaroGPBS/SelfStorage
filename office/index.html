@@ -9,7 +9,7 @@
   <title>GPBS Storage - Office</title>
   <link rel="icon" href="/icons/app-icon-192.png">
   <link rel="manifest" href="./manifest.webmanifest">
-  <link rel="stylesheet" href="./office.css?v=236">
+  <link rel="stylesheet" href="./office.css?v=237">
   <link rel="stylesheet" href="./pl-routes.css?v=95">
   <link rel="stylesheet" href="./office-labels.css?v=5">
   <link rel="stylesheet" href="./belleville-loading-plans.css?v=1">
@@ -141,7 +141,7 @@
   <script defer src="./pl-routes-export.js?v=9"></script>
   <script defer src="./pl-routes.js?v=109"></script>
   <script defer src="./column-sort.js?v=1"></script>
-  <script defer src="./sticky-notes.js?v=2"></script>
+  <script defer src="./sticky-notes.js?v=3"></script>
 </head>
 <body>
   <section id="loginScreen" class="login-screen" aria-labelledby="loginTitle">
@@ -210,7 +210,7 @@
           <p class="welcome-wish">Miłego dnia!</p>
           <div class="office-footer-bottom">
             <button type="button" id="logout" class="office-logout-button" title="Wyloguj" aria-label="Wyloguj">WYLOGUJ</button>
-            <div id="officeVersion" class="office-release-version">v.1.100</div>
+            <div id="officeVersion" class="office-release-version">v.2.01</div>
           </div>
         </div>
       </div>
@@ -938,15 +938,17 @@
 </dialog>
 
 <dialog id="officeStickyDialog" aria-labelledby="officeStickyTitle">
-  <div class="office-sticky-head"><h2 id="officeStickyTitle">Żółte karteczki</h2><button type="button" id="officeStickyClose" aria-label="Zamknij karteczki">×</button></div>
-  <p class="office-sticky-sub">Prywatne zadania – widoczne wyłącznie na Twoim koncie.</p>
-  <form id="officeStickyForm">
-    <label for="officeStickyText">Treść karteczki</label>
-    <textarea id="officeStickyText" rows="3" maxlength="2000" placeholder="Co trzeba zrobić? Możesz też użyć Windows + H." required></textarea>
-    <div class="office-sticky-form-actions"><button type="submit" id="officeStickySave" disabled>Przyklej</button><button type="button" id="officeStickyCancelEdit" hidden>Anuluj edycję</button></div>
+  <div class="office-sticky-head">
+    <h2 id="officeStickyTitle">Żółte karteczki</h2>
+    <p class="office-sticky-sub">Prywatne zadania – tylko na Twoim koncie.</p>
+    <button type="button" id="officeStickyAdd" aria-label="Dodaj karteczkę" title="Dodaj karteczkę" aria-controls="officeStickyForm" aria-expanded="false"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M16 4l4 4M10 14l-1 4 4-1L22 8a2.8 2.8 0 0 0-4-4z"/></svg></button>
+    <button type="button" id="officeStickyClose" aria-label="Zamknij karteczki">×</button>
+  </div>
+  <form id="officeStickyForm" hidden>
+    <textarea id="officeStickyText" rows="3" maxlength="2000" aria-label="Treść karteczki" placeholder="Co trzeba zrobić? Windows + H" required></textarea>
+    <div class="office-sticky-form-actions"><button type="submit" id="officeStickySave" disabled>Przyklej</button><button type="button" id="officeStickyCancelEdit">Anuluj</button></div>
   </form>
-  <p id="officeStickyStatus" role="status" aria-live="polite"></p>
-  <button type="button" id="officeStickyHistory" aria-expanded="false">Wykonane (0)</button>
+  <p id="officeStickyStatus" role="status" aria-live="polite" hidden></p>
   <div id="officeStickyList"></div>
 </dialog>
 </body>
