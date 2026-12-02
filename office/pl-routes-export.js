@@ -165,43 +165,29 @@
       throw Error(data?.error||'Nie udało się pobrać bilansu części.');
     return data;
   }
+  const balanceColumns=[
+    ['Indeks MG',p=>p.mg||'—'],['Nazwa części',p=>p.name||'—'],
+    ['Stan pocz.',p=>p.opening],['Pobrano z InPost',p=>p.issued],
+    ['Dostawy',p=>p.deliveries],['Wykorzystano',p=>p.used],
+    ['Zwrot InPost',p=>p.returnedInpost],['W trasach',p=>p.inRoute],
+    ['Wydano z Tychów',p=>p.issuedTychy],['Stan oczekiwany',p=>p.expected],
+    ['Stan Tychy',p=>p.warehouse],['Różnica',p=>p.difference]
+  ];
   function balanceCard(data){
     const period=data.period||{},parts=data.parts||[];
-    const week='Tydzień '+human(period.week)+' / '+human(period.year);
-    const number=value=>value==null?'—':Number(value);
-    const columns=[
-      ['Indeks SAP',p=>p.sap||'—'],
-      ['Nazwa części',p=>p.name||'—'],
-      ['Ilość pobrana',p=>number(p.issued)],
-      ['Ilość wykorzystana',p=>number(p.used)],
-      ['Ilość zwrócona',p=>number(p.returned)],
-      ['Stan Tychy',p=>number(p.warehouse)],
-      ['W trasach · '+week,p=>number(p.inRoute)]
-    ];
     return '<section class="route-sheet balance-route-sheet">'+
       '<div class="report-head"><div><div class="report-logo">GPBS STORAGE</div>'+
       '<h1 class="report-name">Bilans części – Trasy PL</h1>'+
-      '<div class="report-subhead">Wartości z D1 · bez zmiany stanów magazynowych</div></div>'+
-      '<div><div class="report-week">'+safe(week)+'</div>'+
-      '<div class="report-year">Bieżący tydzień poza bilansem</div></div></div>'+
-      '<div class="report-meta">'+
-      itemField('Od pierwszego dokumentu',polishDate(period.firstDocumentDate))+
-      itemField('Bilans zamknięty na dzień',polishDate(period.closedThrough))+
-      itemField('Stan Tychy','Do powiązania z magazynem')+
-      '</div>'+
+      '<div class="report-subhead">Stan Tychy: OK + NOK · wszystkie tygodnie</div></div>'+
+      '<div><div class="report-week">'+safe(polishDate(period.asOf))+'</div></div></div>'+
+      '<div class="report-meta">'+itemField('Od pierwszego dokumentu',polishDate(period.firstDocumentDate))+
+      itemField('Stan na dzień',polishDate(period.asOf))+'</div>'+
       '<table class="report-table balance-report-table"><thead><tr>'+
-      columns.map(c=>'<th>'+safe(c[0])+'</th>').join('')+
-      '</tr></thead><tbody>'+
-      parts.map(part=>'<tr>'+columns.map(c=>'<td>'+safe(c[1](part))+'</td>').join('')+
-        '</tr>').join('')+'</tbody></table>'+
-      '<div class="report-summary"><span>Liczba części: '+parts.length+'</span>'+
-      '<span>Bieżący tydzień jest oddzielony od bilansu zakończonych tygodni.</span></div>'+
-      (Number(period.unsettledHistoricalUnits)>0
-        ?'<p class="report-warning">Starsze nierozliczone pozycje: '+
-          safe(period.unsettledHistoricalUnits)+' szt. Brak potwierdzenia nie oznacza zużycia.</p>'
-        :'')+
-      '<div class="report-foot"><span>GPBS Storage · Bilans części</span>'+
-      '<span>— oznacza brak danych, a nie zero sztuk</span></div></section>';
+      balanceColumns.map(c=>'<th>'+safe(c[0])+'</th>').join('')+
+      '</tr></thead><tbody>'+parts.map(p=>'<tr>'+balanceColumns.map(c=>'<td>'+safe(c[1](p)??'—')+'</td>').join('')+'</tr>').join('')+
+      '</tbody></table><div class="report-summary"><span>Liczba części: '+parts.length+'</span>'+
+      '<span>W trasach: wszystkie nierozliczone ilości.</span></div>'+
+      '<div class="report-foot"><span>GPBS Storage · Bilans części</span><span>— brak powiązania / danych</span></div></section>';
   }
   const encoder=new TextEncoder();
   const bytes=text=>encoder.encode(String(text));
@@ -353,29 +339,13 @@
   function saveXlsx(items,name){saveBlob(xlsxBlob(items),name);}
   function balanceXlsxBlob(data){
     const period=data.period||{},parts=data.parts||[];
-    const columns=['Indeks SAP','Nazwa części','Ilość pobrana',
-      'Ilość wykorzystana','Ilość zwrócona','Stan Tychy',
-      'W trasach · tydzień '+human(period.week)+' / '+human(period.year)];
-    const rows=[
-      ['GPBS STORAGE – BILANS CZĘŚCI / TRASY PL'],
-      ['Od pierwszego dokumentu',polishDate(period.firstDocumentDate),
-        'Bilans zamknięty',polishDate(period.closedThrough)],
-      ['Bieżący tydzień',human(period.week),'Rok',human(period.year),
-        'Ostatnia kolumna nie wchodzi do zamkniętego bilansu'],
-      ['Stan Tychy: brak powiązania z magazynem'],
-      [''],
-      columns
-    ];
-    for(const p of parts)rows.push([
-      p.sap||'',p.name||'',p.issued??null,p.used??null,p.returned??null,
-      p.warehouse??null,p.inRoute??null
-    ]);
+    const rows=[['GPBS STORAGE – BILANS CZĘŚCI / TRASY PL'],['Stan na dzień',polishDate(period.asOf)],
+      ['Stan Tychy: OK + NOK; w trasach: wszystkie nierozliczone ilości'],[],balanceColumns.map(c=>c[0])];
+    for(const p of parts)rows.push(balanceColumns.map(c=>c[1](p)??null));
     return workbookBlob([{name:'Bilans części',xml:excelSheet(rows)}]);
   }
   function saveBalanceXlsx(data){
-    const period=data.period||{};
-    saveBlob(balanceXlsxBlob(data),'GPBS-Bilans-czesci-do-'+
-      (period.closedThrough||'ostatniego-tygodnia'));
+    saveBlob(balanceXlsxBlob(data),'GPBS-Bilans-czesci-do-'+(data.period?.asOf||'dzisiaj'));
   }
   window.PlRouteExport=Object.freeze({
     getRoute,getRoutes,reportCard,isoWeek,xlsxBlob,saveXlsx,
