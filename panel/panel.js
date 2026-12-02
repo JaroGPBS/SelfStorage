@@ -1386,7 +1386,7 @@
     const table=document.createElement('table');
     table.className='route-parts-catalog-table';
     const head=table.createTHead().insertRow();
-    for(const name of (routePartReviewMode?['ODCZYT / NOWA NAZWA','ZGŁOSZONO','INDEKS','']:['NAZWA GŁÓWNA','ALIASY','INDEKS',''])){
+    for(const name of (routePartReviewMode?['ODCZYT / NOWA NAZWA','ZGŁOSZONO','INDEKS','']:['NAZWA GŁÓWNA','ALIASY','INDEKS','NAZWA W STANACH TYCHY',''])){
       const th=document.createElement('th');
       th.textContent=name;head.append(th);
     }
@@ -1396,6 +1396,7 @@
       const aliases=td(part.pending?(part.createdAt?formatTimestampPL(part.createdAt):'—'):((part.aliases||[]).join(' · ')||'—'));
       aliases.className='route-part-aliases';
       row.append(td(part.name||'—'),aliases,td(part.code||'—'));
+      if(!routePartReviewMode)row.append(td(part.stockDisplayName||'—'));
       const actions=document.createElement('td');
       const button=document.createElement('button');
       button.type='button';button.className='btn mini ghost';
@@ -1419,6 +1420,8 @@
     $('routePartMergeBtn').textContent=part?.pending?'Dopasuj i zapisz alias':'Scal z wybraną częścią';
     $('routePartName').value=part?.name||'';
     $('routePartCode').value=part?.code||'';
+    $('routePartStockDisplayName').value=part?.stockDisplayName||'';
+    $('routePartStockDisplayName').defaultValue=part?.stockDisplayName||'';
     $('routePartAliasesExisting').textContent=part?.aliases?.length?part.aliases.join(' · '):'Brak aliasów';
     $('routePartAliases').value='';
     $('routePartError').textContent='';
@@ -1463,7 +1466,10 @@
     error.classList.add('hidden');
     try{
       const aliases=$('routePartAliases').value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
-      await post({action:id?'routePartUpdate':'routePartCreate',id,name,code,aliases});
+      const displayInput=$('routePartStockDisplayName');
+      const stockDisplayName=displayInput.value.trim();
+      await post({action:id?'routePartUpdate':'routePartCreate',id,name,code,aliases,
+        ...(stockDisplayName!==displayInput.defaultValue?{stockDisplayName}:{})});
       $('routePartDialog').close();
       await refreshRouteParts();
       message(id?'Poprawiono dane części w katalogu tras.':'Dodano część do katalogu tras.','success');
