@@ -10,6 +10,7 @@ import {listFrLoadingListCatalog,saveFrLoadingListAlias,deleteFrLoadingListAlias
   from '../../lib/fr-loading-list-catalog.js';
 import {cmrWeight,ensureCmrWeights,listCmrModuleWeights,saveCmrModuleWeight,partWeightStatement,migrateCmrModuleWeights,planCmrWeightMigration} from '../../lib/cmr-belleville-config.js';
 import {listRoutePartsWithAliases,createRoutePart,updateRoutePart,mergeRouteParts,importPreviousRouteParts,removeRoutePart,seedStarterRouteParts} from '../../lib/pl-route-parts.js';
+import {assignRouteWarehouseIndexes} from '../../lib/pl-route-returns.js';
 import {createSharedCataloguePart} from '../../lib/shared-catalogue-create.js';
 import {readFrBoxSharedCatalog,removeBoxCataloguePart,addBoxCataloguePart} from '../../lib/fr-box-office-stock.js';
 import {ensureFrenchBoxSetup} from '../../lib/fr-fixed-box-setup.js';
@@ -1955,7 +1956,7 @@ async function route(request,env) {
       return fail('Nie udało się zapisać harmonogramu.',503);
     }
   }
-  if(['routePartCreate','routePartUpdate','routePartMerge','routePartImport','routePartDelete','routePartSeed'].includes(body?.action)){
+  if(['routePartCreate','routePartUpdate','routePartMerge','routePartImport','routePartDelete','routePartSeed','routePartAssignMG'].includes(body?.action)){
     if(session.role!=='ADMIN')return fail('Brak uprawnień do katalogu tras.',403);
     try{
       if(body.action==='routePartDelete'){
@@ -1964,6 +1965,7 @@ async function route(request,env) {
         return respond({ok:true,...result});
       }
       if(body.action==='routePartSeed')return respond({ok:true,...await seedStarterRouteParts(env.DB)});
+      if(body.action==='routePartAssignMG')return respond({ok:true,...await assignRouteWarehouseIndexes(env.DB)});
       if(body.action==='routePartImport'){
         const existing=await env.DB.prepare(
           "SELECT name FROM sqlite_master WHERE type='table' AND name='pl_routes'"
