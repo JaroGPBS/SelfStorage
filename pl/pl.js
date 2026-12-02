@@ -947,22 +947,6 @@
         container.append(row);continue;
       }
       available++;
-      const part=routeReturnElement('select','tychy-return-part');part.required=true;
-      part.dataset.field='partId';
-      part.setAttribute('aria-label','Część w katalogu magazynowym: '+line.partName);
-      const placeholder=routeReturnElement('option','','Wybierz część z katalogu magazynu');placeholder.value='';part.append(placeholder);
-      for(const item of data.catalogue){
-        const option=routeReturnElement('option','',item.name+' · '+(item.sap||item.number||item.id));
-        option.value=item.id;part.append(option);
-      }
-      part.value=line.suggestedPartId||'';
-      if(line.partId)part.disabled=true;
-      const matched=Boolean(part.value);
-      part.hidden=matched;
-      if(!matched){
-        row.append(routeReturnElement('small','tychy-return-warning','Wybierz właściwą pozycję katalogową.'));
-      }
-      row.append(part);
       const total=routeReturnStepper('total',line.remaining,'ilość przyjętą');
       const nok=routeReturnStepper('nok',0,'ilość NOK');
       const options=routeReturnElement('div','tychy-return-options');
@@ -984,7 +968,6 @@
         nok.input.value=String(n);
         total.display.textContent=String(t);nok.display.textContent=String(n);
         split.hidden=!nokRadio.checked;okLabel.textContent='OK: '+(t-n);
-        part.required=t>0;
         row.classList.toggle('has-difference',t!==line.remaining);
       }
       function changeTotal(delta){
@@ -1081,11 +1064,11 @@
     if(!routeReturnPending){
       const lines=[];
       for(const row of byId('routeReturnLines').querySelectorAll('[data-position]')){
-        const total=row.querySelector('[data-field=total]'),nok=row.querySelector('[data-field=nok]'),part=row.querySelector('[data-field=partId]');
+        const total=row.querySelector('[data-field=total]'),nok=row.querySelector('[data-field=nok]');
         if(!total)continue;
         const t=Number(total.value),n=Number(nok.value);
-        if(!Number.isSafeInteger(t)||!Number.isSafeInteger(n)||t<0||n<0||n>t||t>100000||t>0&&!part.value){routeReturnMessage('Sprawdź przypisanie części, ilość i stan NOK.',true);return;}
-        if(t)lines.push({position:Number(row.dataset.position),partId:part.value,ok:t-n,nok:n});
+        if(!Number.isSafeInteger(t)||!Number.isSafeInteger(n)||t<0||n<0||n>t||t>100000){routeReturnMessage('Sprawdź ilość i stan NOK.',true);return;}
+        if(t)lines.push({position:Number(row.dataset.position),ok:t-n,nok:n});
       }
       if(!lines.length){routeReturnMessage('Nie przyjęto żadnych części.',true);return;}
       const comment=byId('routeReturnComment').value.trim();
