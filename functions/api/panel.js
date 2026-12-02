@@ -1415,6 +1415,67 @@ async function issueStaffPin(db,key,user,actor,reset=false) {
   throw Error('Brak wolnego PIN-u do przypisania. Skontaktuj się z administratorem.');
 }
 
+// Explicit administrator action; never creates accounts on login or deployment.
+async function createPlTestStaff(env,actor){
+  const db=env.DB;
+  if(typeof env.PIN_PEPPER!=='string'||env.PIN_PEPPER.length<32)
+    return fail('Generator PIN nie jest skonfigurowany.',503);
+  if(!await requireStaffSchema(db))
+    return fail('Brak schematu kartoteki personelu.',503);
+  if(!await db.prepare("SELECT id FROM warehouses WHERE id='PL-TYCHY' AND active=1 AND country_code='PL'").first())
+    return fail('Magazyn Tychy jest niedostępny.',409);
+  const presets=[
+    {name:'TEST-MAG',role:'MAGAZYNIER',apps:{mobile:true,office:false}},
+    {name:'TEST-OFFICE',role:'KOORDYNATOR',apps:{mobile:false,office:true}}
+  ];
+  const existing=(await db.prepare("SELECT name FROM users WHERE UPPER(TRIM(name)) IN ('TEST-MAG','TEST-OFFICE')").all()).results||[];
+  if(existing.length)return fail('Konto o tej nazwie już istnieje: '+existing.map(x=>x.name).join(', ')+'. Nie zmieniono istniejących kont ani PIN-ów.',409);
+  const roles=(await db.prepare("SELECT code FROM user_roles WHERE code IN ('MAGAZYNIER','KOORDYNATOR')").all()).results||[];
+  if(roles.length!==2)return fail('Brakuje wymaganych ról.',409);
+  await ensureAccessTable(db);
+  const features={stocks:true,pz:true,wz:true,inventory:true,labels:true};
+  const key=await staffPinKey(env);
+  const accounts=[];
+  for(const preset of presets){
+    const id='GPBS-U-'+crypto.randomUUID();
+    const code=await chooseStaffCode(db,{nickname:preset.name},id);
+    if(!code)return fail('Nie można nadać symbolu konta testowego.',409);
+    accounts.push({...preset,id,code});
+  }
+  for(let attempt=0;attempt<12;attempt++){
+    const pins=[];
+    const statements=[];
+    for(const account of accounts){
+      let pin=randomStaffPin();
+      while(pins.some(x=>x.pin===pin))pin=randomStaffPin();
+      const digest=await staffPinDigest(key,pin);
+      pins.push({userId:account.id,name:account.name,role:account.role,pin});
+      statements.push(
+        db.prepare('INSERT INTO users(id,name,role_code,active) SELECT ?,?,?,1 WHERE NOT EXISTS(SELECT 1 FROM users WHERE UPPER(TRIM(name))=?)')
+          .bind(account.id,account.name,account.role,account.name),
+        db.prepare("INSERT INTO user_private_profiles(user_id,first_name,last_name,display_code) VALUES(?,'','',?)").bind(account.id,account.code),
+        db.prepare("INSERT INTO user_warehouse_access(user_id,warehouse_id) VALUES(?,'PL-TYCHY')").bind(account.id),
+        db.prepare('INSERT INTO user_access_settings(user_id,pl_enabled,fr_enabled,extra_permissions) VALUES(?,1,0,?)')
+          .bind(account.id,serializeUserAccess(features,account.apps)),
+        db.prepare('INSERT INTO user_pin_credentials(user_id,pin_digest) VALUES(?,?)').bind(account.id,digest),
+        db.prepare('INSERT INTO panel_audit_log(id,actor_id,action,target_type,target_id,details) VALUES(?,?,?,?,?,?)')
+          .bind(crypto.randomUUID(),actor,'STAFF_CREATE','USER',account.id,JSON.stringify({nickname:account.name,role:account.role,warehouses:['PL-TYCHY'],markets:{PL:true,FR:false},apps:account.apps,testAccount:true})),
+        db.prepare('INSERT INTO panel_audit_log(id,actor_id,action,target_type,target_id,details) VALUES(?,?,?,?,?,?)')
+          .bind(crypto.randomUUID(),actor,'PIN_ISSUED','USER',account.id,JSON.stringify({user:account.name,role:account.role}))
+      );
+    }
+    try{
+      await db.batch(statements);
+      return respond({ok:true,pins,generated:pins.length});
+    }catch(error){
+      if(/unique constraint failed: user_pin_credentials\.pin_digest/i.test(String(error?.message||'')))continue;
+      if(/constraint/i.test(String(error?.message||'')))return fail('Nazwa, symbol lub dane konta zmieniły się w międzyczasie. Odśwież listę użytkowników.',409);
+      throw error;
+    }
+  }
+  return fail('Nie udało się przydzielić dwóch unikalnych PIN-ów. Spróbuj ponownie.',409);
+}
+
 async function provisionStaffPins(env,body,actor) {
   if(typeof env.PIN_PEPPER!=='string'||env.PIN_PEPPER.length<32)
     return fail('Generator nieaktywny. Skonfiguruj PIN_PEPPER w Cloudflare jako Secret.',503);
@@ -1956,6 +2017,15 @@ async function route(request,env) {
     }catch(error){
       console.error('User access update failed',error?.name||'Error');
       return fail('Nie udało się zapisać uprawnień użytkownika.',503);
+    }
+  }
+  if(body?.action==='createPlTestStaff'){
+    if(session.role!=='ADMIN')return fail('Brak uprawnień.',403);
+    if(request.headers.get('Origin')!==url.origin)return fail('Niedozwolona domena.',403);
+    try{return await createPlTestStaff(env,session.id);}
+    catch(error){
+      console.error('PL test staff creation failed',error?.name||'Error');
+      return fail('Nie udało się utworzyć kont testowych. Sprawdź listę użytkowników przed ponowieniem.',503);
     }
   }
   if(['pinGenerate','pinGenerateMissing','pinReset'].includes(body?.action)) {
