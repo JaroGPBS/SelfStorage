@@ -1027,6 +1027,8 @@ export async function onRequestPost({request,env}){
       if(Number(route.isPresentation)!==1||route.routeNumber!=='48PL-03'||
          route.routeDate!=='2026-11-25')
         return send('Nie znaleziono właściwej trasy pokazowej. Niczego nie usunięto.',409);
+      if(await hasTychyReceipts(env.DB)&&await env.DB.prepare('SELECT 1 FROM pl_route_tychy_receipts WHERE route_id=? LIMIT 1').bind(retiredDemo48PL03).first())
+        return send('Trasa ma zaksięgowane PZ. Usuń dane wyłącznie w ramach pełnego resetu testowego.',409);
       const hasDocuments=await exists(env.DB,'pl_route_documents');
       const docs=hasDocuments?(await env.DB.prepare(
         'SELECT object_key,size_bytes FROM pl_route_documents WHERE route_id=?'
@@ -1088,6 +1090,8 @@ export async function onRequestPost({request,env}){
       const remove=existing.map(row=>row.id);
       if(!remove.length)return workerJson({ok:true,deleted:0});
       const marks=remove.map(()=>'?').join(',');
+      if(await hasTychyReceipts(env.DB)&&await env.DB.prepare('SELECT 1 FROM pl_route_tychy_receipts WHERE route_id IN ('+marks+') LIMIT 1').bind(...remove).first())
+        return send('Trasy mają zaksięgowane PZ. Wymagany jest pełny reset testowy.',409);
       const hasDocuments=await exists(env.DB,'pl_route_documents');
       const docs=hasDocuments?(await env.DB.prepare(
         'SELECT object_key,size_bytes FROM pl_route_documents WHERE route_id IN ('+marks+')'
@@ -1161,6 +1165,8 @@ export async function onRequestPost({request,env}){
         if(real)return send('Wykryto rzeczywiste trasy PL. Pełny reset Tychy zablokowany.',409);
       }
       const ids=hasRoutes?(await env.DB.prepare('SELECT id FROM pl_routes WHERE is_presentation=1 ORDER BY id').all()).results||[]:[];
+      if(!full&&await hasTychyReceipts(env.DB)&&await env.DB.prepare('SELECT 1 FROM pl_route_tychy_receipts t JOIN pl_routes r ON r.id=t.route_id WHERE r.is_presentation=1 LIMIT 1').first())
+        return send('Trasy mają zaksięgowane PZ. Wymagany jest pełny reset testowy.',409);
       const tables=[];
       // Explicit allowlist of dependent route data. Extend when new PL test
       // modules are implemented; never guess table names or delete all rows.
