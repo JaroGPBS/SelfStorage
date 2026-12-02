@@ -415,7 +415,7 @@
     const description=document.createElement('div');
     description.className='stock-description';
     const name=document.createElement('strong');
-    name.textContent=String(item.name||item.number||'Część');
+    name.textContent=String(item.stock_display_name||item.name||item.number||'Część');
     const number=document.createElement('span');
     number.textContent=String(item.number||'Brak numeru')+
       (item.sap?' · SAP '+item.sap:'');
@@ -441,7 +441,7 @@
     byId('stockStatus').textContent='Pobieranie stanów…';
     try {
       const url='/api/pl/warehouse?warehouse='+encodeURIComponent(warehouseId)+
-        '&page='+page+'&q='+encodeURIComponent(q);
+        '&stockDisplay=1&page='+page+'&q='+encodeURIComponent(q);
       const result=await request('GET',url);
       if (sequence!==state.stockSequence || state.warehouse?.id!==warehouseId) return;
       state.stockPage=page;
