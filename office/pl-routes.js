@@ -364,8 +364,12 @@
   function routeDateObject(){
     const value=byId('plRouteDate').value;
     const valid=/^\d{4}-\d{2}-\d{2}$/.test(value);
-    const date=valid?new Date(value+'T00:00:00Z'):new Date();
-    return Number.isNaN(date.getTime())?new Date():date;
+    const parts=Object.fromEntries(new Intl.DateTimeFormat('en-US',{
+      timeZone:'Europe/Warsaw',year:'numeric',month:'2-digit',day:'2-digit'
+    }).formatToParts(new Date()).map(p=>[p.type,p.value]));
+    const today=new Date(Date.UTC(Number(parts.year),Number(parts.month)-1,Number(parts.day)));
+    const date=valid?new Date(value+'T00:00:00Z'):today;
+    return Number.isNaN(date.getTime())?today:date;
   }
   function drawRouteCalendar(){
     if(!calendarMonth)calendarMonth=routeDateObject();
@@ -548,11 +552,8 @@
     byId('plRouteParts').replaceChildren();
     addLocationGroup();
     updateDraftSummary();
-    // Today's Polish date for the coordinator; editable before saving.
-    const date=new Intl.DateTimeFormat('en-CA',{
-      timeZone:'Europe/Warsaw',year:'numeric',month:'2-digit',day:'2-digit'
-    }).format(new Date());
-    byId('plRouteDate').value=date;
+    // Require an explicit selection. The calendar opens at the current month.
+    byId('plRouteDate').value='';
     setRouteCalendarOpen(false);
     dialog.showModal();
     byId('plRouteEditFields').scrollTop=0;
@@ -905,13 +906,13 @@
     }finally{if(url)URL.revokeObjectURL(url);bitmap?.close?.();}
   }
   async function applyRecognizedRoute(result,seq){
-    const manuallyFilled=Boolean(editingRouteId||byId('plRouteNumber').value.trim())||
+    const manuallyFilled=Boolean(editingRouteId)||
       locationGroups().some(group=>group.querySelector('[data-pl-location-code]')?.value.trim())||partRows().some(row=>
       row.querySelector('[data-pl-route-part-name]').value.trim()||
       row.querySelector('[data-pl-route-part-code]').value.trim()||
       row.querySelector('[data-pl-route-part-quantity]').value.trim());
     if(manuallyFilled&&!await window.GPBSDialogs.confirm(
-      'Odczyt AI zastąpi aktualną listę części i rozpoznane dane trasy. Kontynuować?'))return false;
+      'Odczyt AI zastąpi aktualną listę lokalizacji i części. Numer trasy i data pozostaną bez zmian. Kontynuować?'))return false;
     const catalogue=await loadRouteCatalogue();
     if(recognitionSequence!==seq||!byId('plRouteDialog').open)return false;
     const groups=(result.locations||[]).map(row=>({...row,parts:row.parts||[]}));
@@ -924,8 +925,7 @@
     if(!groups.length)groups.push({parts:[]});
     if(groups.reduce((sum,g)=>sum+Math.max(1,g.parts.length),0)>150)
       throw Error('Dokument przekracza 150 pozycji części. Dotychczasowy formularz nie został zastąpiony.');
-    byId('plRouteNumber').value=result.routeNumber||'';
-    byId('plRouteDate').value=result.routeDate||'';
+    // Route number and loading date are always entered manually.
     byId('plRouteParts').replaceChildren();
     setLocationMode(true);
     let matched=0,unmatched=0;
@@ -1056,6 +1056,10 @@
     const routeNumber=byId('plRouteNumber').value.trim().toUpperCase();
     const routeDate=byId('plRouteDate').value;
     const crewSymbol=byId('plRouteCrewSymbol').value.trim().toUpperCase();
+    if(!routeNumber){
+      byId('plRouteNumber').focus();
+      throw Error('Wpisz numer trasy ręcznie.');
+    }
     if(!/^\d{4}-\d{2}-\d{2}$/.test(routeDate)){
       byId('plRouteDate').focus();
       throw Error('Uzupełnij datę załadunku w kalendarzu.');
