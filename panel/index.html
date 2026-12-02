@@ -6,11 +6,13 @@
   <meta name="theme-color" content="#0b0e11">
   <meta name="robots" content="noindex,nofollow">
   <meta name="referrer" content="no-referrer">
-  <title>GPBS Storage - Admin</title>
+  <title>GPBS Storage ADMIN</title>
+  <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" href="/icons/app-icon-192.png?v=8">
-  <link rel="stylesheet" href="./panel.css?v=60">
+  <link rel="stylesheet" href="./panel.css?v=61">
   <script src="./qrcode.min.js?v=1" defer></script>
   <script src="./panel.js?v=98" defer></script>
+  <script src="./install.js?v=1" defer></script>
 </head>
 <body>
   <div class="login-wrap" id="loginWrap">
@@ -32,6 +34,10 @@
       </form>
       <p class="login-notice hidden" id="loginNotice" role="status"></p>
       <p class="login-error hidden" id="loginError" role="alert"></p>
+      <div data-admin-install class="admin-install-login">
+        <button type="button" class="btn ghost" data-admin-install-button><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-4-4 4 4 4-4M4 17v4h16v-4"/></svg> Zainstaluj na komputerze</button>
+        <p data-admin-install-help class="admin-install-help" role="status" hidden></p>
+      </div>
       <div class="login-foot">Dostęp wyłącznie dla uprawnionych użytkowników. <span>GPBS Storage • D1</span></div>
     </section>
   </div>
@@ -65,7 +71,7 @@
       </nav>
       <div class="sidebar-footer">
         <div class="role-dot"></div>
-        <div><strong>Administrator</strong><small>Pełny dostęp</small><small class="panel-version" id="panelVersion">Admin v1.06</small></div>
+        <div><strong>Administrator</strong><small>Pełny dostęp</small><small class="panel-version" id="panelVersion">Admin v1.07</small></div>
         <button title="Wyloguj" aria-label="Wyloguj" class="icon-button" id="logoutBtn" type="button"><svg class="nav-action-icon" xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M10 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h5m5-5 4-4-4-4m-7 4h11"/></svg></button>
       </div>
     </aside>
@@ -253,6 +259,12 @@
               </div>
               <p class="font-option-hint">Zmienia tło i kolory tekstu w głównej części panelu. Lewe menu zawsze pozostaje ciemne.</p>
             </fieldset>
+          </div>
+          <div class="table-panel admin-install-settings" data-admin-install>
+            <h2>Instalacja aplikacji</h2>
+            <p class="hint">GPBS Storage ADMIN — osobna aplikacja na komputerze.</p>
+            <button type="button" class="btn primary" data-admin-install-button>Zainstaluj na komputerze</button>
+            <p data-admin-install-help class="admin-install-help" role="status" hidden></p>
           </div>
         </section>
         <section id="superAdminView" class="view hidden" aria-labelledby="superAdminTitle">
