@@ -29,12 +29,13 @@ const routeRow=row=>{
     unconfirmedCount,discrepancyCount,pendingPickup,pendingReport,
     requiresOfficeReview:pendingReport&&discrepancyCount>0};
 };
-async function listQuery(db){
+async function listQuery(db,{includePlan=false}={}){
   const cols=(await db.prepare('PRAGMA table_info(pl_routes)').all()).results||[];
   const revision=cols.some(x=>x.name==='edit_revision')
     ?'r.edit_revision':'0';
   return 'SELECT r.id,r.route_number AS routeNumber,r.route_date AS routeDate,'+
     'r.status,'+revision+' AS revision,'+
+    (includePlan?(cols.some(x=>x.name==='location_plan_json')?'r.location_plan_json':'NULL')+' AS locationPlanJson,':'')+
     'COALESCE((SELECT COUNT(*) FROM pl_route_lines l '+
     'WHERE l.route_id=r.id AND l.confirmed_quantity IS NULL),0) AS unconfirmedCount,'+
     'COALESCE((SELECT COUNT(*) FROM pl_route_lines l '+
@@ -77,9 +78,9 @@ export async function onRequestGet({request,env}){
     if(!['confirmed_quantity','verified_quantity','returned_quantity','return_location']
       .every(key=>columns.some(x=>x.name===key)))
       return send('Moduł tras wymaga aktualizacji schematu.',503);
-    const query=await listQuery(env.DB);
     const url=new URL(request.url);
     const id=url.searchParams.get('id');
+    const query=await listQuery(env.DB,{includePlan:id!==null});
     if(id!==null){
       if(!validId(id))return send('Nieprawidłowa trasa.',400);
       const route=await env.DB.prepare(query+'AND r.id=?').bind(auth.symbol,id).first();
@@ -92,7 +93,14 @@ export async function onRequestGet({request,env}){
       const report=await plRouteTableExists(env.DB,'pl_route_reports')
         ?await env.DB.prepare('SELECT submitted_at AS submittedAt FROM pl_route_reports WHERE route_id=?')
           .bind(id).first():null;
-      return workerJson({ok:true,route:routeRow(route),lines,crewComments,
+      let locationPlan=null;
+      if(route.locationPlanJson){
+        try{
+          const plan=JSON.parse(route.locationPlanJson);
+          if(plan?.version===1&&Array.isArray(plan.locations))locationPlan=plan;
+        }catch{/* Historical malformed plans do not block aggregate pickup. */}
+      }
+      return workerJson({ok:true,route:routeRow(route),lines,locationPlan,crewComments,
         pickupAt:pickup?.confirmedAt||null,reportAt:report?.submittedAt||null});
     }
     const view=url.searchParams.get('view')||'active';
