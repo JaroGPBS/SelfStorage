@@ -5,7 +5,7 @@ import {ensureRouteAuditSchema} from '../../../lib/pl-route-audit.js';
 import {routePartsTableExists,routePartReadFields,readCheckedLocationPlan} from '../../../lib/pl-route-parts.js';
 import {plRouteTableExists,ensurePlCrewRouteSchema,getPlRouteCrewNotes,normalizePlRouteComment} from '../../../lib/pl-route-crew.js';
 
-const send=(message,status=400)=>workerJson({ok:false,error:message},status);
+const send=(message,status=400,code)=>workerJson({ok:false,error:message,...(code?{code}:{})},status);
 const validId=id=>/^PL-ROUTE-[a-f0-9-]{36}$/.test(String(id||''));
 const maxLines=150, maxQuantity=999999;
 
@@ -44,9 +44,10 @@ async function listQuery(db,{includePlan=false}={}){
     'AND l.confirmed_quantity<>l.quantity AND l.verified_quantity IS NULL),0) AS discrepancyCount '+
     'FROM pl_routes r WHERE UPPER(TRIM(r.crew_symbol))=? ';
 }
-function routeLinesStatement(db,id,{canonical=false,symbol=null}={}){
+function routeLinesStatement(db,id,{canonical=false,hasCatalogId=false,symbol=null}={}){
   return db.prepare(
     'SELECT position,'+routePartReadFields(canonical)+'quantity,'+
+    (hasCatalogId?'catalog_part_id':'NULL')+' AS catalogPartId,'+
     'confirmed_quantity AS confirmedQuantity,verified_quantity AS verifiedQuantity,'+
     'returned_quantity AS returnedQuantity,return_location AS returnLocation '+
     'FROM pl_route_lines WHERE route_id=? '+
@@ -93,14 +94,14 @@ export async function onRequestGet({request,env}){
       // One D1 batch gives the route revision, allocation and lines from the same snapshot.
       const [routeResult,lineResult]=await env.DB.batch([
         env.DB.prepare(query+'AND r.id=?').bind(auth.symbol,id),
-        routeLinesStatement(env.DB,id,{canonical,symbol:auth.symbol})
+        routeLinesStatement(env.DB,id,{canonical,hasCatalogId:columns.some(x=>x.name==='catalog_part_id'),symbol:auth.symbol})
       ]);
       const route=routeResult.results?.[0];
       if(!route)return send('Nie znaleziono trasy przypisanej do tej ekipy.',404);
       const lines=lineResult.results||[];
       let locationPlan;
       try{locationPlan=readCheckedLocationPlan(route.locationPlanJson,lines);}
-      catch{return send('Niezgodność danych trasy '+route.routeNumber+'. Nie można jej potwierdzić. Skontaktuj się z biurem.',409);}
+      catch{return send('Niezgodność danych trasy '+route.routeNumber+'. Nie można jej potwierdzić. Skontaktuj się z biurem.',409,'ROUTE_DATA_INCONSISTENT');}
       const crewComments=await getPlRouteCrewNotes(env.DB,id);
       const pickup=await plRouteTableExists(env.DB,'pl_route_pickups')
         ?await env.DB.prepare('SELECT confirmed_at AS confirmedAt FROM pl_route_pickups WHERE route_id=?')
@@ -180,17 +181,17 @@ export async function onRequestPost({request,env}){
     const route=await env.DB.prepare(sql+'AND r.id=?').bind(auth.symbol,id).first();
     if(!route)return send('Nie znaleziono trasy przypisanej do tej ekipy.',404);
     if(Number(route.revision)!==revision)
-      return send('Trasa została zmieniona w biurze. Otwórz ją ponownie.',409);
+      return send('Trasa została zmieniona w biurze. Otwórz ją ponownie.',409,'ROUTE_CHANGED');
     const current=await fetchLines(env.DB,id);
     if(!current.length||current.length!==values.size||
       current.some(x=>!values.has(x.position)))
-      return send('Lista części została zmieniona. Otwórz ją ponownie.',409);
+      return send('Lista części została zmieniona. Otwórz ją ponownie.',409,'ROUTE_CHANGED');
     if(!reportAction){
       try{readCheckedLocationPlan(route.locationPlanJson,current);}
-      catch{return send('Niezgodność planu lokalizacji i listy części. Skontaktuj się z biurem.',409);}
+      catch{return send('Niezgodność planu lokalizacji i listy części. Skontaktuj się z biurem.',409,'ROUTE_DATA_INCONSISTENT');}
       if(route.status!=='AWAITING_CONFIRMATION'||
         current.some(x=>x.confirmedQuantity!=null||x.returnedQuantity!=null))
-        return send('Odbiór tej trasy został już potwierdzony.',409);
+        return send('Odbiór tej trasy został już potwierdzony.',409,'ROUTE_CHANGED');
       const discrepancy=current.some(x=>values.get(x.position)!==Number(x.quantity));
       const status=discrepancy?'REVIEW_REQUIRED':'CONFIRMED';
       const token=crypto.randomUUID();
@@ -222,8 +223,10 @@ export async function onRequestPost({request,env}){
         "SELECT ?,'PICKUP',?,? WHERE EXISTS ("+condition+")"
       ).bind(id,auth.user.id,comment,id,auth.symbol,status,revision+1,token));
       const result=await env.DB.batch(steps);
+      if(Number(result[0]?.meta?.changes||0)!==1)
+        return send('Trasa została zmieniona przed zapisem. Sprawdź aktualne dane.',409,'ROUTE_CHANGED');
       if(result.some(x=>Number(x?.meta?.changes||0)!==1))
-        return send('Nie można potwierdzić trasy po zmianie danych. Odśwież listę.',409);
+        return send('Nie można potwierdzić trasy. Sprawdź jej stan przed ponownym zapisem.',409);
       return workerJson({ok:true,id,status,discrepancy});
     }
     if(!['CONFIRMED','REVIEW_EXPLAINED','REVIEW_REQUIRED','DISCREPANCY']
