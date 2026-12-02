@@ -132,7 +132,7 @@ function sortSerial(table,index,label,direction){
 }
 function pairTables(table){
   const pair=table.closest('.vehicle-preview-split-table');
-  if(!pair)return [table];
+  if(!pair||!table.matches('.vehicle-split-fixed-table,.vehicle-split-history-table'))return [table];
   return Array.from(pair.querySelectorAll('table.vehicle-split-fixed-table,table.vehicle-split-history-table'));
 }
 function sortPair(tables,source,index,label,direction){
@@ -170,7 +170,7 @@ function makeButton(th,index,label,host=th,iconOnly=false){
 }
 function tableKey(table,info){
   const context=window.GPBSOfficeSortScope?.()||'office';
-  const pair=table.closest('.vehicle-preview-split-table');
+  const pair=table.matches('.vehicle-split-fixed-table,.vehicle-split-history-table')?table.closest('.vehicle-preview-split-table'):null;
   const root=table.closest('[id]')?.id||'';
   const group=table.closest('.pl-route-history-group,.belleville-serial-group');
   const groupLabel=normalize(group?.querySelector('.pl-route-history-toggle,.belleville-serial-group-heading')?.textContent);
