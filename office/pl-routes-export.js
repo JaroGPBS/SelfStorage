@@ -156,8 +156,8 @@
     return '<div class="report-item"><span class="report-item-label">'+safe(label)+'</span>'+
       '<span class="report-item-value">'+safe(human(value))+'</span></div>';
   }
-  async function getBalance(){
-    const response=await fetch('/api/pl-route-balance',{
+  async function getBalance(month=''){
+    const response=await fetch('/api/pl-route-balance'+(month?'?month='+encodeURIComponent(month):''),{
       credentials:'same-origin',cache:'no-store'
     });
     const data=await response.json().catch(()=>null);
