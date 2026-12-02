@@ -492,6 +492,7 @@
   <dialog id="plActionConfirmDialog" class="inventory-dialog pl-action-confirm-dialog"
     aria-labelledby="plActionConfirmTitle" aria-describedby="plActionConfirmMessage">
     <div class="inventory-dialog-inner">
+      <div class="panel-kicker">GPBS STORAGE / MAGAZYN</div>
       <h2 id="plActionConfirmTitle">Czy na pewno?</h2>
       <p id="plActionConfirmMessage"></p>
       <div class="inventory-dialog-actions">
