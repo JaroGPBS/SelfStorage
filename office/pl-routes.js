@@ -1440,9 +1440,9 @@
   function displayBalance(data){
     lastBalance=data;balanceArchiveMonth=data.archive?.month||'';
     const period=data.period||{};
-    byId('plRoutesTable').innerHTML=balanceToolbar(data)+balanceTable(data.parts||[],period);
+    byId('plRoutesTable').innerHTML=balanceToolbar(data)+'<div class="pl-balance-scroll">'+balanceTable(data.parts||[],period)+'</div>';
     byId('plRouteBalanceExport').disabled=!(data.parts||[]).length;
-    byId('plRoutesListStatus').textContent=(data.archive?'Archiwum · ':'Bilans na ')+balanceDate(period.asOf)+' · OK + NOK · W trasach: wszystkie nierozliczone ilości. * Bez potwierdzenia odbioru.'+
+    byId('plRoutesListStatus').textContent=(data.archive?'Archiwum · ':'Bilans na ')+balanceDate(period.asOf)+(period.firstDocumentDate?' · Pierwsza trasa: '+balanceDate(period.firstDocumentDate):'')+' · OK + NOK · W trasach: wszystkie nierozliczone ilości.'+
       (data.stockAccess===false?' Brak uprawnień do stanów Tychów.':'');
   }
   async function loadBalanceMonth(month=''){
@@ -1482,11 +1482,11 @@
   }
   function balanceTable(parts,period={}){
     if(!parts.length)return '<div class="pl-routes-empty">Brak ruchów części w bilansie.</div>';
-    const headings=['Indeks GPBS','Nazwa części','Stan pocz.','Pobrano z InPost','Dostawy','Wykorzystano','Zwrot InPost','W trasach','Wydano z Tychów','Stan oczekiwany','Stan Tychy','Różnica'];
+    const headings=['Indeks GPBS','Nazwa części','Pobrano z InPost','Dostawy','Wykorzystano','Zwrot InPost','W trasach','Wydano z Tychów','Stan oczekiwany','Stan Tychy','Różnica'];
     const head='<table class="pl-route-balance-table"><thead><tr>'+
       headings.map(name=>'<th scope="col">'+html(name)+'</th>').join('')+'</tr></thead><tbody>';
     const rows=parts.map(part=>{
-      const columns=[part.mg||'—',part.name||'—',balanceAmount(part.opening),balanceAmount(part.issued),
+      const columns=[part.mg||'—',part.name||'—',balanceAmount(part.issued),
         balanceAmount(part.deliveries),balanceAmount(part.used),balanceAmount(part.returnedInpost),balanceAmount(part.inRoute),
         balanceAmount(part.issuedTychy),part.expected==null?'—':String(part.expected),balanceAmount(part.warehouse)];
       const diff=part.difference,valid=diff!==null&&diff!==undefined;
@@ -1494,7 +1494,14 @@
         (!valid?'Brak powiązania':diff===0?'0':html(signedBalance(diff))+
           (part.partId&&!balanceArchiveMonth?'<button type="button" class="pl-balance-explain" data-balance-explain="'+html(part.partId)+'">Wyjaśnij</button>':''))+'</td>';
       return '<tr data-pl-route-balance-part="'+html(part.catalogPartId||'')+'">'+
-        columns.map((value,i)=>'<td'+(i===10&&part.warehouse!=null?' title="OK: '+html(part.stockOk)+' · NOK: '+html(part.stockNok)+'"':'')+'>'+html(value)+(i===7&&part.unconfirmed>0?' <small title="Ilość bez potwierdzenia odbioru">* '+html(part.unconfirmed)+'</small>':'')+'</td>').join('')+difference+'</tr>';
+        columns.map((value,i)=>{
+          if(i===6){
+            const pending=Number(part.unconfirmed)||0;
+            const tooltip=String(value)+' szt. w trasach'+(pending>0?'; w tym '+balanceAmount(pending)+' szt. oczekuje na potwierdzenie odbioru przez ekipę. Ilość w nawiasie jest już wliczona w stan w trasach.':'. Odbiór potwierdzony przez ekipę.');
+            return '<td class="pl-balance-in-route"><span title="'+html(tooltip)+'" aria-label="'+html(tooltip)+'">'+html(value)+(pending>0?' <small class="pl-balance-pending">('+html(balanceAmount(pending))+')</small>':'')+'</span></td>';
+          }
+          return '<td'+(i===9&&part.warehouse!=null?' title="OK: '+html(part.stockOk)+' · NOK: '+html(part.stockNok)+'"':'')+'>'+html(value)+'</td>';
+        }).join('')+difference+'</tr>';
     }).join('');
     return head+rows+'</tbody></table>';
   }
