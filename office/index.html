@@ -10,7 +10,7 @@
   <link rel="icon" href="/icons/app-icon-192.png">
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="stylesheet" href="./office.css?v=232">
-  <link rel="stylesheet" href="./pl-routes.css?v=87">
+  <link rel="stylesheet" href="./pl-routes.css?v=88">
   <link rel="stylesheet" href="./office-labels.css?v=5">
   <link rel="stylesheet" href="./belleville-loading-plans.css?v=1">
   <link rel="stylesheet" href="./belleville-team-supply-demo.css?v=10">
@@ -208,7 +208,7 @@
           <p class="welcome-wish">Miłego dnia!</p>
           <div class="office-footer-bottom">
             <button type="button" id="logout" class="office-logout-button" title="Wyloguj" aria-label="Wyloguj">WYLOGUJ</button>
-            <div id="officeVersion" class="office-release-version">v.1.79</div>
+            <div id="officeVersion" class="office-release-version">v.1.80</div>
           </div>
         </div>
       </div>
@@ -390,7 +390,7 @@
                 title="Dodaj brakujące trasy demonstracyjne tygodnia 48, bez zdjęć">+ Demo 48</button>
               <button type="button" id="plRoutesDeleteDemo48" class="btn outline pl-route-demo-action hidden"
                 title="Usuń tylko trasy demo tygodnia 48">Usuń demo 48</button>
-              <div id="plRouteIconLegend" class="pl-route-icon-legend" role="note" aria-label="Objaśnienie ikon przy statusach tras">
+              <div id="plRouteIconLegend" class="pl-route-icon-legend" role="note" aria-label="Objaśnienie ikon tras i rozliczenia części">
                 <span class="pl-route-icon-legend-mark" aria-hidden="true">i</span>
                 <div class="pl-route-icon-legend-content">
                   <span class="pl-route-icon-legend-entry">
@@ -404,6 +404,18 @@
                       <path d="m16 5 3 3M4 20l4.5-1L19 8.5a2.12 2.12 0 0 0-3-3L5.5 16z"/>
                     </svg>
                     <span>Trasa została edytowana</span>
+                  </span>
+                  <span class="pl-route-icon-legend-entry is-ok">
+                    <svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m3 8 3.2 3.2L13 4.5"/></svg>
+                    <span>Zgodność / brak zwrotu / zatwierdzony zwrot</span>
+                  </span>
+                  <span class="pl-route-icon-legend-entry is-mismatch">
+                    <svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="6"/><path d="M8 4.8v3.7M8 11.1h.01"/></svg>
+                    <span>Niezgodność ilości</span>
+                  </span>
+                  <span class="pl-route-icon-legend-entry is-remaining">
+                    <svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="6"/><path d="M8 4.8v3.7M8 11.1h.01"/></svg>
+                    <span>Pozostałe niewykorzystane części</span>
                   </span>
                 </div>
               </div>
