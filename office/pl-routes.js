@@ -797,9 +797,8 @@
       const step=event.shiftKey?.05:.01;
       rect=moveCrop(rect,event.target.closest('[data-crop-edge]')?.dataset.cropEdge||'move',vector[0]*step,vector[1]*step);draw();
     });
-    async function prepare(file){
+    async function prepare(file,bounds=cropPixelBounds(rect,img.naturalWidth,img.naturalHeight)){
       if(!ready)throw Error('Najpierw wybierz i wykadruj zdjęcie.');
-      const bounds=cropPixelBounds(rect,img.naturalWidth,img.naturalHeight);
       const full=bounds.x===0&&bounds.y===0&&bounds.w===img.naturalWidth&&bounds.h===img.naturalHeight;
       if(full)return {file:await prepareOriginalRoutePhoto(file),width:bounds.w,height:bounds.h,cropped:false};
       const canvas=document.createElement('canvas');
@@ -822,8 +821,19 @@
         throw Error('Zaznaczenie przekracza 4 MiB. Zmniejsz obszar kadru.');
       }finally{canvas.width=0;canvas.height=0;}
     }
+    async function prepareFragments(file){
+      const bounds=cropPixelBounds(rect,img.naturalWidth,img.naturalHeight);
+      if(bounds.h<40)throw Error('Kadr jest za mały do odczytu fragmentami.');
+      // Each strip covers 65% of the crop height: 30% shared overlap.
+      // All three images come directly from original pixels, not a JPEG re-encode.
+      const strip=Math.ceil(bounds.h*.65);
+      const full=await prepare(file,bounds);
+      const top=await prepare(file,{...bounds,h:strip});
+      const bottom=await prepare(file,{...bounds,y:bounds.y+bounds.h-strip,h:strip});
+      return {full,top,bottom};
+    }
     clear();
-    return {get ready(){return ready;},setImage,clear,lock,prepare};
+    return {get ready(){return ready;},setImage,clear,lock,prepare,prepareFragments};
   }
   async function prepareOriginalRoutePhoto(file){
     // Preserve source pixels. Supported files within the endpoint limit
@@ -903,11 +913,12 @@
     photoAiStatus('');
     let completed=false;
     try{
-      const prepared=await mainRouteCrop.prepare(file);
-      const visionFile=prepared.file;
+      const prepared=await mainRouteCrop.prepareFragments(file);
       if(recognitionSequence!==seq)return;
       const form=new FormData();
-      form.append('photo',visionFile);
+      form.append('photo',prepared.full.file);
+      form.append('topPhoto',prepared.top.file);
+      form.append('bottomPhoto',prepared.bottom.file);
       form.append('mode','structured-test');
       const result=await jsonResponse(await fetch('/api/pl-routes-recognize',{
         method:'POST',credentials:'same-origin',body:form
@@ -916,14 +927,16 @@
         throw Error('Nowy odczyt Qwen nie jest jeszcze dostępny.');
       if(recognitionSequence!==seq||!byId('plRouteDialog').open)return;
       setRawAiCopy(result.rawAiText);
+      const usage=result.usage||{};
+      const usageText='\nAI: '+(usage.passes||1)+'/'+(usage.attemptedPasses||1)+' odczytów'+(Number.isFinite(usage.estimatedNeurons)?' · ok. '+Math.round(usage.estimatedNeurons)+' neuronów.':' · brak pełnego oszacowania neuronów.');
       const applied=savedRouteId?false:await applyRecognizedRoute(result,seq);
       if(recognitionSequence!==seq||!byId('plRouteDialog').open)return;
       if(applied)byId('plRouteReviewNotice').hidden=false;
       photoAiStatus(applied?'Rozpoznano '+(result.locations||[]).length+' lokalizacji. Dopasowano '+applied.matched+' pozycji części do katalogu.'+
         (applied.unmatched?' Do sprawdzenia: '+applied.unmatched+'.':'')+
         (applied.catalogueUnavailable?' Nie udało się pobrać katalogu.':'')+
-        (result.warnings?.length?'\n'+result.warnings.join('\n'):'')
-        :'Dotychczasowe dane formularza pozostawiono bez zmian.',
+        usageText+(result.warnings?.length?'\n'+result.warnings.join('\n'):'')
+        :'Dotychczasowe dane formularza pozostawiono bez zmian.'+usageText,
         applied?(applied.unmatched||result.warnings?.length?'warning':'success'):'');
       completed=true;
       errorMessage();
