@@ -36,6 +36,12 @@ function cellText(cell,label){
   if(cell.dataset.sortValue!==undefined)return cell.dataset.sortValue;
   const input=cell.querySelector('input:not([type=hidden]),select');
   if(input)return input.type==='checkbox'?(input.checked?'1':'0'):input.value;
+  if(cell.matches('.fr-mov-date'))return [cell.querySelector('strong')?.textContent,cell.querySelector('small')?.textContent].filter(Boolean).join(' ');
+  if(cell.matches('.fr-mov-week')){
+    const week=normalize(cell.textContent).match(/^(\d+)\s*\/\s*(\d{4})$/);
+    if(week)return String(+week[2]*100+ +week[1]);
+  }
+  if(cell.querySelector('.fr-mov-team-button'))return cell.querySelector('.fr-mov-team-button').textContent;
   if(cell.matches('.label-action-cell'))return cell.querySelector('.label-remove')?'1':cell.querySelector('.label-add')?'0':'';
   if(cell.matches('.fr-matrix-number.is-empty'))return '0';
   if(cell.matches('.aggregate-modules-table .num')){
@@ -219,7 +225,7 @@ function init(table){
   metadata.set(table,{key,columns:info.columns,buttons});
   for(const {th,index,span} of info.items){
     const label=labelOf(th);
-    if(!label||/^(?:akcje|działania|operacje|szczegóły|drukuj|edytuj)$/i.test(label)||th.scope==='rowgroup')continue;
+    if(!label||/^(?:akcje|działania|szczegóły|drukuj|edytuj)$/i.test(label)||th.scope==='rowgroup')continue;
     if(span>1){
       // Vehicle newest audit has two real columns under a clickable audit title.
       const sub=th.querySelector('.vehicle-split-subhead');
