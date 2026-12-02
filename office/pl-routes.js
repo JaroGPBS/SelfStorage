@@ -518,7 +518,7 @@
     dialog.showModal();
     byId('plRouteEditFields').scrollTop=0;
     byId('plRoutePhotoStage').scrollTop=0;
-    byId('plRouteNumber').focus();
+    byId('plRouteCrewSymbol').focus();
   }
   async function editRoute(button){
     if(busy||byId('plRouteDialog').open)return;
@@ -958,6 +958,7 @@
   }
   async function selectedPhoto(){
     resetRawAiCopy();
+    byId('plRouteReviewNotice').hidden=true;
     const file=byId('plRoutePhoto').files?.[0];
     const seq=++recognitionSequence;
     photoRecognitionBusy=false;photoAwaitingCrop=false;
