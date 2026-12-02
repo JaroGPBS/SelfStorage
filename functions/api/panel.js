@@ -928,7 +928,7 @@ function normalizeStaff(body) {
   const active=body?.active===undefined?1:body.active;
   // Only French crews may use a single-letter symbol (e.g. O).
   // All other users, including the frozen Polish market, keep the old minimum.
-  const frenchCrew=role==='EKIPA'&&String(body?.crewMarket||'').toUpperCase()==='FR';
+  const frenchCrew=role==='EKIPA'&&(body?.markets?.FR===true||String(body?.crewMarket||'').toUpperCase()==='FR');
   if(nickname.length<(frenchCrew?1:2)||nickname.length>100||
       (nickname.length===1&&!/^[\p{L}]$/u.test(nickname))||
      first.length>60||last.length>80||
@@ -993,8 +993,6 @@ async function staffMutation(env,body,actor,edit) {
   const explicitAccess=body.markets!==undefined||body.apps!==undefined;
   if(explicitAccess&&(!body.markets||typeof body.markets.PL!=='boolean'||typeof body.markets.FR!=='boolean'||!validAppAccess(body.apps)))
     return fail('Sprawdź dostęp do rynków i aplikacji.',400);
-  if(staff.role==='EKIPA'&&staff.warehouses.length&&!edit)
-    return fail('Nowa ekipa nie wymaga przypisania magazynu.',400);
   if(testCrewRequested&&(
     edit||staff.role!=='EKIPA'||body.crewMarket!=='PL'||staff.warehouses.length
   ))return fail('Ekipa testowa musi być nową ekipą PL bez przypisanego magazynu.',400);
