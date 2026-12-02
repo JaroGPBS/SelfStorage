@@ -467,6 +467,15 @@ window.getPlRoutesContext=()=>({
   view:state.view,tab:state.plRoutesTab,role:state.user?.role||''
 });
 function realWarehouse(id){return state.warehouses.find(w=>w.id===id);}
+window.openLinkedRoutePz=(warehouseId,sessionId)=>{
+  const warehouse=realWarehouse(warehouseId);
+  if(!state.user?.markets?.PL||state.user?.features?.pz===false||warehouse?.country_code!=='PL'){
+    errorBanner('Brak dostępu do przyjęć w tym magazynie.');return;
+  }
+  if(!/^PL-SES-[a-f0-9-]{36}$/.test(sessionId))return;
+  state.warehouseMenus.PL=true;state.plExpanded=warehouse.id;
+  $('search').value='';selectView('pz',warehouse.id,sessionId);
+};
 function isBellevilleWarehouse(warehouseId){
   const warehouse=realWarehouse(warehouseId);
   const belle=FR_LAYOUT_WAREHOUSES.find(entry=>entry.key==='belleville');
