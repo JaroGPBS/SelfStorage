@@ -34,7 +34,7 @@
   async function main(){
     if(!api)throw Error('Moduł eksportu nie został załadowany.');
     if(balance){
-      const data=await api.getBalance();
+      const data=await api.getBalance(params.get('month')||'');
       report.innerHTML=api.balanceCard(data);
       printButton.disabled=false;
       document.title='GPBS Storage – Bilans części';
