@@ -25,6 +25,8 @@
   const returnApprovalsCache=new Map();
   let busy=false;
   let loadSeq=0;
+  let activeRoutesForSort=[];
+  let activeRouteSort={key:'week',direction:'desc'};
   let demo47Routes=[];
   const partSuggestionsEndpoint='/api/pl-route-parts';
   // Shared Office cache: the same five-minute rule as warehouse views.
@@ -1220,6 +1222,7 @@
       const file=byId('plRoutePhoto').files?.[0];
       if(file)await archiveRouteDocument(savedRouteId,file);
       const wasEdit=Boolean(editingRouteId);
+      if(!wasEdit)activeRouteSort={key:'week',direction:'desc'};
       savedRouteId=null;
       editingRouteId=null;
       editingRouteRevision=0;
@@ -1283,6 +1286,52 @@
     const first=routeWeekStart(a.routeDate),second=routeWeekStart(b.routeDate);
     return first===second?0:first>second?-1:1;
   }
+  // Match the API's status priority, but never let it override the week.
+  function routeStatusPriority(route){
+    const needsReview=Number(route.pendingReturnApprovals)>0||
+      Number(route.discrepancyCount)>0||
+      (route.status==='COMPLETED'&&Number(route.unconfirmedCount)>0)||
+      ['REVIEW_REQUIRED','DISCREPANCY'].includes(route.status);
+    if(needsReview)return 1;
+    if(route.status==='COMPLETED')return 4;
+    if(route.status==='CONFIRMED'||route.status==='REVIEW_EXPLAINED'&&
+       Number(route.unconfirmedCount)===0)return Number(route.hadVerification)>0?2:3;
+    return 0;
+  }
+  const routeSortColumns=[
+    ['week','Numer tygodnia'],['routeNumber','Numer trasy'],['crewSymbol','Symbol ekipy'],
+    ['routeDate','Data'],['positions','Pozycje'],['status','Status'],['enteredBy','Dodał']
+  ];
+  const routeSortText=(a,b)=>String(a??'').localeCompare(String(b??''),'pl',{numeric:true,sensitivity:'base'});
+  function sortActiveRoutes(routes,sort=activeRouteSort){
+    const sign=sort.direction==='asc'?1:-1;
+    const week=route=>Number(routeWeekNumber(route.routeDate))||0;
+    const defaultCompare=(a,b)=>
+      week(b)-week(a)||
+      (routeWeekYear(b.routeDate)||0)-(routeWeekYear(a.routeDate)||0)||
+      routeStatusPriority(a)-routeStatusPriority(b)||
+      compareRouteWeeks(a,b)||routeSortText(b.routeDate,a.routeDate)||routeSortText(a.id,b.id);
+    return [...routes].sort((a,b)=>{
+      if(sort.key==='week'){
+        if(!week(a)||!week(b))return Number(!week(a))-Number(!week(b))||defaultCompare(a,b);
+        return sign*(week(a)-week(b))||defaultCompare(a,b);
+      }
+      const cmp=sort.key==='status'?routeStatusPriority(a)-routeStatusPriority(b):
+        sort.key==='positions'?(Number(a.positions)||0)-(Number(b.positions)||0):
+        routeSortText(a[sort.key],b[sort.key]);
+      return sign*cmp||defaultCompare(a,b);
+    });
+  }
+  function routeSortHeading(key,label,sort){
+    const active=sort.key===key;
+    const direction=active?sort.direction:'none';
+    return '<th scope="col" aria-sort="'+(active?(direction==='asc'?'ascending':'descending'):'none')+'">'+
+      '<button type="button" class="pl-route-sort-button" data-pl-route-sort="'+key+'" title="Sortuj: '+html(label)+'">'+
+      '<span>'+html(label)+'</span><svg class="pl-route-sort-icon" viewBox="0 0 12 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">'+
+      '<path class="pl-route-sort-up'+(direction==='asc'?' is-active':'')+'" d="M2.5 6 6 2.5 9.5 6"/>'+
+      '<path class="pl-route-sort-down'+(direction==='desc'?' is-active':'')+'" d="M2.5 10 6 13.5 9.5 10"/>'+
+      '</svg></button></th>';
+  }
   function routeStatusIndicators(route){
     const hasComment=Number(route.hasCrewComment)>0;
     const edited=Number(route.wasEdited)>0;
@@ -1301,22 +1350,19 @@
       '</svg></span>':'';
     return '<span class="pl-route-row-indicators">'+comment+pencil+'</span>';
   }
-  function listTable(routes){
+  function listTable(routes,sort=null){
     if(!routes.length)
       return '<div class="pl-routes-empty">Brak tras do wyświetlenia.</div>';
     const header='<table class="pl-route-list-table"><thead><tr>'+
-      '<th>Numer tygodnia</th><th>Numer trasy</th><th>Symbol ekipy</th><th>Data</th>'+
-      '<th>Pozycje</th><th>Status</th><th>Dodał</th><th></th>'+
-      '</tr></thead><tbody>';
+      routeSortColumns.map(([key,label])=>sort?routeSortHeading(key,label,sort):'<th scope="col">'+html(label)+'</th>').join('')+
+      '<th></th></tr></thead><tbody>';
     let previousWeek=null;
-    // Always group newest ISO weeks first, even for cached or unordered responses.
-    // Stable sort preserves the existing status/date order within each week.
-    const sortedRoutes=[...routes].sort(compareRouteWeeks);
+    const sortedRoutes=sort?sortActiveRoutes(routes,sort):[...routes].sort(compareRouteWeeks);
     const rows=sortedRoutes.map((item,index)=>{
       const status=statusInfo(item);
       const weekKey=String(routeWeekYear(item.routeDate))+'-'+
         String(routeWeekNumber(item.routeDate)).padStart(2,'0');
-      const newWeek=index>0&&weekKey!==previousWeek;
+      const newWeek=(!sort||sort.key==='week')&&index>0&&weekKey!==previousWeek;
       previousWeek=weekKey;
       const rowClasses=[
         status.className==='is-discrepancy'?'pl-route-needs-review':'',
@@ -1325,7 +1371,7 @@
         newWeek?'pl-route-week-separator':''
       ].filter(Boolean);
       return '<tr'+(rowClasses.length?' class="'+rowClasses.join(' ')+'"':'')+
-        '><td><strong>'+html(routeWeekNumber(item.routeDate))+'</strong></td>'+
+        '><td title="Rok tygodnia ISO: '+html(routeWeekYear(item.routeDate)||'—')+'"><strong>'+html(routeWeekNumber(item.routeDate))+'</strong></td>'+
         '<td><strong>'+html(item.routeNumber)+'</strong>'+
         (Number(item.isPresentation)===1
           ?'<sup class="pl-route-presentation-star" title="Trasa prezentacyjna" aria-label="Trasa prezentacyjna">*</sup>'
@@ -1501,7 +1547,8 @@
       byId('plRoutesCompleteDemo45').classList.toggle('hidden',!demo45Ready);
       routeAuditCache.clear(); crewCommentsCache.clear(); returnApprovalsCache.clear();
       const orderedRoutes=[...(result.routes||[])].sort(compareRouteWeeks);
-      table.innerHTML=history?historyTable(orderedRoutes):listTable(orderedRoutes);
+      if(!history)activeRoutesForSort=orderedRoutes;
+      table.innerHTML=history?historyTable(orderedRoutes):listTable(activeRoutesForSort,activeRouteSort);
       status.textContent='';
     }catch(error){
       if(seq!==loadSeq)return;
@@ -2846,6 +2893,17 @@
     }
   }
   byId('plRoutesTable').addEventListener('click',e=>{
+    const sortButton=e.target.closest('[data-pl-route-sort]');
+    if(sortButton&&routeContext()?.tab==='list'){
+      const key=sortButton.dataset.plRouteSort;
+      if(!routeSortColumns.some(column=>column[0]===key))return;
+      activeRouteSort={key,direction:activeRouteSort.key===key
+        ?(activeRouteSort.direction==='asc'?'desc':'asc')
+        :(['week','routeDate','positions'].includes(key)?'desc':'asc')};
+      byId('plRoutesTable').innerHTML=listTable(activeRoutesForSort,activeRouteSort);
+      byId('plRoutesTable').querySelector('[data-pl-route-sort="'+key+'"]')?.focus({preventScroll:true});
+      return;
+    }
     const approveButton=e.target.closest('[data-pl-route-approve-returns]');
     if(approveButton){approveRouteReturns(approveButton);return;}
     const exportButton=e.target.closest('[data-pl-route-export]');
