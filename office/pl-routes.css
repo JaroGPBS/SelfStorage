@@ -1408,11 +1408,18 @@
 
 /* One prominent review message instead of repeated location reminders. */
 .pl-route-dialog .pl-route-review-head{align-items:center;justify-content:space-between;gap:8px 18px}
-.pl-route-dialog .pl-route-review-notice{margin:0 0 12px;color:#b91c2c;font-size:clamp(18px,1.5vw,23px);font-weight:850;line-height:1.3;text-align:center}
-.pl-route-dialog .pl-route-crew-assignment{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:0 0 12px;margin:0 0 12px;border-bottom:1px solid #dce3eb}
+.pl-route-dialog .pl-route-dialog-head{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;column-gap:24px}
+.pl-route-dialog .pl-route-dialog-head>div:first-child{grid-column:1;grid-row:1}
+.pl-route-dialog .pl-route-dialog-tools{grid-column:3;grid-row:1}
+.pl-route-dialog .pl-route-dialog-head .pl-route-review-notice{grid-column:2;grid-row:1;min-width:0;margin:0;padding:0;color:#ff5059;background:transparent;font-size:clamp(18px,1.65vw,25px);font-weight:850;line-height:1.25;text-align:center}
+@media(max-width:850px){
+  .pl-route-dialog .pl-route-dialog-head{column-gap:12px;row-gap:10px}
+  .pl-route-dialog .pl-route-dialog-head .pl-route-review-notice{grid-column:1/-1;grid-row:2;font-size:19px}
+}
+.pl-route-dialog .pl-route-crew-assignment{display:flex;align-items:center;justify-content:flex-start;gap:14px;flex-wrap:wrap;padding:0 0 10px;margin:0 0 8px;border-bottom:1px solid #dce3eb}
 .pl-route-dialog .pl-route-crew-assignment h3{margin:0;color:#25384d;font-size:16px;font-weight:800}
-.pl-route-dialog .pl-route-crew-assignment label{width:min(190px,100%);flex:0 1 190px}
-.pl-route-dialog .pl-route-crew-assignment input{width:100%;font-weight:800}
+.pl-route-dialog .pl-route-crew-assignment input:not([type=file]):not([type=checkbox]){width:min(190px,100%);flex:0 1 190px;font-weight:800}
+.pl-route-dialog .pl-route-crew-assignment input::placeholder{font-weight:750;color:#667789;opacity:1}
 .pl-route-dialog .pl-route-crew-assignment~.pl-route-grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
 .pl-route-dialog .pl-route-crew-assignment~.pl-route-grid .pl-route-date-field{grid-column:auto}
 @media(max-width:480px){.pl-route-dialog .pl-route-crew-assignment~.pl-route-grid{grid-template-columns:1fr}}
