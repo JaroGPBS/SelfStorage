@@ -11,6 +11,7 @@ import {listFrLoadingListCatalog,saveFrLoadingListAlias,deleteFrLoadingListAlias
 import {cmrWeight,ensureCmrWeights,listCmrModuleWeights,saveCmrModuleWeight,partWeightStatement,migrateCmrModuleWeights,planCmrWeightMigration} from '../../lib/cmr-belleville-config.js';
 import {listRoutePartsWithAliases,createRoutePart,updateRoutePart,mergeRouteParts,importPreviousRouteParts,removeRoutePart,seedStarterRouteParts} from '../../lib/pl-route-parts.js';
 import {assignRouteWarehouseIndexes} from '../../lib/pl-route-returns.js';
+import {readTychyRouteStockDisplayNames} from '../../lib/pl-route-parts.js';
 import {createSharedCataloguePart} from '../../lib/shared-catalogue-create.js';
 import {readFrBoxSharedCatalog,removeBoxCataloguePart,addBoxCataloguePart} from '../../lib/fr-box-office-stock.js';
 import {ensureFrenchBoxSetup} from '../../lib/fr-fixed-box-setup.js';
@@ -643,7 +644,8 @@ async function queryPanel(env,view,url) {
   }
   if(view==='routeParts'){
     const catalogue=await listRoutePartsWithAliases(env.DB,true);
-    return {...catalogue,parts:[...catalogue.parts,...catalogue.pending]};
+    const displayNames=await readTychyRouteStockDisplayNames(env.DB);
+    return {...catalogue,parts:[...catalogue.parts,...catalogue.pending].map(p=>({...p,stockDisplayName:displayNames.get(p.id)||''}))};
   }
   if(view==='vehicleParts')return getVehicleCatalogue(env.DB);
   if(view==='boxParts') {
