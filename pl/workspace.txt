@@ -92,8 +92,10 @@
       </div>
 
       <section id="routeReturnScreen" hidden>
-        <button id="backFromRouteReturnButton" class="text-button back-button" type="button">← Wróć do magazynu</button>
-        <h2 class="section-title">Zwrot z trasy – Tychy</h2>
+        <div class="tychy-return-header">
+          <button id="backFromRouteReturnButton" class="text-button back-button" type="button">← Wróć do magazynu</button>
+          <h2 id="routeReturnTitle" class="section-title">Zwrot z trasy – Tychy</h2>
+        </div>
         <form id="routeReturnSearch" class="tychy-return-search">
           <input id="routeReturnNumber" type="text" maxlength="80" placeholder="Numer trasy" autocapitalize="characters">
           <button type="submit" class="btn btn-primary">Znajdź</button>
@@ -103,9 +105,8 @@
         <form id="routeReturnForm" hidden>
           <strong id="routeReturnHeading"></strong>
           <div id="routeReturnLines"></div>
-          <label for="routeReturnComment" class="input-label">Komentarz do przyjęcia</label>
-          <textarea id="routeReturnComment" maxlength="500" rows="3" placeholder="Wymagany przy NOK lub różnicy w ilości"></textarea>
-          <button id="routeReturnSave" type="submit" class="btn btn-primary">Zatwierdź przyjęcie PZ</button>
+          <textarea id="routeReturnComment" aria-label="Komentarz do przyjęcia" maxlength="500" rows="2" placeholder="Komentarz..."></textarea>
+          <button id="routeReturnSave" type="submit" class="btn btn-primary">Zatwierdź przyjęcie</button>
         </form>
       </section>
       <div id="stockScreen" hidden>
