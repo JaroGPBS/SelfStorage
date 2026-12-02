@@ -3,6 +3,7 @@ import {verifyWorkerSession,workerAuthReady,workerJson} from '../../lib/pl-worke
 import {verifyRememberSession} from '../../lib/pl-office-remember.js';
 import {routePartsLineColumnExists,routePartsTableExists} from '../../lib/pl-route-parts.js';
 import {groupRouteBalanceParts} from '../../lib/pl-route-balance.js';
+import {isTychySql,hasTychyReceipts,tychReceiptTotalSql} from '../../lib/pl-route-returns.js';
 
 const send=(message,status)=>workerJson({ok:false,error:message},status);
 const tableExists=async(db,name)=>Boolean(await db.prepare(
@@ -40,6 +41,9 @@ export async function onRequestGet({request,env}){
     const hasLink=await routePartsLineColumnExists(env.DB);
     const hasCatalogue=hasLink&&await routePartsTableExists(env.DB);
     const hasApprovals=await tableExists(env.DB,'pl_route_return_approvals');
+    const hasReceipts=await hasTychyReceipts(env.DB);
+    const received=hasReceipts?tychReceiptTotalSql('l.route_id','l.position'):'0';
+    const tych=has('return_location')?isTychySql('l.return_location'):'0';
     const optional=(field,alias)=>has(field)
       ?'l.'+field+' AS '+alias:'NULL AS '+alias;
     const query=
@@ -53,9 +57,8 @@ export async function onRequestGet({request,env}){
         ?'l.catalog_part_id AS catalogPartId,c.part_name AS catalogName,'+
           'c.part_code AS catalogCode,'
         :'NULL AS catalogPartId,NULL AS catalogName,NULL AS catalogCode,')+
-      (hasApprovals
-        ?'ap.quantity AS approvedReturnQuantity,ap.location AS approvedReturnLocation '
-        :'NULL AS approvedReturnQuantity,NULL AS approvedReturnLocation ')+
+      'CASE WHEN '+tych+' THEN '+received+' ELSE '+(hasApprovals?'ap.quantity':'NULL')+' END AS approvedReturnQuantity,'+
+      'CASE WHEN '+tych+' THEN '+(has('return_location')?'l.return_location':'NULL')+' ELSE '+(hasApprovals?'ap.location':'NULL')+' END AS approvedReturnLocation '+
       'FROM pl_route_lines l JOIN pl_routes r ON r.id=l.route_id '+
       (hasCatalogue?'LEFT JOIN pl_route_part_catalog c ON c.id=l.catalog_part_id ':'')+
       (hasApprovals
