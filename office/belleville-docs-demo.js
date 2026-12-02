@@ -123,7 +123,7 @@
   function sortHeader(key,label){
     const active=sortKey===key,next=active?(sortDirection==='asc'?'desc':'asc'):sortFields[key];
     const hint='Sortuj: '+label+' — '+(next==='asc'?'rosnąco':'malejąco');
-    return '<th'+(active?' aria-sort="'+(sortDirection==='asc'?'ascending':'descending')+'"':'')+'><button type="button" class="bel-doc-sort'+(active?' is-active':'')+'" data-bel-doc-sort="'+key+'" title="'+escape(hint)+'" aria-label="'+escape(hint)+'"><span>'+escape(label)+'</span><span class="bel-doc-sort-arrow" aria-hidden="true">'+(active?(sortDirection==='asc'?'↑':'↓'):'↕')+'</span></button></th>';
+    return '<th'+(active?' aria-sort="'+(sortDirection==='asc'?'ascending':'descending')+'"':'')+'><button type="button" class="bel-doc-sort'+(active?' is-active':'')+'" data-bel-doc-sort="'+key+'" title="'+escape(hint)+'" aria-label="'+escape(hint)+'"><span>'+escape(label)+'</span><svg class="office-column-sort-icon" viewBox="0 0 12 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path class="'+(active&&sortDirection==='asc'?'is-active':'')+'" d="M2.5 6 6 2.5 9.5 6"/><path class="'+(active&&sortDirection==='desc'?'is-active':'')+'" d="M2.5 10 6 13.5 9.5 10"/></svg></button></th>';
   }
   function render(view,search,expanded){
     const direction=view==='wz'?'WZ':'PZ';
