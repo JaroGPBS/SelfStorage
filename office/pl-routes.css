@@ -1530,3 +1530,13 @@ dialog.pl-route-review-dialog::backdrop{background:rgba(15,23,35,.58)}
 .pl-routes-table .pl-route-quantity-icon.is-ok{color:#178344}
 .pl-routes-table .pl-route-quantity-icon.is-mismatch{color:#c62828}
 .pl-routes-table .pl-route-quantity-icon.is-remaining{color:#b16b12}
+
+/* Keep the existing top-right legend compact with the new quantity marks. */
+.pl-routes-toolbar .pl-route-icon-legend-content{display:grid;grid-template-columns:repeat(2,max-content);gap:4px 16px}
+.pl-routes-toolbar .pl-route-icon-legend-entry.is-ok svg{color:#178344}
+.pl-routes-toolbar .pl-route-icon-legend-entry.is-mismatch svg{color:#c62828}
+.pl-routes-toolbar .pl-route-icon-legend-entry.is-remaining svg{color:#b16b12}
+@media(max-width:1100px){
+  .pl-routes-toolbar .pl-route-icon-legend-content{grid-template-columns:1fr}
+  .pl-routes-toolbar .pl-route-icon-legend-entry{white-space:normal}
+}
