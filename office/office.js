@@ -4488,7 +4488,7 @@ async function loadOfficeNote(ctx){
     $('officeHelpNote').value=data.note;$('officeHelpNoteStatus').textContent='';
     if(Number.isSafeInteger(data.instructionRevision)&&(data.instruction===null||typeof data.instruction==='string')){
       ctx.instructionReady=true;ctx.instructionRevision=data.instructionRevision;
-      ctx.instructionSaved=data.instruction??ctx.defaultInstruction;
+      ctx.instructionSaved=mergeOfficeVehicleInstruction(data.instruction,ctx.defaultInstruction,ctx.vehicleSupplement);
       renderOfficeInstruction(ctx.instructionSaved);
       $('officeHelpInstructionStatus').textContent='';
     }else $('officeHelpInstructionStatus').textContent='Edycja instrukcji wymaga aktualnej wersji serwera.';
@@ -4523,6 +4523,9 @@ async function closeOfficeHelp(){
   $('officeHelpDialog').close();
 }
 function currentOfficeHelp(){
+  if(state.view==='plRoutes'&&state.plRoutesTab==='balance')return window.GPBSOfficeHelp?.plRouteBalance;
+  if(!state.preview&&state.warehouse==='PL-TYCHY'&&state.view==='pz')return window.GPBSOfficeHelp?.tychyReceipts;
+  if(!state.preview&&realWarehouse(state.warehouse)?.country_code==='PL'&&state.view==='vehicles'&&state.vehicleTab==='routes')return window.GPBSOfficeHelp?.plRouteVehicles;
   if(state.view==='plMarketHome')return window.GPBSOfficeHelp?.plMarketHome;
   if(isBellevilleStock()){
     const help=window.GPBSOfficeHelp;
@@ -4540,6 +4543,12 @@ function currentOfficeHelp(){
 function officeInstructionText(entry){
   if(!entry)return '';
   return entry.sections.map(section=>['## '+section.title,section.text||'',...(section.items||[]).map(item=>'- '+item)].filter(Boolean).join('\n')).join('\n\n');
+}
+// Keep a previously edited instruction intact; append only a missing new mechanism section.
+function mergeOfficeVehicleInstruction(saved,fallback,supplement){
+  if(saved===null)return fallback;
+  if(!supplement||saved.split(/\r?\n/).some(line=>line.trim().replace(/^#{1,3}\s+/,'')==='Automatyczne rozliczenie stanu samochodowego'))return saved;
+  return saved.trimEnd()+'\n\n'+supplement;
 }
 function renderOfficeInstruction(value){
   const content=$('officeHelpContent');content.replaceChildren();
@@ -4625,8 +4634,10 @@ function openOfficeHelp(){
   const entry=currentOfficeHelp(),dialog=$('officeHelpDialog');
   $('officeHelpTitle').textContent=entry?.title||(state.view==='home'?'Pulpit':$('pageTitle').textContent||'Informacje');
   const defaultInstruction=officeInstructionText(entry);
+  const mechanism=entry?.sections.find(s=>s.title==='Automatyczne rozliczenie stanu samochodowego');
+  const vehicleSupplement=mechanism?officeInstructionText({sections:[mechanism]}):'';
   renderOfficeInstruction(defaultInstruction);
-  const ctx={key:officeHelpViewKey(),user:state.user,ready:false,saved:'',revision:0,defaultInstruction,instructionSaved:defaultInstruction,instructionReady:false,instructionRevision:0,editing:false};
+  const ctx={key:officeHelpViewKey(),user:state.user,ready:false,saved:'',revision:0,defaultInstruction,vehicleSupplement,instructionSaved:defaultInstruction,instructionReady:false,instructionRevision:0,editing:false};
   officeNoteContext=ctx;
   $('officeHelpInstructionEdit').value='';$('officeHelpInstructionStatus').textContent='Wczytywanie instrukcji…';
   $('officeHelpNote').value='';$('officeHelpNoteStatus').textContent='Wczytywanie notatki…';
