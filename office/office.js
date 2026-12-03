@@ -4363,7 +4363,7 @@ function drawPolishRouteVehicles(){
   const buttons=crews.map(c=>'<button type="button" data-pl-route-vehicle-crew="'+escapeHtml(c.crewSymbol)+'" class="vehicle-preview-team-btn'+(c===chosen?' active':'')+'" aria-pressed="'+String(c===chosen)+'"><span class="vehicle-team-caption">Ekipa</span><span class="vehicle-team-name">'+escapeHtml(c.crewSymbol)+'</span></button>').join('');
   const rows=items.map(p=>'<tr><td>'+escapeHtml(p.mg||'—')+'</td><td>'+escapeHtml(p.name)+'</td><td class="num">'+quantity(p.quantity)+'</td></tr>').join('');
   const table=items.length?wrapTable([{label:'Indeks GPBS'},{label:'Nazwa części'},{label:'Stan',numeric:true}],rows,'pl-route-vehicle-table'):'<div class="empty">Brak części pozostawionych na samochodzie.</div>';
-  $('tableArea').innerHTML='<div class="vehicle-setup">'+tabs+(buttons?'<div class="vehicle-preview-teams" aria-label="Wybierz ekipę">'+buttons+'</div>':'')+table+'<p class="placeholder-note">Pozostałości z zakończonych tras według raportów ekip; bez późniejszych zwrotów i zużycia serwisowego.</p></div>';
+  $('tableArea').innerHTML='<div class="vehicle-setup">'+tabs+(buttons?'<div class="vehicle-preview-teams" aria-label="Wybierz ekipę">'+buttons+'</div>':'')+table+'<p class="placeholder-note">Pozostałości z zakończonych tras po rozliczeniu przyjęć od ekipy w Tychach. Bez ewidencji zużycia serwisowego.</p></div>';
   $('tableFooter').textContent=(chosen?'Ekipa '+chosen.crewSymbol+' · ':'')+items.length+' części · '+items.reduce((sum,p)=>sum+Number(p.quantity||0),0)+' szt.';
   $('searchNote').classList.add('hidden');$('vehicleTopScroll').classList.add('hidden');
 }
