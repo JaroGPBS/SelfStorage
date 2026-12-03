@@ -5190,7 +5190,10 @@ async function render({silent=false}={}){
           drawDocs();
           const row=Array.from($('tableArea').querySelectorAll('tr[data-doc-id]'))
             .find(el=>el.dataset.docId===focus);
-          row?.scrollIntoView({block:'center',behavior:'smooth'});
+          if(row){
+            row.classList.add('linked-document-focus');
+            row.scrollIntoView({block:'center',behavior:'smooth'});
+          }
         }else errorBanner('Nie znaleziono powiązanego dokumentu.');
         if(state.focusDocument===focus)state.focusDocument=null;
       }
