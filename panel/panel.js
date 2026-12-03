@@ -450,7 +450,7 @@
     const table=document.createElement('table');
     table.className='users-table';
     const header=table.createTHead().insertRow();
-    for(const title of ['UŻYTKOWNIK','ROLA','PIN','STATUS','PL','FR','MOBILNA','OFFICE','']) {
+    for(const title of ['UŻYTKOWNIK','IMIĘ I NAZWISKO','ROLA','PIN','STATUS','PL','FR','MOBILNA','OFFICE','']) {
       const th=document.createElement('th');th.textContent=title;header.append(th);
     }
     const tbody=table.createTBody();
@@ -486,6 +486,9 @@
         if(car.textContent)name.append(car);
       }
       row.append(name);
+      const first=String(user.first_name||'').trim(),last=String(user.last_name||'').trim();
+      const person=td(first&&last?first+' '+Array.from(last)[0].toLocaleUpperCase('pl-PL')+'.':'—');
+      person.className='user-person-cell';row.append(person);
 
       const role=td('');role.append(pill(user.role_code,'blue'));row.append(role);
       const pin=td('');pin.className='pin-cell';
@@ -604,7 +607,7 @@
       }
       row.append(actions);
 
-      const cell=detail.insertCell();cell.colSpan=9;
+      const cell=detail.insertCell();cell.colSpan=10;
       const box=document.createElement('div');box.className='user-details-inner';
       const fields=[
         ['Imię',user.first_name||'—'],
@@ -2077,7 +2080,8 @@
     {key:'pz',label:'Przyjęcia (PZ)'},
     {key:'wz',label:'Wydania (WZ)'},
     {key:'inventory',label:'Inwentaryzacje'},
-    {key:'labels',label:'Drukowanie etykiet'}
+    {key:'labels',label:'Drukowanie etykiet'},
+    {key:'bovis',label:'Podgląd Bovis (Office FR)'}
   ];
   function openPermissionsDialog(user){
     $('permissionsUserId').value=user.id;
@@ -2087,7 +2091,7 @@
     $('saveUserPermissions').disabled=frozen;
     for(const right of EXTRA_RIGHTS){
       const input=$('right-'+right.key);
-      input.checked=frozen||user.extra_permissions?.[right.key]!==false;
+      input.checked=frozen||(right.key==='bovis'?user.extra_permissions?.bovis===true:user.extra_permissions?.[right.key]!==false);
       input.disabled=frozen;
     }
     $('userPermissionsDialog').showModal();
