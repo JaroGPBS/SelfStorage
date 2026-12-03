@@ -820,6 +820,7 @@ async function queryPanel(env,view,url) {
       (hasPlTest
         ?'CASE WHEN EXISTS(SELECT 1 FROM pl_test_crews t WHERE t.user_id=u.id) THEN 1 ELSE 0 END AS is_pl_test, '
         :'0 AS is_pl_test, ')+
+      'CASE WHEN '+plTestStaffPredicate('u')+' THEN 1 ELSE 0 END AS is_pl_test_staff, '+
       "COALESCE((SELECT GROUP_CONCAT(a.warehouse_id, ', ') FROM user_warehouse_access a WHERE a.user_id=u.id),'') AS warehouses, "+
       "COALESCE((SELECT GROUP_CONCAT(DISTINCT w.country_code) FROM user_warehouse_access a "+
       "JOIN warehouses w ON w.id=a.warehouse_id WHERE a.user_id=u.id),'') AS warehouse_countries "+
@@ -1102,6 +1103,64 @@ async function staffMutation(env,body,actor,edit) {
 // Permanent removal of regular crews requires no stock-affecting operations.
 // Explicit one-off exception: presentation crew AA may be deleted with all
 // its history, WITHOUT changing any real stock quantities or the catalogue.
+// Existing and future accounts created by the explicit PL staff test preset.
+// Never recognize a test account from its display name alone.
+function plTestStaffPredicate(alias){
+  const validDetails="CASE WHEN json_valid(a.details) THEN a.details ELSE '{}' END";
+  return "(("+alias+".name='TEST-MAG' AND "+alias+".role_code='MAGAZYNIER') OR ("+
+    alias+".name='TEST-OFFICE' AND "+alias+".role_code='KOORDYNATOR')) AND EXISTS ("+
+    "SELECT 1 FROM panel_audit_log a WHERE a.target_type='USER' AND a.target_id="+alias+".id "+
+    "AND a.action='STAFF_CREATE' AND json_extract("+validDetails+",'$.testAccount')=1 "+
+    "AND json_extract("+validDetails+",'$.nickname')="+alias+".name "+
+    "AND json_extract("+validDetails+",'$.role')="+alias+".role_code)";
+}
+async function permanentlyDeletePlTestStaff(env,body){
+  const id=String(body?.userId||'');
+  if(!/^GPBS-U-[a-f0-9-]{36}$/.test(id))return fail('Nieprawidłowe konto.',400);
+  const db=env.DB;
+  const user=await db.prepare("SELECT u.id,u.name,u.role_code FROM users u WHERE u.id=? AND "+plTestStaffPredicate('u')).bind(id).first();
+  if(!user||await isProtectedOwnerRecord(db,user))return fail('Tylko oznaczone konta TEST-MAG i TEST-OFFICE można trwale usunąć.',403);
+  const tables=(await db.prepare("SELECT name,sql FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'").all()).results||[];
+  const present=new Set(tables.map(t=>t.name));
+  if(present.has('user_access_settings')&&await db.prepare('SELECT 1 FROM user_access_settings WHERE user_id=? AND fr_enabled=1').bind(id).first())
+    return fail('Konto ma dostęp do rynku francuskiego. Usuwanie zablokowane.',409);
+  if(await db.prepare("SELECT 1 FROM user_warehouse_access a JOIN warehouses w ON w.id=a.warehouse_id WHERE a.user_id=? AND w.country_code<>'PL' LIMIT 1").bind(id).first())
+    return fail('Konto ma przypisanie poza rynkiem PL.',409);
+  const metadata=new Set(['user_private_profiles','user_warehouse_access','user_pin_credentials','user_access_settings','user_archives','office_sticky_notes']);
+  const possibleColumns=new Set(['user_id','actor_id','operator_id','created_by','team_id','assigned_by','reviewed_by','performed_by','verified_by','approved_by','submitted_by','owner_user_id','updated_by','archived_by','issued_by','received_by','closed_by','completed_by','confirmed_by','resolved_by','magazynier_id','crew_user_id']);
+  // Inspect only candidate columns. Fail closed if any operation still refers
+  // to this account; never delete documents or reverse stock as a side effect.
+  const refs=[];
+  for(const entry of tables){
+    const table=String(entry.name||'');
+    if(!/^[A-Za-z_][A-Za-z0-9_]*$/.test(table)||table==='users'||table==='panel_audit_log'||metadata.has(table))continue;
+    const schema=String(entry.sql||'').toLowerCase();
+    const hasFk=/\breferences\s+["'`\[]?users\b/i.test(schema);
+    if(!hasFk&&![...possibleColumns].some(c=>schema.includes(c)))continue;
+    const cols=(await db.prepare('PRAGMA table_info("'+table+'")').all()).results||[];
+    const names=new Set(cols.map(c=>c.name).filter(c=>possibleColumns.has(c)||/(?:_by|_user_id|_operator_id|_actor_id)$/.test(c)));
+    if(hasFk){
+      const fks=(await db.prepare('PRAGMA foreign_key_list("'+table+'")').all()).results||[];
+      for(const fk of fks)if(String(fk.table).toLowerCase()==='users')names.add(fk.from);
+    }
+    for(const col of names)if(/^[A-Za-z_][A-Za-z0-9_]*$/.test(col))
+      refs.push({table,col});
+  }
+  for(let i=0;i<refs.length;i+=40){
+    const chunk=refs.slice(i,i+40);
+    const sql=chunk.map(({table,col})=>"SELECT '"+table+"' AS source WHERE EXISTS(SELECT 1 FROM \""+table+"\" WHERE \""+col+"\"=? LIMIT 1)").join(' UNION ALL ')+' LIMIT 1';
+    const found=await db.prepare(sql).bind(...chunk.map(()=>id)).first();
+    if(found)return fail('Konto nadal ma powiązane dane ('+found.source+'). Najpierw wyczyść dane testowe PL. Stanów i historii nie zmieniono.',409);
+  }
+  const statements=[];
+  for(const table of metadata)if(present.has(table))statements.push(db.prepare('DELETE FROM '+table+' WHERE user_id=?').bind(id));
+  // Preserve the admin audit trail (including the original test marker).
+  statements.push(db.prepare("DELETE FROM users WHERE id=? AND name=? AND role_code=?").bind(id,user.name,user.role_code));
+  const result=await db.batch(statements);
+  if(Number(result[result.length-1]?.meta?.changes||0)!==1)throw Error('Test staff deletion did not remove one user');
+  return respond({ok:true,userId:id,message:'Usunięto konto '+user.name+' i jego PIN. Stany magazynowe i dokumenty pozostały bez zmian.'});
+}
+
 async function permanentlyDeleteUnusedCrew(env,body) {
   const id=String(body?.userId||'');
   if(!id||id.length>150||/[\u0000-\u001f]/.test(id))return fail('Nieprawidłowy identyfikator ekipy.',400);
@@ -2138,6 +2197,11 @@ async function route(request,env) {
         ?'Nie udało się zmienić przypisania. Odśwież listę i spróbuj ponownie.'
         :msg,409);
     }
+  }
+  if(body?.action==='deletePlTestStaff') {
+    if(session.role!=='ADMIN')return fail('Brak uprawnień.',403);
+    try{return await permanentlyDeletePlTestStaff(env,body);}
+    catch(error){console.error('PL test staff deletion failed',error?.name||'Error');return fail('Nie udało się bezpiecznie usunąć konta testowego. Sprawdź powiązania i spróbuj ponownie.',409);}
   }
   if(body?.action==='deleteUnusedCrew') {
     if(session.role!=='ADMIN')return fail('Brak uprawnień.',403);
