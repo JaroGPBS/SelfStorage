@@ -1285,6 +1285,7 @@ function showOfficePreview(type,key,label,warehouseContext=null){
     state.view='stocks';state.preview={type,key,label};
     state.stockTab=(frenchStockKind('',state.preview)==='bovis'||key==='belleville')?'modules':'parts';
     state.bellevilleModuleStatus='ok';
+    belleSerialOpenGroups.clear();
     state.moduleCategory='all';state.search='';state.focusDocument=null;
     $('sidebar').classList.remove('open');
     $('officePreview').classList.add('hidden');
@@ -1696,6 +1697,7 @@ function setBellevilleStockTab(tab){
   ++state.requestId;
   state.stockTab=next;
   state.bellevilleModuleStatus=tab;
+  belleSerialOpenGroups.clear();
   if(tab==='sum')state.sortReverse=false;
   state.moduleCategory='all';
   state.search='';
@@ -1727,6 +1729,7 @@ function setModuleCategory(category){
 function selectView(view,warehouse,focusDocument=null,balanceInvestigation=null){
   state.balanceInvestigation=balanceInvestigation;
   state.balanceCollapsed=new Set();
+  belleSerialOpenGroups.clear();
   resetInlinePart();
   const targetWarehouse=warehouse||state.warehouse;
   if(view==='plRoutes'){
@@ -2794,6 +2797,12 @@ $('belModuleCorrectionDialog').addEventListener('cancel',e=>{if(belCorrectionBus
 $('belModuleCorrectionDialog').addEventListener('close',()=>{belCorrectionContext=null;});
 $('belModuleCorrectionForm').addEventListener('submit',e=>{e.preventDefault();void submitBelCorrection(belCorrectionContext?.before?'EDIT':'ADD');});
 $('belModuleCorrectionDelete').addEventListener('click',()=>void submitBelCorrection('DELETE'));
+// Local UI state only; no additional warehouse reads.
+const belleSerialOpenGroups=new Set();
+function belleSerialGroupHeading(group,open){
+ const esc=escapeHtml;
+ return '<div class="belleville-serial-group-heading"><h3 class="belleville-serial-group-name">'+esc(group.name)+'</h3><button type="button" class="btn subtle belle-serial-toggle" data-belle-serial-toggle="'+esc(group.id)+'" aria-expanded="'+String(open)+'">'+(open?'Ukryj numery seryjne':'Pokaż numery seryjne')+'</button></div>';
+}
 function drawBellevilleModules(){
  hideBelleReceiptTip();
  const area=$('tableArea'),summary=state.bellevilleModuleStatus==='sum',status=state.bellevilleModuleStatus.toUpperCase();
@@ -2816,9 +2825,10 @@ function drawBellevilleModules(){
    let cols=g.types.map(t=>({type:t.type,serials:t.items.filter(m=>m.status===status)}));total+=cols.reduce((n,t)=>n+t.serials.length,0);
    cols=cols.map(t=>({...t,stockCount:t.serials.length,serials:t.serials.filter(m=>!q||m.serial.includes(q)||String(m.type).toUpperCase().includes(q)||String(t.type).toUpperCase().includes(q)).sort((a,b)=>(state.sortReverse?-1:1)*a.serial.localeCompare(b.serial))})).filter(t=>!q||t.serials.length);
    if(!cols.length)return !q&&!g.types.length?'<section class="belleville-serial-group"><h3 class="belleville-serial-group-heading">'+esc(g.name)+'</h3><div class="empty">Brak typów w katalogu.</div></section>':'';if(state.sortReverse)cols.reverse();shown+=cols.reduce((n,t)=>n+t.serials.length,0);
-   const max=Math.max(1,...cols.map(t=>t.serials.length));
+   const open=belleSerialOpenGroups.has(g.id);
+   const max=open?Math.max(1,...cols.map(t=>t.serials.length)):0;
    const rows=Array.from({length:max},(_,i)=>'<tr>'+cols.map(t=>belleSerialCell(t.serials[i])).join('')+'</tr>').join('');
-   return '<section class="belleville-serial-group"><h3 class="belleville-serial-group-heading">'+esc(g.name)+'</h3><div class="belleville-serial-group-scroll"><table class="belleville-serial-grid"><thead><tr>'+cols.map(t=>'<th scope="col"><span class="belleville-serial-type">'+esc(t.type)+'</span> – '+t.stockCount+' szt.</th>').join('')+'</tr></thead><tbody>'+rows+'</tbody></table></div></section>';
+   return '<section class="belleville-serial-group">'+belleSerialGroupHeading(g,open)+'<div class="belleville-serial-group-scroll"><table class="belleville-serial-grid"><thead><tr>'+cols.map(t=>'<th scope="col"><span class="belleville-serial-type">'+esc(t.type)+'</span> – '+t.stockCount+' szt.</th>').join('')+'</tr></thead>'+(open?'<tbody>'+rows+'</tbody>':'')+'</table></div></section>';
   }).join('');
   area.innerHTML='<div class="belleville-module-serial-layout">'+(sections||'<div class="empty">Brak pasujących modułów.</div>')+'</div>';$('tableFooter').textContent='Belleville · '+status+' · '+shown+' szt.';noteSearch(shown,total,'numerach seryjnych');
  }
@@ -5458,6 +5468,14 @@ function closeModal(){
   $('modalBody').innerHTML='';
 }
 document.addEventListener('click',async e=>{
+  const serialToggle=e.target.closest('[data-belle-serial-toggle]');
+  if(serialToggle&&isBellevilleStock()&&state.stockTab==='modules'&&state.bellevilleModuleStatus!=='sum'){
+    const id=serialToggle.dataset.belleSerialToggle;
+    if(belleSerialOpenGroups.has(id))belleSerialOpenGroups.delete(id);else belleSerialOpenGroups.add(id);
+    drawModules();
+    [...$('tableArea').querySelectorAll('[data-belle-serial-toggle]')].find(b=>b.dataset.belleSerialToggle===id)?.focus({preventScroll:true});
+    return;
+  }
   if(e.target.closest('[data-bel-test-refresh]')){void refreshBellevilleTestView();return;}
   const supplyToggle=e.target.closest('[data-bel-service-toggle]');
   if(supplyToggle&&isBellevilleTeamSupplyDemo()){
