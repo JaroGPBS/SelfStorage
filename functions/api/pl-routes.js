@@ -1067,67 +1067,6 @@ export async function onRequestPost({request,env}){
       return send('Nie udało się usunąć wyłącznie trasy demo 48PL-03.',503);
     }
   }
-  if(body?.action==='deleteDemoWeek48'){
-    if(auth.user.role!=='ADMIN')return send('Tylko administrator może usuwać demo 48.',403);
-    if(body.confirm!=='USUŃ DEMO 48')return send('Brak potwierdzenia usunięcia.',400);
-    try{
-      if(!await verifyCleanupPin(env.DB,env,auth.user.id,body.pin))
-        return send('Nieprawidłowy PIN administratora.',403);
-      if(!await exists(env.DB,'pl_routes')||!await hasPresentationFlag(env.DB))
-        return workerJson({ok:true,deleted:0});
-      const ids=demoWeek48Ids;
-      const placeholders=ids.map(()=>'?').join(',');
-      const existing=(await env.DB.prepare(
-        'SELECT id,is_presentation FROM pl_routes WHERE id IN ('+placeholders+')'
-      ).bind(...ids).all()).results||[];
-      if(existing.some(row=>Number(row.is_presentation)!==1))
-        return send('Jedna z tras ma już status rzeczywistej. Usuwanie przerwano.',409);
-      const remove=existing.map(row=>row.id);
-      if(!remove.length)return workerJson({ok:true,deleted:0});
-      const marks=remove.map(()=>'?').join(',');
-      if(await hasTychyReceipts(env.DB)&&await env.DB.prepare('SELECT 1 FROM pl_route_tychy_receipts WHERE route_id IN ('+marks+') LIMIT 1').bind(...remove).first())
-        return send('Trasy mają zaksięgowane PZ. Wymagany jest pełny reset testowy.',409);
-      const hasDocuments=await exists(env.DB,'pl_route_documents');
-      const docs=hasDocuments?(await env.DB.prepare(
-        'SELECT object_key,size_bytes FROM pl_route_documents WHERE route_id IN ('+marks+')'
-      ).bind(...remove).all()).results||[]:[];
-      if(docs.length){
-        if(!env.PART_PHOTOS||typeof env.PART_PHOTOS.delete!=='function')
-          return send('Nie można usunąć demo ze zdjęciami: R2 jest niedostępne.',503);
-        for(let i=0;i<docs.length;i+=1000)
-          await env.PART_PHOTOS.delete(docs.slice(i,i+1000).map(doc=>doc.object_key));
-      }
-      const statements=[];
-      if(docs.length&&await exists(env.DB,'pl_r2_photo_quota')){
-        const bytes=docs.reduce((acc,doc)=>acc+Number(doc.size_bytes||0),0);
-        statements.push(env.DB.prepare(
-          'UPDATE pl_r2_photo_quota SET used_bytes=MAX(0,used_bytes-?) WHERE id=1'
-        ).bind(bytes));
-      }
-      if(hasDocuments)statements.push(env.DB.prepare(
-        'DELETE FROM pl_route_documents WHERE route_id IN ('+marks+')'
-      ).bind(...remove));
-      if(await exists(env.DB,'pl_route_audit'))statements.push(env.DB.prepare(
-        'DELETE FROM pl_route_audit WHERE route_id IN ('+marks+')'
-      ).bind(...remove));
-      for(const table of ['pl_route_crew_notes','pl_route_reports','pl_route_pickups']){
-        if(await exists(env.DB,table))statements.push(env.DB.prepare(
-          'DELETE FROM '+table+' WHERE route_id IN ('+marks+')'
-        ).bind(...remove));
-      }
-      statements.push(env.DB.prepare(
-        'DELETE FROM pl_route_lines WHERE route_id IN ('+marks+')'
-      ).bind(...remove));
-      statements.push(env.DB.prepare(
-        'DELETE FROM pl_routes WHERE id IN ('+marks+') AND is_presentation=1'
-      ).bind(...remove));
-      const result=await env.DB.batch(statements);
-      return workerJson({ok:true,deleted:Number(result[result.length-1]?.meta?.changes||0)});
-    }catch(error){
-      console.error('PL week48 demo cleanup failed',error?.name||'Error');
-      return send('Nie udało się usunąć sześciu tras demo.',503);
-    }
-  }
   if(body?.action==='resetPlDemoData'||body?.action==='deletePresentation'){
     // Reusable PL test cleanup. The full reset is allowed only in presentation
     // mode; the legacy action remains scoped to flagged routes. Never touch
