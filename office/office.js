@@ -894,7 +894,9 @@ function showFranceHome(expandMenu=true){
     const layout=FR_LAYOUT_WAREHOUSES.find(x=>x.key===key)||
       (key==='bovis-lyon'?{key,name:'Bovis Lyon'}:null);
     const archived=layout&&state.archivedFrenchWarehouses.some(w=>matchesFrenchWarehouse(w,layout));
-    button.classList.toggle('hidden',Boolean(archived));
+    const bovis=key.startsWith('bovis-');
+    const granted=layout&&state.warehouses.some(w=>w.country_code==='FR'&&matchesFrenchWarehouse(w,layout));
+    button.classList.toggle('hidden',Boolean(archived||(bovis&&!granted&&!canPreviewBovis())));
   }
   $('officeFranceHome').querySelectorAll('[data-fr-home-real]').forEach(el=>el.remove());
   for(const warehouse of state.warehouses.filter(w=>w.country_code==='FR')){
@@ -932,7 +934,7 @@ function openFranceHomeWarehouse(key){
   state.frExpanded=state.boxesExpanded?key:null;
   state.bovisExpanded=false;
   if(matching)selectView('stocks',matching.id);
-  else if(state.user?.role==='ADMIN'&&String(state.user?.nickname||'').trim().toUpperCase()==='JJ')
+  else if(layout.key.startsWith('bovis-')?canPreviewBovis():belTestOwner())
     showOfficePreview('warehouse',layout.key,layout.name);
 }
 function officeMenuIcon(view){
@@ -954,6 +956,9 @@ function officeMenuIcon(view){
   return '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" '+
     'stroke="currentColor" stroke-width="1.7" stroke-linecap="round" '+
     'stroke-linejoin="round" aria-hidden="true">'+paths[view]+'</svg>';
+}
+function canPreviewBovis(){
+  return Boolean(state.user?.markets?.FR&&(belTestOwner()||state.user?.features?.bovis===true));
 }
 function renderMenu(){
   window.GPBSOfficeStickyNotes?.onViewChange();
@@ -1190,6 +1195,12 @@ function renderMenu(){
         warehouse.id);
     }
   }
+  if(!canPreviewFrance&&canPreviewBovis()){
+    for(const location of FR_LAYOUT_WAREHOUSES.filter(x=>x.key.startsWith('bovis-'))){
+      if(fr.some(w=>matchesFrenchWarehouse(w,location))||state.archivedFrenchWarehouses.some(w=>matchesFrenchWarehouse(w,location)))continue;
+      pushFrench(location.name,location.key);
+    }
+  }
   if(boxItems.length)frItems.push(boxesMenu(boxItems));
   if(bovisItems.length)frItems.push(bovisMenu(bovisItems));
   const hasFrance=Boolean(state.user?.markets?.FR);
@@ -1263,6 +1274,7 @@ function renderMenu(){
   }
 }
 function showOfficePreview(type,key,label,warehouseContext=null){
+  if(type==='warehouse'&&String(key).startsWith('bovis-')&&!canPreviewBovis())return;
   resetInlinePart();
   if(type==='operation'&&warehouseContext?.warehouseKey==='belleville'&&['pz','wz'].includes(key))window.GPBSBellevilleDocsDemo?.resetSort();
   if(type==='warehouse'){
@@ -1404,6 +1416,7 @@ function drawBovisOverview(){
       '</tbody></table></div></section></div>';
 }
 function showBovisOverview(){
+  if(!canPreviewBovis()&&!state.warehouses.some(w=>w.country_code==='FR'&&isBovisWarehouse(w.name)))return;
   // Click of Bovis opens this layout only. No server requests or state changes.
   ++state.requestId;
   state.view='bovisOverview';
@@ -5127,12 +5140,13 @@ async function render({silent=false}={}){
     const isBox=state.preview.key==='toulouse'||state.preview.key==='paris';
     const boxId=state.preview.key==='toulouse'?'FR-TOULOUSE':
       state.preview.key==='paris'?'FR-PARIS':null;
-    const cacheKey=isBox?'FR-BOX-'+boxId:'FR-COMMON-CATALOG';
+    const bovis=isBovisStock();
+    const cacheKey=isBox?'FR-BOX-'+boxId:bovis?'FR-BOVIS-CATALOG':'FR-COMMON-CATALOG';
     try{
       if(!freshPartsCache(cacheKey)){
         if(!silent)setLoading();
         const response=isBox?await api('frBoxCatalog',{warehouse:boxId}):
-          await api('frCatalog');
+          await api(bovis?'bovisCatalog':'frCatalog');
         if(ticket!==state.requestId)return;
         putPartsCache(cacheKey,response.parts||[]);
       }
@@ -5345,7 +5359,7 @@ async function openPart(id){
     const warehouse=state.warehouse;
     const virtualFrench=state.preview?.type==='warehouse';
     const payload=virtualFrench
-      ?await api('frCatalog',{part:id})
+      ?await api(isBovisStock()?'bovisCatalog':'frCatalog',{part:id})
       :await api('part',{warehouse,part:id});
     if(!active())return;
     const p=payload.part;
@@ -5367,7 +5381,7 @@ async function openPart(id){
     const amount=p.quantity;
     const uploadedPhoto=Boolean(Number(p.has_photo));
     const photoSrc=virtualFrench
-      ?'/api/office?view=frCatalogPhoto&part='+encodeURIComponent(p.id)
+      ?'/api/office?view='+(isBovisStock()?'bovisCatalogPhoto':'frCatalogPhoto')+'&part='+encodeURIComponent(p.id)
       :'/api/office?view=partPhoto&warehouse='+encodeURIComponent(warehouse)+
         '&part='+encodeURIComponent(p.id);
     const photo=uploadedPhoto
