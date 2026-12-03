@@ -10580,3 +10580,7 @@ button.office-column-sort.is-icon-only{display:inline-flex;width:16px;max-width:
 @media print{#officeStickyButton,#officeStickyDialog{display:none!important}}
 
 @media(max-width:480px){#officeStickyList{grid-template-columns:minmax(0,1fr)} }
+
+/* Linked route receipt: highlight the exact document without changing its layout. */
+.app .table > tbody > tr.linked-document-focus:not(.warning-row) > td{background:#edf4fa}
+.app .table > tbody > tr.linked-document-focus > td:first-child{box-shadow:inset 3px 0 #527fab}
