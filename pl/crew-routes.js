@@ -361,6 +361,26 @@
     wrap.append(minus,count,plus);update();return wrap;
   }
   function reportDateBlocked(route){return route?.canFinishOnDate===false;}
+  function reportBlockMessage(route){
+    const messages=[];
+    if(reportDateBlocked(route))messages.push('Zakończenie trasy będzie możliwe dopiero od daty jej rozpoczęcia: '+dateLabel(route.routeDate)+'.');
+    if(route?.requiresOfficeReview)messages.push('Przed zakończeniem trasy biuro musi wyjaśnić niezgodności przy odbiorze części.');
+    return messages.join('\n');
+  }
+  function updateReportBlockNotice(route,finalStep=true){
+    let notice=reportForm.querySelector('#plCrewReportBlockNotice');
+    if(!notice){
+      notice=el('p','crew-pickup-update-notice');notice.id='plCrewReportBlockNotice';
+      notice.setAttribute('role','status');notice.setAttribute('aria-live','polite');
+      reportButton.before(notice);
+    }
+    const message=finalStep?reportBlockMessage(route):'';
+    notice.textContent=message;notice.hidden=!message;
+  }
+  function updateFinalReportBlock(route){
+    updateReportBlockNotice(route);
+    reportButton.disabled=Boolean(route?.requiresOfficeReview)||reportDateBlocked(route);
+  }
   function updateLocationProgress(){
     const r=locationReport;if(!r)return;
     const n=r.items.filter(g=>g.done).length;
@@ -377,10 +397,11 @@
     heading.querySelector('strong').textContent=locationStep?'ROZLICZENIE LOKALIZACJI':'ROZLICZENIE ZWROTÓW';
     heading.querySelector('small').textContent=locationStep?'Potwierdź faktyczne zużycie na każdej lokalizacji.':'Wskaż miejsce zwrotu pozostałych części.';
     commentBox.hidden=locationStep;
-    if(r.data.route.requiresOfficeReview){
+    if(locationStep&&r.data.route.requiresOfficeReview){
       reportLines.append(el('p','crew-pickup-update-notice','Biuro musi najpierw wyjaśnić rozbieżności w odbiorze. Możesz przygotować szkic raportu.'));
     }
     if(locationStep){
+      updateReportBlockNotice(r.data.route,false);
       reportButton.textContent='Przejdź do rozliczenia zwrotów';
       reportLines.append(el('div','crew-location-progress'));
       for(const g of r.items){
@@ -419,7 +440,7 @@
       updateLocationProgress();
     }else{
       reportButton.textContent='Zakończ trasę';
-      reportButton.disabled=Boolean(r.data.route.requiresOfficeReview)||reportDateBlocked(r.data.route);
+      updateFinalReportBlock(r.data.route);
       const backTo=el('button','btn btn-outline crew-location-confirm','← Wróć do lokalizacji');backTo.type='button';
       backTo.addEventListener('click',()=>{if(!busy){r.step='locations';renderLocationReport();}});
       reportLines.append(backTo);
@@ -468,7 +489,7 @@
     reportForm.querySelector('.crew-report-comment').hidden=false;
     reportButton.hidden=false;
     reportButton.textContent='Zdaj raport z wykorzystanych części';
-    reportButton.disabled=reportDateBlocked(data.route);
+    updateFinalReportBlock(data.route);
     reportLines.replaceChildren();
     reportComment.value='';
     routeScreen.classList.add('is-report');
@@ -774,8 +795,8 @@
       usage=locationReportPayload(locationReport);
       if(!usage){error('Sprawdź ilości i wybierz miejsce dla każdej pozostałej części.');return;}
     }
-    if(reportDateBlocked(current.route)){
-      reportButton.disabled=true;return;
+    if(reportDateBlocked(current.route)||current.route.requiresOfficeReview){
+      updateFinalReportBlock(current.route);return;
     }
     const fields=[...reportLines.querySelectorAll('[data-field]')];
     const lines=usage?usage.lines:payload(fields);
@@ -825,7 +846,7 @@
       }
       error(e.message);
     }
-    finally{busy=false;reportButton.disabled=reportDateBlocked(current?.route);}
+    finally{busy=false;updateFinalReportBlock(current?.route);}
   }
   back.addEventListener('click',goBack);
   more.addEventListener('click',()=>loadHistory(false));
