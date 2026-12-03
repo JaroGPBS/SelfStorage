@@ -12,18 +12,26 @@ window.GPBSOfficeHelp={
         "items": [
           "Dokumenty wydania z InPost trafiają do biura w Tychach. Pracownik wprowadza dane trasy, lokalizacje, moduły i części (ręcznie lub z pomocą odczytu zdjęcia dokumentu), sprawdza poprawność danych i przypisuje trasę do ekipy.",
           "Ekipa w aplikacji mobilnej potwierdza rzeczywisty odbiór części i zgłasza ewentualne rozbieżności. Biuro weryfikuje zgłoszone ilości.",
-          "Po wykonaniu trasy ekipa rozlicza wykorzystane części oraz pozostałe ilości, wskazując zwrot do InPost lub magazynu Tychy.",
+          "Po wykonaniu trasy ekipa rozlicza wykorzystane części oraz pozostałe ilości, wskazując zwrot do InPost, magazynu Tychy lub pozostawienie na samochodzie.",
           "Zwrot do InPost zatwierdza biuro. Zwrot do Tychów przyjmuje magazynier w aplikacji mobilnej, określając ilości OK i NOK. Zatwierdzenie aktualizuje stan magazynowy i tworzy dokument PZ.",
           "Niezależne dostawy i wydania magazynu Tychy są rejestrowane przez magazyniera jako PZ i WZ."
         ]
       },
       {
         "title": "Kontrola i bilans",
-        "text": "Office umożliwia kontrolę aktualnych i zakończonych tras, przyjęć, wydań, inwentaryzacji oraz stanów magazynowych. Bilans pokazuje ilości wydane, wykorzystane, zwrócone i pozostające w trasach oraz porównuje oczekiwany stan magazynu Tychy ze stanem zapisanym w ewidencji. Rozbieżności można analizować na podstawie powiązanych dokumentów i historii tras."
+        "text": "Office umożliwia kontrolę aktualnych i zakończonych tras, przyjęć, wydań, inwentaryzacji oraz stanów magazynowych. Bilans pokazuje ilości wydane, wykorzystane, zwrócone, pozostające w trasach i na samochodach oraz porównuje oczekiwany stan magazynu Tychy ze stanem zapisanym w ewidencji. Rozbieżności można analizować na podstawie powiązanych dokumentów i historii tras."
       },
       {
         "title": "Współpraca aplikacji",
         "text": "Biuro obsługuje dokumenty i kontroluje rozliczenia, ekipy potwierdzają odbiór i rozliczają trasy, a magazynier rejestruje rzeczywiste ruchy magazynowe. Zatwierdzone operacje trafiają do wspólnej bazy danych. Przycisk Synchronizuj pozwala pobrać aktualne dane do Office."
+      },
+      {
+        "title": "Pozostałości na samochodach",
+        "items": [
+          "Ekipa może także pozostawić niewykorzystane części na samochodzie, wskazując „Samochód” w raporcie końcowym. W Stanach samochodowych → Trasy są widoczne rzeczywiste pozostałości każdej ekipy.",
+          "Zwykłe PZ od dokładnego symbolu ekipy w Tychach automatycznie rozlicza jej pozostałości, do wysokości stanu danej części. PZ od InPost lub innego dostawcy nie zmniejsza samochodu. Bilans rozróżnia części w trasach i na samochodach.",
+          "Nie należy mylić ewidencji pozostałości tras z demonstracyjnymi widokami Ekipy, Zestawienie zbiorcze i Transfery."
+        ]
       }
     ]
   },
@@ -580,6 +588,15 @@ window.GPBSOfficeHelp={
       {
         "title": "Dane i synchronizacja",
         "text": "Kolumna „Na samochodach” w bilansie sumuje pozostałości wszystkich ekip. Przełączanie ekip odbywa się lokalnie. Użyj przycisku Synchronizuj, aby pobrać nowe raporty i przyjęcia. Zakładka nie obejmuje wyposażenia ani zużycia serwisowego, transferów i inwentaryzacji samochodów."
+      },
+      {
+        "title": "Obieg danych i kontrola",
+        "items": [
+          "Biuro tworzy trasę i przypisuje ekipę. Ekipa potwierdza odbiór, a po zakończeniu zgłasza zużycie oraz pozostałości z miejscem „Samochód”. Ilości z prawidłowo zakończonych tras są sumowane według symbolu ekipy i części.",
+          "Wybierz ekipę, aby zobaczyć tylko jej pozostałości. Jeżeli wszystko zostało rozliczone, lista części jest pusta. Łączna suma wszystkich ekip trafia do bilansu.",
+          "Późniejsze PZ od dokładnego symbolu ekipy rozlicza tylko wcześniejsze pozostałości. Nie zmienia pierwotnego raportu trasy. Nie można odliczyć więcej niż aktualna ilość; nie powstaje stan ujemny.",
+          "Zakładka nie jest pełnym magazynem samochodowym: nie uwzględnia zużycia serwisowego, zaopatrzenia przez WZ, transferów ani inwentaryzacji samochodu. Pozostałe trzy widoki samochodowe są demonstracyjne."
+        ]
       }
     ]
   },
@@ -603,6 +620,22 @@ window.GPBSOfficeHelp={
       {
         "title": "Wpływ na bilans",
         "text": "Rozliczona ilość zmniejsza stan samochodowy i nie jest ponownie liczona jako nowa dostawa. Nadwyżka przyjęcia jest zwykłą dostawą. Cała PZ zwiększa stan Tychów. Po synchronizacji Office pokazuje aktualny bilans i pozostałości ekip."
+      },
+      {
+        "title": "Obieg dokumentu PZ",
+        "items": [
+          "Przy zwykłej dostawie magazynier wybiera magazyn, wpisuje dostawcę lub ekipę, rejestrację i rzeczywiste ilości OK/NOK. Zatwierdzenie tworzy dokument i zwiększa stan odpowiedniej klasy części. Samo otwarcie lub wydruk PZ nie zmienia stanu.",
+          "Jeżeli przyjmuje zwrot z konkretnej trasy, wybiera ją w mobilnym mechanizmie zwrotów. Przyjęcie jest powiązane z pozycjami trasy i może być częściowe. Dopiero całkowite przyjęcie zgłoszonego zwrotu zamyka tę część rozliczenia.",
+          "Lista rozróżnia typ „Dostawa” i „Zwrot z trasy”. Zwykłe PZ od ekipy, które rozlicza samochód, nadal jest widoczne jako „Dostawa”; pomniejszenie auta oblicza się w bilansie."
+        ]
+      },
+      {
+        "title": "Przeglądanie PZ i komentarze",
+        "items": [
+          "W tabeli widoczna jest data, tydzień, numer trasy (jeśli powiązana), dostawca/ekipa, typ przyjęcia i magazynier. „Szczegóły” pokazują indeksy MG, nazwy, ilości, OK/NOK i komentarz magazyniera.",
+          "Można dopisać komentarz do PZ z Office; zapisuje on autora i czas, nie zmienia pozycji przyjęcia. „Wydrukuj PZ” generuje dokument na podstawie zapisanych danych. Gdy w wizycie było również wydanie, dostępny jest link do WZ.",
+          "W historii lub aktualnych trasach przy powiązanym przyjęciu „Zobacz PZ” otwiera konkretną PZ w Tychach."
+        ]
       }
     ]
   },
@@ -627,6 +660,301 @@ window.GPBSOfficeHelp={
       {
         "title": "Synchronizacja i archiwum",
         "text": "Szczegóły ekip znajdują się w Stany samochodowe → Trasy. Aby pobrać aktualne dane, użyj synchronizacji. Zapisane wcześniej archiwa bilansu pozostają bez zmian; brak kolumny z danymi samochodowymi w starym zapisie nie oznacza zera."
+      },
+      {
+        "title": "Jak czytać kolumny bilansu",
+        "items": [
+          "Indeks GPBS i nazwa identyfikują część. Powiązanie z magazynem wymaga jednoznacznego indeksu lub powiązania z przyjęciem z trasy. Brak powiązania oznacza brak wiarygodnego porównania, a nie stan zerowy.",
+          "Pobrano z InPost: suma ilości z tras, według zweryfikowanej lub potwierdzonej ilości, a przed potwierdzeniem według dokumentu. Dostawy: zwykłe przyjęcia Tychy, bez bezpośrednio powiązanych zwrotów tras i bez części rozliczonej z samochodu.",
+          "Wykorzystano: ilości zużyte w zakończonych trasach. Zwrot InPost: ilości zwrotów zatwierdzonych przez biuro. W trasach: nierozliczone ilości, także oczekujące na zwrot. Liczba w nawiasie to część tej ilości oczekująca na potwierdzenie odbioru, a nie dodatkowa ilość.",
+          "Na samochodach: pozostałości zakończonych tras po rozliczeniu późniejszych PZ od ekip. Wydano z Tychów: rzeczywiste WZ z magazynu. Stan oczekiwany: stan początkowy + pobrano z InPost + dostawy − wykorzystano − zwrot InPost − w trasach − na samochodach − wydano z Tychów.",
+          "Stan Tychy: aktualna suma OK i NOK. Różnica = stan Tychy minus stan oczekiwany. Pierwsza inwentaryzacja wcześniej nieustalonego stanu jest liczona jako stan początkowy; późniejsza korekta nie kasuje rozbieżności."
+        ]
+      },
+      {
+        "title": "Wyjaśnianie i eksport",
+        "items": [
+          "Przy rozbieżności przycisk „Wyjaśnij” pozwala przejść do ruchów konkretnej części w PZ/WZ i powiązanych tras. Nie jest to automatyczna korekta ilości.",
+          "Bilans obejmuje ruchy od początku zapisanej ewidencji do dnia obliczenia, nie tylko bieżący tydzień. Wybór archiwum pokazuje niezmienny zapis miesięczny, jeżeli został utworzony. W trybie prezentacji administrator może zapisać próbny bilans miesiąca.",
+          "Eksport PDF lub Excel zawiera kolumny bilansu, w tym „Na samochodach”. Nie zapisuje zmian stanów."
+        ]
+      }
+    ]
+  },
+  "plRoutesList": {
+    "title": "Aktualne trasy — Polska",
+    "sections": [
+      {
+        "title": "Przeznaczenie zakładki",
+        "text": "Bieżąca kontrola dokumentów wydania części z InPost oraz ich obiegu między biurem, ekipą montażową i magazynem Tychy. Lista obejmuje trasy oczekujące na odbiór, wymagające weryfikacji, realizowane i zakończone, ale jeszcze nierozliczone."
+      },
+      {
+        "title": "1. Dokumenty i wprowadzenie trasy przez biuro",
+        "items": [
+          "Biuro otrzymuje dokument wydania z InPost i dodaje trasę. Wprowadza numer, datę, symbol ekipy oraz wykaz części i ilości. Jeżeli dokument zawiera lokalizacje, można przygotować plan części według lokalizacji oraz zestawienie zbiorcze.",
+          "Dane można wpisać ręcznie lub odczytać ze zdjęcia dokumentu przy pomocy AI. Przed zapisaniem porównaj odczyt ze zdjęciem, sprawdź nazwy, indeksy, ilości i przypisanie do lokalizacji. Nie traktuj OCR jako bezbłędnego źródła.",
+          "Po zatwierdzeniu trasa trafia do D1; zdjęcie dokumentu, jeżeli dodano, jest zapisywane w R2. Jeżeli zapis zdjęcia nie powiedzie się po zapisaniu trasy, ponów samo dodawanie zdjęcia, a nie tworzenie trasy.",
+          "Trasa oczekuje na potwierdzenie. Edycja danych i załącznika jest możliwa tylko przed potwierdzeniem jakiejkolwiek pozycji przez ekipę."
+        ]
+      },
+      {
+        "title": "2. Odbiór części przez ekipę",
+        "items": [
+          "Przypisana ekipa widzi trasę po zalogowaniu i pobraniu danych na telefonie. Nie jest to osobne potwierdzone powiadomienie push; trasa jest dostępna na liście w aplikacji mobilnej.",
+          "Ekipa porównuje rzeczywiście odebrane części z dokumentem i potwierdza ilości każdej pozycji. Może dodać komentarz. Zgodne ilości dają status „Potwierdzony odbiór” bez dodatkowej ręcznej akceptacji biura.",
+          "Przy różnicy system oznacza trasę „Do weryfikacji – niezgodność”. Biuro otwiera szczegóły, wyjaśnia różnice, wpisuje ostateczne ilości każdej niezgodnej pozycji i komentarz (minimum 15 znaków). Pierwotne ilości wydane, zgłoszone przez ekipę i zweryfikowane pozostają w historii.",
+          "Przed raportem końcowym wszystkie pozycje muszą być potwierdzone, a rozbieżności zweryfikowane. Nie można zakończyć trasy przed datą jej wydania."
+        ]
+      },
+      {
+        "title": "3. Realizacja i raport końcowy",
+        "items": [
+          "Po montażu ekipa wskazuje zużyte i pozostałe części. Jeżeli zapisano plan lokalizacji, rozlicza zużycie według lokalizacji, a potem pozostałości całej trasy. Można uwzględnić część z trasy wykorzystaną w innej lokalizacji.",
+          "Dla pozostałych części wybiera Magazyn Tychy, InPost lub Samochód. Suma wykorzystanych i pozostałych sztuk musi odpowiadać rzeczywiście potwierdzonej lub zweryfikowanej ilości. Zapisany raport nie jest kolejnym wydaniem magazynowym.",
+          "Po zapisaniu raportu trasa może wymagać rozliczenia zwrotów. Zwrot do Tychów przyjmuje magazynier w aplikacji mobilnej jako zwrot konkretnej trasy, z podziałem OK/NOK; system tworzy powiązane PZ. Przy częściowym przyjęciu trasa nadal czeka na brakującą ilość.",
+          "Zwrot do InPost lub pozostawienie na samochodzie zatwierdza biuro w szczegółach trasy. Po zakończeniu i pełnym rozliczeniu trasa znika z aktualnych i przechodzi do historii. Części zadeklarowane na samochodzie są ujmowane w jego ewidencji już po poprawnym raporcie końcowym; nie czekają na zatwierdzenie zwrotu przez biuro."
+        ]
+      },
+      {
+        "title": "4. Lista i szczegóły",
+        "items": [
+          "Tabela zawiera tydzień ISO, trasę, ekipę, datę, liczbę pozycji, status i autora. Nagłówki pozwalają sortować wczytane trasy lokalnie. Gwiazdka oznacza dane prezentacyjne.",
+          "Szczegóły pokazują wydane, potwierdzone i ewentualnie zweryfikowane ilości, a po zakończeniu wykorzystane, zwrócone i miejsce zwrotu. Kreska oznacza brak danych, nie zero.",
+          "Jeżeli dostępny jest plan lokalizacji, widoczne jest rozbicie wydania i zużycia według lokalizacji oraz suma całej trasy. Komentarze, historia edycji, weryfikacje i zatwierdzenia są widoczne zależnie od zapisanych danych. „Zobacz PZ” otwiera powiązany dokument.",
+          "Eksport karty trasy do PDF/Excel zawiera zestawienie zbiorcze części; obecnie nie zawiera pełnego rozbicia zużycia według lokalizacji ani zdjęć dokumentów."
+        ]
+      },
+      {
+        "title": "Dane, uprawnienia i synchronizacja",
+        "text": "Tworzenie i korekty tras są przeznaczone dla uprawnionych osób biura (administrator, kierownik, koordynator). Ekipa ma dostęp do własnych tras. Operacje zatwierdzane zapisują dane w D1; samo przeglądanie i sortowanie nie zmienia stanów. Aktualne dane pobieraj przy synchronizacji Office. Dane prezentacyjne nie są rzeczywistą ewidencją produkcyjną."
+      }
+    ]
+  },
+  "plRoutesHistory": {
+    "title": "Historia tras — Polska",
+    "sections": [
+      {
+        "title": "Przeznaczenie zakładki",
+        "text": "Archiwum tras zakończonych i rozliczonych, przeznaczone do sprawdzania pobrań, zużycia, zwrotów, rozbieżności i historii pracy ekip."
+      },
+      {
+        "title": "Kiedy trasa trafia do historii",
+        "items": [
+          "Standardowo ekipa musi zakończyć raport, wszystkie pozycje muszą być potwierdzone, rozbieżności wyjaśnione, a zgłoszone zwroty rozliczone w całości.",
+          "Zwrot Tychy wymaga powiązanego przyjęcia PZ; InPost i pozostawienie na samochodzie wymagają zatwierdzenia zwrotu przez biuro. Brakująca ilość utrzymuje trasę w aktualnych.",
+          "W kodzie istnieje wyjątek archiwalny dla tras z tygodnia 45 (2–8 listopada 2026), jeżeli nie mają oczekujących zwrotów. To wyjątek dla wcześniejszych danych, nie ogólna reguła."
+        ]
+      },
+      {
+        "title": "Przeglądanie i kontrola",
+        "items": [
+          "Trasy są pogrupowane według tygodnia ISO i roku. Rozwiń tydzień, następnie „Szczegóły”. Sprawdź ilości wydane, potwierdzone, po weryfikacji, wykorzystane, zwrócone i miejsce zwrotu.",
+          "Jeżeli raport zawiera dane lokalizacji, można zobaczyć zużycie według lokalizacji obok sumy całej trasy. Kreska oznacza brak zapisanej informacji.",
+          "Historia operacji i komentarzy pokazuje dostępne zapisy zmian, weryfikacji, zatwierdzeń oraz PZ z Tychów. „Zobacz PZ” przechodzi do konkretnego przyjęcia.",
+          "Eksport PDF/Excel przedstawia zbiorczą kartę rozliczenia bez pełnego rozbicia zużycia na lokalizacje. Nie zmienia zapisanej trasy."
+        ]
+      },
+      {
+        "title": "Powiązanie ze stanami i bilansem",
+        "text": "Historia zachowuje pierwotne rozliczenie trasy. Późniejsze zwykłe przyjęcie od ekipy może pomniejszyć jej stan samochodowy bez zmiany raportu historycznej trasy. Bilans bieżący uwzględnia ten ruch. Synchronizuj Office, aby zobaczyć aktualne dane."
+      }
+    ]
+  },
+  "tychyStockParts": {
+    "title": "Stany magazynowe — Części — Tychy",
+    "sections": [
+      {
+        "title": "Przeznaczenie zakładki",
+        "text": "Bieżący stan części pełnowartościowych (OK) w magazynie Tychy. To stan magazynowy, a nie ilości pobrane na trasach ani pozostałości na samochodach."
+      },
+      {
+        "title": "Tabela i karta części",
+        "items": [
+          "Tabela pokazuje indeks SAP, nazwę oraz stan. Zero oznacza ustalony brak sztuk; kreska oznacza nieustalony stan lub brak danych. Wyszukiwanie po SAP i nazwie oraz sortowanie odbywają się na wczytanych danych.",
+          "Kliknij część, aby otworzyć kartę po prawej. Zobaczysz indeks GPBS/MG, zdjęcie, stan, ostatnią dostawę i inwentaryzację, jeżeli dane są dostępne. Zdjęcie można powiększyć.",
+          "Przycisk drukowania etykiety przekazuje część do modułu etykiet. Puste pola dotyczące zamawiania lub minimum nie oznaczają skonfigurowanego automatycznego zamawiania."
+        ]
+      },
+      {
+        "title": "Skąd pochodzą ilości",
+        "items": [
+          "Stan rośnie po zatwierdzonych PZ OK, maleje po WZ OK, a zatwierdzona inwentaryzacja ustala rzeczywiście policzone ilości. NOK jest osobnym stanem.",
+          "Części zadeklarowane do zwrotu z trasy nie zwiększają stanu Tychów do chwili rzeczywistego przyjęcia przez magazyniera. Przyjęcie od ekipy może równocześnie rozliczyć stan jej samochodu.",
+          "Dodanie części do katalogu nie jest przyjęciem magazynowym. Używaj istniejących indeksów; różne nazwy bez powiązania katalogowego mogą prowadzić do osobnych pozycji."
+        ]
+      },
+      {
+        "title": "Dane i synchronizacja",
+        "text": "Przeglądanie, sortowanie i wyszukiwanie nie zmieniają ewidencji. Karta części i zdjęcie mogą wymagać dodatkowego odczytu. Dane korzystają z pamięci podręcznej Office; po operacjach z innego urządzenia użyj Synchronizuj."
+      }
+    ]
+  },
+  "tychyStockNok": {
+    "title": "Stany magazynowe — Części niekompletne — Tychy",
+    "sections": [
+      {
+        "title": "Przeznaczenie zakładki",
+        "text": "Oddzielna ewidencja części uszkodzonych lub niekompletnych (NOK). Nie jest to ewidencja poszczególnych brakujących podzespołów ani zleceń napraw."
+      },
+      {
+        "title": "Jak działa stan NOK",
+        "items": [
+          "Magazynier przy przyjęciu lub zwrocie trasy określa, które ilości są OK i które NOK. Przyjęte NOK zwiększają odrębny stan, a nie stan części OK. Wydanie NOK obniża jego stan.",
+          "Lista pokazuje indeks SAP, nazwę i stan NOK. Można wyszukiwać i sortować załadowane dane. Sama lista nie zmienia stanu ani statusu części.",
+          "Bilans tras porównuje łączny stan Tychów OK + NOK. Późniejszy zwrot części z samochodu rozlicza ilość niezależnie od tego, czy przyjęto ją jako OK czy NOK."
+        ]
+      },
+      {
+        "title": "Dane i synchronizacja",
+        "text": "Stan NOK pochodzi z D1. Przełączanie, wyszukiwanie i sortowanie nie zapisują operacji magazynowych. Użyj synchronizacji po nowych PZ lub WZ."
+      }
+    ]
+  },
+  "tychyIssues": {
+    "title": "Wydania (WZ) — Tychy",
+    "sections": [
+      {
+        "title": "Przeznaczenie zakładki",
+        "text": "Historia rzeczywistych wydań części z magazynu Tychy. Nie należy mylić WZ Tychy z dokumentem wydania InPost, na podstawie którego biuro tworzy trasę."
+      },
+      {
+        "title": "Obieg wydania",
+        "items": [
+          "Magazynier w aplikacji mobilnej podaje odbiorcę, rejestrację, części, ilości i status OK/NOK. Sprawdza podsumowanie i zatwierdza operację. System zapisuje dokument oraz zmiany stanów zbiorczo.",
+          "Jeżeli w jednej wizycie wykonano PZ i WZ, system zachowuje oba kierunki ruchu; w szczegółach można przejść do powiązanego przyjęcia.",
+          "Wydanie zmniejsza stan odpowiedniej klasy OK/NOK. W przypadku dopuszczonego i potwierdzonego wydania ponad dostępny stan dokument może wskazywać niedobór; nie należy traktować tego jako prawidłowego fizycznego zapasu."
+        ]
+      },
+      {
+        "title": "Przeglądanie dokumentów",
+        "items": [
+          "Lista zawiera datę, tydzień, odbiorcę i wydającego. Rozwiń pozycje, aby zobaczyć części, ilości oraz zapisany komentarz. Wyszukiwanie pozwala znaleźć dokumenty po danych odbiorcy lub części.",
+          "„Wydrukuj WZ” przygotowuje dokument na podstawie zapisanych danych. Sam wydruk nie powoduje ponownego wydania.",
+          "W bilansie ilości trafiają do kolumny „Wydano z Tychów” i zmniejszają oczekiwany stan magazynu. WZ nie jest obecnie automatycznym zaopatrzeniem samochodu w ewidencji pozostałości z tras."
+        ]
+      },
+      {
+        "title": "Dane i synchronizacja",
+        "text": "Office służy do kontroli zapisanych wydań. Rzeczywiste ruchy wykonuje magazynier. Szczegóły pobierane są w razie potrzeby i korzystają z pamięci podręcznej; użyj Synchronizuj, aby pobrać nowe dokumenty."
+      }
+    ]
+  },
+  "tychyInventories": {
+    "title": "Inwentaryzacje — Tychy",
+    "sections": [
+      {
+        "title": "Przeznaczenie zakładki",
+        "text": "Historia zatwierdzonych inwentaryzacji magazynowych oraz porównanie ilości przed liczeniem i po nim. Służy do kontroli rzeczywistego stanu i wykrywania rozbieżności."
+      },
+      {
+        "title": "Obieg inwentaryzacji",
+        "items": [
+          "Magazynier rozpoczyna inwentaryzację w aplikacji mobilnej, wybiera lub skanuje części i wpisuje policzone ilości. Robocze dane nie są zatwierdzonym stanem magazynu.",
+          "Po sprawdzeniu i zatwierdzeniu cała inwentaryzacja jest zapisywana zbiorczo. System zachowuje stan przed i po oraz aktualizuje ewidencję. W przypadku zmiany danych w trakcie operacji może wymagać ponownego sprawdzenia.",
+          "Pierwsze ustalenie nieznanej ilości tworzy stan początkowy danej części. Kreska w polu „Przed” nie oznacza zera. Późniejsze korekty inwentaryzacyjne nie usuwają automatycznie rozbieżności w bilansie tras."
+        ]
+      },
+      {
+        "title": "Raport w Office",
+        "items": [
+          "Tabela zawiera datę, tydzień, osobę liczącą oraz liczbę pozycji. Wybierz „bilans”, aby zobaczyć indeks SAP, nazwę, stan przed, po i różnicę.",
+          "Filtry Dodatnie (+) i Ujemne (−) pozwalają pokazać tylko wybrane odchylenia. Bez filtrów widoczna jest pełna załadowana lista raportu.",
+          "To historia magazynu, nie inwentaryzacja samochodów. Nie modyfikuj stanów przez sam podgląd raportu."
+        ]
+      },
+      {
+        "title": "Dane i synchronizacja",
+        "text": "Lista i rozwijane raporty pochodzą z D1. Filtrowanie wczytanych raportów jest lokalne. Nowe zatwierdzone inwentaryzacje pobierzesz po synchronizacji."
+      }
+    ]
+  },
+  "tychyLabels": {
+    "title": "Druk etykiet — Tychy",
+    "sections": [
+      {
+        "title": "Przeznaczenie zakładki",
+        "text": "Przygotowanie etykiet części z kodem QR i indeksem GPBS/MG do oznaczania części lub miejsc magazynowych. Wydruk nie jest ruchem magazynowym."
+      },
+      {
+        "title": "Wybór i przygotowanie",
+        "items": [
+          "Wybierz magazyn, wyszukaj po nazwie, GPBS/MG lub SAP. Lista pokazuje ostatnią zarejestrowaną datę wydruku. Część bez prawidłowego indeksu MG nie może zostać dodana do kolejki.",
+          "Kliknij „Dodaj +”, ustaw liczbę kopii przyciskami +/− albo usuń pozycję z kolejki. Liczniki pokazują liczbę etykiet i kartek A4. Zmiana magazynu czyści kolejkę.",
+          "Etykietę można również dodać z karty części w stanach magazynowych. Kolejka i wyszukiwanie działają lokalnie."
+        ]
+      },
+      {
+        "title": "Drukowanie",
+        "items": [
+          "Druk generuje maksymalnie 200 etykiet jednorazowo, po dwie na kartce A4 w orientacji pionowej. Przy nieparzystej liczbie ostatnie miejsce pozostaje puste.",
+          "Sprawdź podgląd, kod QR i zdjęcie, jeśli dostępne. Ustaw A4 pionowo, właściwą skalę i wyłącz dodatkowe nagłówki i stopki przeglądarki.",
+          "Po zamknięciu systemowego okna drukowania aplikacja zapisuje datę próby wydruku i odświeża listę. Przeglądarka nie potrafi potwierdzić, czy etykieta fizycznie wyszła z drukarki; anulowanie okna może również pozostawić datę próby."
+        ]
+      },
+      {
+        "title": "Dane i synchronizacja",
+        "text": "Zapis daty wydruku trafia do D1, ale nie zmienia ilości magazynowych. Dostęp zależy od uprawnienia do etykiet i magazynu."
+      }
+    ]
+  },
+  "plVehicleDetail": {
+    "title": "Stany samochodowe — Ekipy — Polska",
+    "sections": [
+      {
+        "title": "Przeznaczenie i aktualny etap",
+        "text": "Ten widok jest demonstracją docelowej ewidencji samochodów i wyposażenia. Nie pokazuje rzeczywistych stanów ekip z tras. Rzeczywiste pozostałości tras są w zakładce „Trasy”."
+      },
+      {
+        "title": "Elementy podglądu",
+        "items": [
+          "Wybór ekipy i tablicy, częstotliwość oraz ostatnia inwentaryzacja, indeksy części, stan minimalny, bieżący stan i kolumny historii inwentaryzacji.",
+          "Kliknij nagłówek inwentaryzacji, aby otworzyć przykładowy raport z ilościami, różnicami, ruchami i komentarzem, jeżeli są dostępne. Dane liczbowe są przykładowe; katalog może pochodzić z rzeczywistej listy części."
+        ]
+      },
+      {
+        "title": "Ograniczenia",
+        "text": "Nie ma wdrożonej ewidencji wyposażenia serwisowego, rzeczywistych inwentaryzacji samochodowych ani automatycznego połączenia tego widoku z bilansem. Operacje demonstracyjne nie zapisują ruchów do D1. Zakres rozwoju zależy od dalszych ustaleń procesu."
+      }
+    ]
+  },
+  "plVehicleSummary": {
+    "title": "Stany samochodowe — Zestawienie zbiorcze — Polska",
+    "sections": [
+      {
+        "title": "Przeznaczenie i aktualny etap",
+        "text": "Demonstracja przyszłego zestawienia wyposażenia wszystkich ekip, ułatwiająca porównanie stanów poszczególnych samochodów i sum części."
+      },
+      {
+        "title": "Jak czytać podgląd",
+        "items": [
+          "Wiersze reprezentują części, kolumny ekipy, a suma zestawia przykładowe ilości. Katalog może korzystać z rzeczywistych nazw i indeksów, ale ilości są fikcyjne.",
+          "Nie należy używać tego zestawienia do rozliczeń, zamówień ani decyzji o rzeczywistym zapasie. Rzeczywista łączna ilość pozostałości tras jest w kolumnie „Na samochodach” w bilansie."
+        ]
+      },
+      {
+        "title": "Ograniczenia",
+        "text": "Widok nie tworzy ruchów ani stanów w D1 i nie jest źródłem bilansu. Docelowe zestawienie serwisowe pozostaje do ustalenia."
+      }
+    ]
+  },
+  "plVehicleTransfers": {
+    "title": "Stany samochodowe — Transfery — Polska",
+    "sections": [
+      {
+        "title": "Przeznaczenie i aktualny etap",
+        "text": "Podgląd planowanego mechanizmu przekazywania części między ekipami. Wszystkie wyświetlane ruchy są fikcyjne."
+      },
+      {
+        "title": "Docelowy obieg i demonstracja",
+        "items": [
+          "Lista pokazuje ekipę przekazującą, odbierającą, części, ilości, czas, autora i status transferu.",
+          "Założenie docelowe: stan obu samochodów zmieni się dopiero po potwierdzeniu odbiorcy lub decyzji uprawnionej osoby. Przycisk zatwierdzenia w podglądzie zmienia tylko dane demonstracyjne w bieżącej sesji.",
+          "Obecnie nie ma rzeczywistych transferów między samochodami, zapisów D1 ani wpływu tych transferów na bilans. Nie jest to mechanizm zwrotu pozostałości na Tychy."
+        ]
+      },
+      {
+        "title": "Powiązanie z pozostałościami tras",
+        "text": "Rzeczywiste pozostałości można sprawdzić w „Trasy”. Zwykła PZ od konkretnej ekipy rozlicza samochód w tym widoku, a nie przez transfer demonstracyjny."
       }
     ]
   }
