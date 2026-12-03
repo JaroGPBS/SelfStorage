@@ -10608,3 +10608,24 @@ button.office-column-sort.is-icon-only{display:inline-flex;width:16px;max-width:
 .office-sticky-card-close{border:0;background:transparent;color:#4f4600;font-size:20px;line-height:1;width:24px;height:24px;padding:0}
 #officeStickyDialog .office-sticky-card p{font-size:14px;color:#252000}
 @media(max-width:600px){#officeStickyDialog{right:10px;bottom:10px}#officeStickyList{grid-template-columns:repeat(auto-fill,minmax(min(185px,100%),1fr));gap:20px;padding:10px}}
+
+/* Bovis overview only: restrained capacity dashboard, consistent 0–100% scale. */
+.app.view-bovis-overview .bovis-capacity-chart .bovis-chart-list{gap:7px;padding:14px 9px 10px;justify-content:flex-start;background:#fff}
+.app.view-bovis-overview .bovis-capacity-chart .bovis-chart-column{--util-color:#25865f;--util-deep:#18724d;--util-light:#4eac81;gap:4px;min-width:64px}
+.app.view-bovis-overview .bovis-capacity-chart .bovis-util-medium{--util-color:#ad7116;--util-deep:#b67b21;--util-light:#e9b65c}
+.app.view-bovis-overview .bovis-capacity-chart .bovis-util-high{--util-color:#b7494b;--util-deep:#b44448;--util-light:#df7779}
+.app.view-bovis-overview .bovis-capacity-chart .bovis-chart-reading{font-size:21px;line-height:1.15;font-weight:780;letter-spacing:-.04em;color:var(--util-color);font-variant-numeric:tabular-nums;margin:4px 0 2px}
+.app.view-bovis-overview .bovis-capacity-chart .bovis-chart-reading small{font-size:12px;letter-spacing:0;margin-left:1px}
+.app.view-bovis-overview .bovis-capacity-chart .bovis-chart-track{height:142px;width:68%;min-width:32px;max-width:48px;border:1px solid #dfe5eb;border-radius:8px;background:repeating-linear-gradient(to top,#dce3e9 0 1px,transparent 1px 25%),#edf1f5;box-shadow:inset 0 1px 3px #25354a0a;overflow:hidden}
+.app.view-bovis-overview .bovis-capacity-chart .bovis-chart-used{border-radius:5px 5px 0 0;background:linear-gradient(to top,var(--util-deep),var(--util-light));box-shadow:inset 0 1px 0 #ffffff35}
+.app.view-bovis-overview .bovis-capacity-chart .bovis-chart-percentages{gap:3px;margin-top:3px;font-size:10px}
+.app.view-bovis-overview .bovis-capacity-chart .bovis-chart-area-used{color:#405164;font-weight:750}
+.app.view-bovis-overview .bovis-capacity-chart .bovis-free-pct{color:#68798a;font-weight:500}
+.app.view-bovis-overview .bovis-capacity-chart .bovis-chart-legend{border-top:1px solid #edf0f3;padding:10px 8px;gap:7px 12px;justify-content:center;color:#596777}
+.app.view-bovis-overview .bovis-capacity-chart .bovis-chart-legend .bovis-legend-entry{display:inline-flex;align-items:center;gap:4px;width:auto;height:auto;border:0;border-radius:0;font-size:10px;white-space:nowrap}
+.app.view-bovis-overview .bovis-capacity-chart .bovis-legend-dot{width:9px;height:9px;display:inline-block;border-radius:3px;flex:none}
+.app.view-bovis-overview .bovis-capacity-chart .bovis-legend-low{background:#25865f}
+.app.view-bovis-overview .bovis-capacity-chart .bovis-legend-medium{background:#d39a3c}
+.app.view-bovis-overview .bovis-capacity-chart .bovis-legend-high{background:#c7595c}
+.app.view-bovis-overview .bovis-capacity-chart .bovis-legend-dot.bovis-legend-free{background:#edf1f5;border:1px solid #dce3e9;margin:0}
+@media(max-width:650px){.app.view-bovis-overview .bovis-capacity-chart .bovis-chart-track{height:112px}.app.view-bovis-overview .bovis-capacity-chart .bovis-chart-reading{font-size:19px}}
