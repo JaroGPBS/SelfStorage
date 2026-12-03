@@ -49,6 +49,7 @@
     monday.setUTCDate(monday.getUTCDate()-(monday.getUTCDay()+6)%7);
     return monday.toISOString().slice(0,10);
   }
+  window.readPlCurrentBalance=()=>cachedRouteRead('balance:'+routeCacheWeek(),async()=>jsonResponse(await fetch('/api/pl-route-balance',{credentials:'same-origin',cache:'no-store'})));
   const routeContext=()=>typeof window.getPlRoutesContext==='function'
     ?window.getPlRoutesContext():null;
   function errorMessage(message=''){
@@ -1442,14 +1443,14 @@
     const period=data.period||{};
     byId('plRoutesTable').innerHTML=balanceToolbar(data)+'<div class="pl-balance-scroll">'+balanceTable(data.parts||[],period)+'</div>';
     byId('plRouteBalanceExport').disabled=!(data.parts||[]).length;
-    byId('plRoutesListStatus').textContent=(data.archive?'Archiwum · ':'Bilans na ')+balanceDate(period.asOf)+(period.firstDocumentDate?' · Pierwsza trasa: '+balanceDate(period.firstDocumentDate):'')+' · OK + NOK · W trasach: wszystkie nierozliczone ilości.'+
+    byId('plRoutesListStatus').textContent=(data.archive?'Archiwum · ':'Bilans na ')+balanceDate(period.asOf)+(period.firstDocumentDate?' · Pierwsza trasa: '+balanceDate(period.firstDocumentDate):'')+' · OK + NOK · W trasach: ilości nierozliczone; na samochodach: pozostałości zadeklarowane przez ekipy.'+
       (data.stockAccess===false?' Brak uprawnień do stanów Tychów.':'');
   }
   async function loadBalanceMonth(month=''){
     const seq=++loadSeq,status=byId('plRoutesListStatus');
     status.classList.remove('is-error');status.textContent='Wczytywanie bilansu…';
     try{
-      const data=await cachedRouteRead('balance:'+routeCacheWeek()+':'+month,async()=>jsonResponse(await fetch('/api/pl-route-balance'+(month?'?month='+encodeURIComponent(month):''),{credentials:'same-origin',cache:'no-store'})));
+      const data=month?await cachedRouteRead('balance:'+routeCacheWeek()+':'+month,async()=>jsonResponse(await fetch('/api/pl-route-balance?month='+encodeURIComponent(month),{credentials:'same-origin',cache:'no-store'}))):await window.readPlCurrentBalance();
       if(seq===loadSeq&&routeContext()?.tab==='balance')displayBalance(data);
     }catch(error){if(seq===loadSeq){status.classList.add('is-error');status.textContent=error.message;}}
   }
@@ -1482,13 +1483,13 @@
   }
   function balanceTable(parts,period={}){
     if(!parts.length)return '<div class="pl-routes-empty">Brak ruchów części w bilansie.</div>';
-    const headings=['Indeks GPBS','Nazwa części','Pobrano z InPost','Dostawy','Wykorzystano','Zwrot InPost','W trasach','Wydano z Tychów','Stan oczekiwany','Stan Tychy','Różnica'];
+    const headings=['Indeks GPBS','Nazwa części','Pobrano z InPost','Dostawy','Wykorzystano','Zwrot InPost','W trasach','Na samochodach','Wydano z Tychów','Stan oczekiwany','Stan Tychy','Różnica'];
     const head='<table class="pl-route-balance-table"><thead><tr>'+
       headings.map(name=>'<th scope="col">'+html(name)+'</th>').join('')+'</tr></thead><tbody>';
     const rows=parts.map(part=>{
       const columns=[part.mg||'—',part.name||'—',balanceAmount(part.issued),
         balanceAmount(part.deliveries),balanceAmount(part.used),balanceAmount(part.returnedInpost),balanceAmount(part.inRoute),
-        balanceAmount(part.issuedTychy),part.expected==null?'—':String(part.expected),balanceAmount(part.warehouse)];
+        balanceAmount(part.onVehicles),balanceAmount(part.issuedTychy),part.expected==null?'—':String(part.expected),balanceAmount(part.warehouse)];
       const diff=part.difference,valid=diff!==null&&diff!==undefined;
       const difference='<td class="balance-difference '+(!valid?'is-unknown':diff===0?'is-match':'is-mismatch')+'">'+
         (!valid?'Brak powiązania':diff===0?'0':html(signedBalance(diff))+
@@ -1500,7 +1501,7 @@
             const tooltip=String(value)+' szt. w trasach'+(pending>0?', w tym '+balanceAmount(pending)+' szt. oczekuje na potwierdzenie odbioru przez ekipę.\nIlość w nawiasie jest już wliczona w stan w trasach.':'.');
             return '<td class="pl-balance-in-route"><span title="'+html(tooltip)+'" aria-label="'+html(tooltip)+'">'+html(value)+(pending>0?' <small class="pl-balance-pending">('+html(balanceAmount(pending))+')</small>':'')+'</span></td>';
           }
-          return '<td'+(i===9&&part.warehouse!=null?' title="OK: '+html(part.stockOk)+' · NOK: '+html(part.stockNok)+'"':'')+'>'+html(value)+'</td>';
+          return '<td'+(i===10&&part.warehouse!=null?' title="OK: '+html(part.stockOk)+' · NOK: '+html(part.stockNok)+'"':'')+'>'+html(value)+'</td>';
         }).join('')+difference+'</tr>';
     }).join('');
     return head+rows+'</tbody></table>';
@@ -1545,11 +1546,7 @@
     status.textContent=balance?'Pobieranie części z tras…':'Pobieranie tras…';
     try{
       if(balance){
-        const result=await cachedRouteRead('balance:'+routeCacheWeek(),async()=>
-          jsonResponse(await fetch('/api/pl-route-balance',{
-            credentials:'same-origin',cache:'no-store'
-          }))
-        );
+        const result=await window.readPlCurrentBalance();
         if(seq!==loadSeq)return;
         routeAuditCache.clear(); crewCommentsCache.clear(); returnApprovalsCache.clear();
         const period=result.period||{};
