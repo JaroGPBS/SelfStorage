@@ -1376,15 +1376,17 @@ function drawBovisOverview(){
     '<td class="bovis-number bovis-sum">'+fmt(item.total)+'</td></tr>').join('');
   const areaBars=warehouses.map(w=>{
     const used=Math.round(w.usedPercent),free=100-used;
-    return '<div class="bovis-chart-column">'+
+    const level=w.usedPercent>=85?'high':w.usedPercent>=60?'medium':'low';
+    const description=w.name+': zajęte '+used+'%, wolne '+free+'% · '+fmt(w.occupied)+' / '+fmt(w.area)+' m²';
+    return '<div class="bovis-chart-column bovis-util-'+level+'">'+
       '<span class="bovis-chart-name" title="'+escapeHtml(w.name)+'">'+escapeHtml(w.name)+'</span>'+
       '<small class="bovis-chart-area">'+fmt(w.area)+' m²</small>'+
-      '<div class="bovis-chart-track" role="img" aria-label="'+
-        escapeHtml(w.name+': zajęte '+used+'%, wolne '+free+'%')+'">'+
+      '<strong class="bovis-chart-reading">'+used+'<small>%</small></strong>'+
+      '<div class="bovis-chart-track" role="img" title="'+escapeHtml(description)+'" aria-label="'+escapeHtml(description)+'">'+
         '<span class="bovis-chart-used" style="height:'+
           Math.min(100,Math.max(0,w.usedPercent))+'%"></span>'+
       '</div><div class="bovis-chart-percentages">'+
-        '<span class="bovis-used-pct">'+used+'% zaj.</span>'+
+        '<span class="bovis-chart-area-used">'+fmt(w.occupied)+' m²</span>'+
         '<span class="bovis-free-pct">'+free+'% wol.</span>'+
       '</div></div>';
   }).join('');
@@ -1402,8 +1404,11 @@ function drawBovisOverview(){
       '<div class="bovis-section-heading"><h2 id="bovisUseHead">Wykorzystanie powierzchni</h2>'+
         '<span>Zajęta / wolna</span></div>'+
       '<div class="bovis-chart-list">'+areaBars+'</div>'+
-      '<p class="bovis-chart-legend"><span class="bovis-legend-used"></span>Zajęta'+
-        '<span class="bovis-legend-free"></span>Wolna powierzchnia</p>'+
+      '<div class="bovis-chart-legend" aria-label="Poziomy wykorzystania powierzchni">'+
+        '<span class="bovis-legend-entry"><i class="bovis-legend-dot bovis-legend-low"></i> poniżej 60%</span>'+
+        '<span class="bovis-legend-entry"><i class="bovis-legend-dot bovis-legend-medium"></i> 60–84%</span>'+
+        '<span class="bovis-legend-entry"><i class="bovis-legend-dot bovis-legend-high"></i> od 85%</span>'+
+        '<span class="bovis-legend-entry"><i class="bovis-legend-dot bovis-legend-free"></i> Wolna</span></div>'+
     '</section></div>'+
     '<section class="bovis-section" aria-labelledby="bovisTypesHead">'+
       '<div class="bovis-section-heading"><h2 id="bovisTypesHead">Maszyny według typu</h2></div>'+
