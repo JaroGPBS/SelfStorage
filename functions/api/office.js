@@ -196,7 +196,7 @@ export async function onRequestGet({request,env}){
   const permissions=user.features||{};
   const needed={
     stocks:'stocks',part:'stocks',partPhoto:'stocks',nokStock:'stocks',
-    frMarketOverview:'stocks',frCatalog:'stocks',frBoxCatalog:'stocks',frCatalogPhoto:'stocks',frBoxVisits:'stocks',vehicleCatalog:'stocks',vehicleCrews:'stocks',vehicleInventories:'stocks',frStockDiscrepancies:'stocks',
+    frMarketOverview:'stocks',frCatalog:'stocks',frBoxCatalog:'stocks',frCatalogPhoto:'stocks',bovisCatalog:'stocks',bovisCatalogPhoto:'stocks',frBoxVisits:'stocks',vehicleCatalog:'stocks',vehicleCrews:'stocks',vehicleInventories:'stocks',frStockDiscrepancies:'stocks',
     inventories:'inventory',inventoryLines:'inventory'
   }[view];
   if(needed&&permissions[needed]===false)return error('Brak uprawnień do tej funkcji.',403);
@@ -587,13 +587,15 @@ export async function onRequestGet({request,env}){
   }
   // An authorized Office administrator can view the common parts catalogue in
   // French layout-only warehouses. No warehouse inventory is created or inferred.
-  if(view==='frCatalog'||view==='frCatalogPhoto'){
-    if(user.role!=='ADMIN'||String(user.nickname||'').trim().toUpperCase()!=='JJ')
+  if(['frCatalog','frCatalogPhoto','bovisCatalog','bovisCatalogPhoto'].includes(view)){
+    const owner=user.role==='ADMIN'&&String(user.nickname||'').trim().toUpperCase()==='JJ';
+    const bovis=view==='bovisCatalog'||view==='bovisCatalogPhoto';
+    if(!owner&&!(bovis&&user.markets?.FR&&permissions.bovis===true))
       return error('Brak uprawnień do katalogu.',403);
     const partId=url.searchParams.get('part')||'';
     if(partId&&!PART.test(partId))return error('Nieprawidłowa część.',400);
     try{
-      if(view==='frCatalogPhoto'){
+      if(view==='frCatalogPhoto'||view==='bovisCatalogPhoto'){
         if(!partId)return error('Nieprawidłowa część.',400);
         if(await tableExists(env.DB,'pl_part_photo_objects')){
           const ref=await getPhotoObject(env.DB,partId);
