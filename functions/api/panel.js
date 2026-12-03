@@ -2022,7 +2022,7 @@ async function route(request,env) {
       }else if(body.action==='setUserPermissions'){
         if(!validExtraPermissions(body.permissions))
           return fail('Nieprawidłowe uprawnienia dodatkowe.',400);
-        features=body.permissions;
+        features={...access.features,...body.permissions};
       }else{
         if(!validAppAccess(body.apps))
           return fail('Nieprawidłowe uprawnienia aplikacji.',400);
