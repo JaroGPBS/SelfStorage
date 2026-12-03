@@ -57,7 +57,7 @@ function sheets(list,mode){
  return out;
 }
 const OK_PER_PAGE=21;
-const printItems=mode=>mode==='ok'?(tab==='modules'?current().filter(p=>p.status==='OK'):[]):tab==='modules'?current().filter(p=>p.status==='NOK'):current();
+const printItems=mode=>mode==='ok'?(tab==='modules'?current().filter(p=>p.status==='OK'):[]):current();
 function okSheets(list){
  let out='';
  for(let i=0;i<list.length;i+=OK_PER_PAGE){
@@ -82,7 +82,7 @@ function okPreview(list){
 }
 function selectionSummary(){
  const chosen=current(),ok=printItems('ok').length,main=printItems('main').length;
- return ok?chosen.length+' etykiet · NOK: '+Math.ceil(main/4)+' A4 · OK: '+Math.ceil(ok/OK_PER_PAGE)+' A4':chosen.length+' etykiet · '+Math.ceil(main/4)+' kartek A4';
+ return ok?chosen.length+' modułów · Duże: '+Math.ceil(main/4)+' A4 · QR OK: '+Math.ceil(ok/OK_PER_PAGE)+' A4':chosen.length+' etykiet · '+Math.ceil(main/4)+' kartek A4';
 }
 function qr(root){
  if(typeof QRCode!=='function')return;
@@ -162,9 +162,9 @@ function render(root,search=''){
   };
   root.querySelector('[data-bel-lab-confirm]').onclick=async()=>{
    const ids=current().map(p=>p.id);if(!ids.length||labelBusy)return;
-   const ok=printItems('ok').length,nok=printItems('main').length;
+   const ok=printItems('ok').length,nok=ids.length-ok;
    labelBusy=true;
-   const approved=await window.GPBSDialogs.confirm('Potwierdzić wydruk i usunąć '+ids.length+' pozycji z kolejki?'+(ok&&nok?' (NOK: '+nok+', OK: '+ok+'. Upewnij się, że oba wydruki są gotowe.)':''),'Potwierdzenie wydruku etykiet');
+   const approved=await window.GPBSDialogs.confirm('Potwierdzić wydruk i usunąć '+ids.length+' pozycji z kolejki?'+(ok?' (OK: '+ok+', NOK: '+nok+'. Upewnij się, że wydrukowano potrzebne formaty etykiet.)':''),'Potwierdzenie wydruku etykiet');
    if(!approved||!root.isConnected||JSON.stringify(current().map(p=>p.id))!==JSON.stringify(ids)){labelBusy=false;return;}
    try{await setLabelPending(ids,false);}catch(err){await window.GPBSDialogs.alert(err.message,'Błąd etykiet');return;}finally{labelBusy=false;}
    ids.forEach(id=>{moduleQueue.delete(id);selected.delete(id);});
