@@ -9,7 +9,7 @@
   <title>GPBS Storage - Office</title>
   <link rel="icon" href="/icons/app-icon-192.png">
   <link rel="manifest" href="./manifest.webmanifest">
-  <link rel="stylesheet" href="./office.css?v=241">
+  <link rel="stylesheet" href="./office.css?v=242">
   <link rel="stylesheet" href="./pl-routes.css?v=95">
   <link rel="stylesheet" href="./office-labels.css?v=5">
   <link rel="stylesheet" href="./belleville-loading-plans.css?v=1">
@@ -141,7 +141,7 @@
   <script defer src="./pl-routes-export.js?v=10"></script>
   <script defer src="./pl-routes.js?v=112"></script>
   <script defer src="./column-sort.js?v=1"></script>
-  <script defer src="./sticky-notes.js?v=3"></script>
+  <script defer src="./sticky-notes.js?v=4"></script>
 </head>
 <body>
   <section id="loginScreen" class="login-screen" aria-labelledby="loginTitle">
@@ -210,7 +210,7 @@
           <p class="welcome-wish">Miłego dnia!</p>
           <div class="office-footer-bottom">
             <button type="button" id="logout" class="office-logout-button" title="Wyloguj" aria-label="Wyloguj">WYLOGUJ</button>
-            <div id="officeVersion" class="office-release-version">v.2.12</div>
+            <div id="officeVersion" class="office-release-version">v.2.13</div>
           </div>
         </div>
       </div>
@@ -937,7 +937,7 @@
  </div>
 </dialog>
 
-<dialog id="officeStickyDialog" aria-labelledby="officeStickyTitle">
+<section id="officeStickyDialog" aria-labelledby="officeStickyTitle" hidden>
   <div class="office-sticky-head">
     <h2 id="officeStickyTitle">Żółte karteczki</h2>
     <p class="office-sticky-sub">Prywatne zadania – tylko na Twoim koncie.</p>
@@ -950,6 +950,6 @@
   </form>
   <p id="officeStickyStatus" role="status" aria-live="polite" hidden></p>
   <div id="officeStickyList"></div>
-</dialog>
+</section>
 </body>
 </html>
