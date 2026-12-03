@@ -471,7 +471,7 @@
       const arrow=document.createElement('span');arrow.className='user-expand-arrow';
       arrow.textContent=open?'▴':'▾';arrow.setAttribute('aria-hidden','true');
       button.append(arrow);name.append(button);
-      if(user.is_pl_test){
+      if(user.is_pl_test||user.is_pl_test_staff){
         const note=document.createElement('small');
         note.style.cssText='display:block;font-size:10px;font-weight:700;color:#6b7890';
         note.textContent='TEST PL · dane demonstracyjne';
@@ -586,15 +586,16 @@
         else openUserDialog(user);
       });
       actions.append(edit);
-      if(!state.showArchives && user.role_code==='EKIPA' && !user.owner_protected){
+      if(!state.showArchives && (user.role_code==='EKIPA'||user.is_pl_test_staff) && !user.owner_protected){
         const remove=document.createElement('button');
         remove.type='button';
         remove.className='btn mini archive-danger';
         remove.textContent='Usuń';
-        remove.setAttribute('aria-label','Usuń ekipę '+user.name);
+        remove.setAttribute('aria-label','Usuń '+user.name);
         remove.addEventListener('click',event=>{
           event.stopPropagation();
-          deleteUnusedCrew(user,remove);
+          if(user.is_pl_test_staff)void deletePlTestStaff(user,remove);
+          else void deleteUnusedCrew(user,remove);
         });
         actions.append(remove);
       }
@@ -2291,6 +2292,23 @@
       if(state.view==='users')renderList();
       message(result.message||'Zapisano zmianę samochodu.','info');
     }catch(error){message(error.message||'Nie udało się zapisać decyzji.','error');}
+    finally{busy(button,false);}
+  }
+
+  async function deletePlTestStaff(user,button){
+    if(!user?.id||!user.is_pl_test_staff||user.owner_protected)return;
+    if(!await confirmAction({
+      title:'Trwale usunąć konto '+user.name+'?',
+      description:'Usuniemy konto testowe i PIN. Jeżeli pozostały powiązane dokumenty lub operacje, usuwanie zostanie zablokowane. Stany magazynowe nie zostaną zmienione.',
+      confirmLabel:'Usuń',danger:true
+    }))return;
+    busy(button,true);
+    try{
+      const result=await post({action:'deletePlTestStaff',userId:user.id});
+      state.expandedUserId=null;state.records=state.records.filter(item=>item.id!==user.id);
+      if(state.view==='users')renderList();
+      message(result.message||'Konto testowe usunięte.','info');
+    }catch(error){message(error.message||'Nie udało się usunąć konta testowego.','error');}
     finally{busy(button,false);}
   }
 
