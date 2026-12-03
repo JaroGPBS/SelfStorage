@@ -1443,7 +1443,7 @@
     const period=data.period||{};
     byId('plRoutesTable').innerHTML=balanceToolbar(data)+'<div class="pl-balance-scroll">'+balanceTable(data.parts||[],period)+'</div>';
     byId('plRouteBalanceExport').disabled=!(data.parts||[]).length;
-    byId('plRoutesListStatus').textContent=(data.archive?'Archiwum · ':'Bilans na ')+balanceDate(period.asOf)+(period.firstDocumentDate?' · Pierwsza trasa: '+balanceDate(period.firstDocumentDate):'')+' · OK + NOK · W trasach: ilości nierozliczone; na samochodach: pozostałości zadeklarowane przez ekipy.'+
+    byId('plRoutesListStatus').textContent=(data.archive?'Archiwum · ':'Bilans na ')+balanceDate(period.asOf)+(period.firstDocumentDate?' · Pierwsza trasa: '+balanceDate(period.firstDocumentDate):'')+' · OK + NOK · W trasach: ilości nierozliczone; na samochodach: pozostałości po rozliczeniu przyjęć od ekip.'+
       (data.stockAccess===false?' Brak uprawnień do stanów Tychów.':'');
   }
   async function loadBalanceMonth(month=''){
