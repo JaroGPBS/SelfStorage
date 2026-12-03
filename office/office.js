@@ -1738,7 +1738,7 @@ function selectView(view,warehouse,focusDocument=null,balanceInvestigation=null)
   state.bellevilleModuleStatus='ok';
   state.moduleCategory='all';state.search='';
   if(view==='aggregate'){state.aggregateTab='parts';state.frAggregateSets=null;}
-  if(view==='vehicles')state.vehicleTab='detail';state.expanded=focusDocument;state.focusDocument=focusDocument;state.positive=false;state.negative=false;
+  if(view==='vehicles')state.vehicleTab=realWarehouse(targetWarehouse)?.country_code==='PL'?'routes':'detail';state.expanded=focusDocument;state.focusDocument=focusDocument;state.positive=false;state.negative=false;
   if(warehouse)state.warehouse=warehouse;
   $('sidebar').classList.remove('open');renderMenu();
   const titles={stocks:'Stany magazynowe',aggregate:'Zestawienie zbiorcze',pz:'Przyjęcia',wz:'Wydania',nok:'Części niekompletne / uszkodzone',inventories:'Inwentaryzacje',vehicles:'Stany samochodowe',labels:'Drukowanie etykiet',plRoutes:'Trasy'};
@@ -3456,7 +3456,8 @@ function syncVehicleTopScroll(){
   $('vehicleTopScroll').scrollLeft=$('tableArea').scrollLeft;
 }
 function vehicleViewTabs(tab,hasInventories=true){
-  const tabs=[['detail','Ekipy'],['summary','Zestawienie zbiorcze'],['transfers','Transfery']];
+  const polish=!state.preview&&realWarehouse(state.warehouse)?.country_code==='PL';
+  const tabs=[...(polish?[['routes','Trasy']]:[]),['detail','Ekipy'],['summary','Zestawienie zbiorcze'],['transfers','Transfery']];
   return '<div class="vehicle-tabs-row"><nav class="vehicle-setup-tabs" role="tablist" aria-label="Widoki stanów samochodowych">'+
     tabs.map(([id,label])=>'<button type="button" role="tab" data-vehicle-tab="'+id+'" '+
       'aria-selected="'+String(tab===id)+'" '+
@@ -4350,7 +4351,24 @@ function drawFrenchVehicleFleet(parts,crews,history=[]){
     requestAnimationFrame(setupVehicleHistoryRail);
   }
 }
+function drawPolishRouteVehicles(){
+  const data=state.plRouteVehicleData;
+  const tabs=vehicleViewTabs('routes',false);
+  const crews=data?.vehicleCrews||[];
+  if(!data){$('tableArea').innerHTML='<div class="vehicle-setup">'+tabs+'<div class="loading">Wczytywanie danych z tras…</div></div>';return;}
+  if(!Array.isArray(data.vehicleCrews)){$('tableArea').innerHTML='<div class="vehicle-setup">'+tabs+'<div class="empty">Brak danych o samochodach. Zsynchronizuj Office.</div></div>';return;}
+  if(!crews.some(c=>c.crewSymbol===state.plRouteVehicleCrew))state.plRouteVehicleCrew=crews[0]?.crewSymbol||'';
+  const chosen=crews.find(c=>c.crewSymbol===state.plRouteVehicleCrew);
+  const items=chosen?.parts||[];
+  const buttons=crews.map(c=>'<button type="button" data-pl-route-vehicle-crew="'+escapeHtml(c.crewSymbol)+'" class="vehicle-preview-team-btn'+(c===chosen?' active':'')+'" aria-pressed="'+String(c===chosen)+'"><span class="vehicle-team-caption">Ekipa</span><span class="vehicle-team-name">'+escapeHtml(c.crewSymbol)+'</span></button>').join('');
+  const rows=items.map(p=>'<tr><td>'+escapeHtml(p.mg||'—')+'</td><td>'+escapeHtml(p.name)+'</td><td class="num">'+quantity(p.quantity)+'</td></tr>').join('');
+  const table=items.length?wrapTable([{label:'Indeks GPBS'},{label:'Nazwa części'},{label:'Stan',numeric:true}],rows,'pl-route-vehicle-table'):'<div class="empty">Brak części pozostawionych na samochodzie.</div>';
+  $('tableArea').innerHTML='<div class="vehicle-setup">'+tabs+(buttons?'<div class="vehicle-preview-teams" aria-label="Wybierz ekipę">'+buttons+'</div>':'')+table+'<p class="placeholder-note">Pozostałości z zakończonych tras według raportów ekip; bez późniejszych zwrotów i zużycia serwisowego.</p></div>';
+  $('tableFooter').textContent=(chosen?'Ekipa '+chosen.crewSymbol+' · ':'')+items.length+' części · '+items.reduce((sum,p)=>sum+Number(p.quantity||0),0)+' szt.';
+  $('searchNote').classList.add('hidden');$('vehicleTopScroll').classList.add('hidden');
+}
 function drawVehicles(){
+  if(!state.preview&&realWarehouse(state.warehouse)?.country_code==='PL'&&state.vehicleTab==='routes'){drawPolishRouteVehicles();return;}
   // Temporary example remains only in Poland. The French UI stays empty.
   if(OFFICE_VEHICLE_DEMO_ENABLED&&!state.preview&&
      realWarehouse(state.warehouse)?.country_code==='PL'){
@@ -5004,6 +5022,20 @@ async function render({silent=false}={}){
     errorBanner('');
     const polish=!state.preview&&realWarehouse(state.warehouse)?.country_code==='PL';
     const french=state.preview?.type==='operation'&&state.preview.key==='vehicles';
+    if(polish&&state.vehicleTab==='routes'){
+      const ticket=++state.requestId,user=state.user;
+      state.plRouteVehicleData=null;drawPolishRouteVehicles();$('tableFooter').textContent='';
+      try{
+        const data=await window.readPlCurrentBalance();
+        if(ticket!==state.requestId||user!==state.user||state.view!=='vehicles'||state.vehicleTab!=='routes')return;
+        state.plRouteVehicleData=data;drawPolishRouteVehicles();
+      }catch(ex){
+        if(ticket!==state.requestId||user!==state.user||state.view!=='vehicles'||state.vehicleTab!=='routes')return;
+        errorBanner(ex.message||'Nie udało się pobrać części z tras.');
+        $('tableArea').innerHTML='<div class="vehicle-setup">'+vehicleViewTabs('routes',false)+'<div class="empty">Dane tras są niedostępne.</div></div>';
+      }
+      return;
+    }
     if(polish||french){
       const ticket=++state.requestId;
       if(!silent)$('tableArea').innerHTML='<div class="loading">Wczytywanie katalogu samochodowego…</div>';
@@ -5533,7 +5565,8 @@ document.addEventListener('click',async e=>{
   const vehicleTab=e.target.closest('[data-vehicle-tab]');
   if(vehicleTab&&state.view==='vehicles'){
     const next=vehicleTab.dataset.vehicleTab;
-    if(next==='detail'||next==='summary'||next==='transfers'){
+    const polish=!state.preview&&realWarehouse(state.warehouse)?.country_code==='PL';
+    if(next==='detail'||next==='summary'||next==='transfers'||(next==='routes'&&polish)){
       state.vehicleTab=next;
       updateOfficeNoteIndicator();
       if((state.preview?.type==='operation'&&state.preview.key==='vehicles')||
@@ -5541,6 +5574,12 @@ document.addEventListener('click',async e=>{
           next!=='transfers'))render();
       else drawVehicles();
     }
+    return;
+  }
+  const routeVehicleCrew=e.target.closest('[data-pl-route-vehicle-crew]');
+  if(routeVehicleCrew&&state.view==='vehicles'&&state.vehicleTab==='routes'&&!state.preview&&realWarehouse(state.warehouse)?.country_code==='PL'){
+    const crew=routeVehicleCrew.dataset.plRouteVehicleCrew;
+    if(state.plRouteVehicleData?.vehicleCrews?.some(c=>c.crewSymbol===crew)){state.plRouteVehicleCrew=crew;drawPolishRouteVehicles();}
     return;
   }
   const frenchInventory=e.target.closest('[data-fr-vehicle-inventory-id]');
