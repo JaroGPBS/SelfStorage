@@ -559,5 +559,75 @@ window.GPBSOfficeHelp={
         ]
       }
     ]
+  },
+  "plRouteVehicles": {
+    "title": "Stany samochodowe — Trasy — Polska",
+    "sections": [
+      {
+        "title": "Przeznaczenie zakładki",
+        "text": "Podgląd części pozostałych ekipom z zakończonych tras montażowych. Wybierz ekipę, aby zobaczyć indeks GPBS, nazwę części i aktualną pozostałą ilość. Dane pochodzą z raportów końcowych tras i późniejszych przyjęć od ekip w Tychach, a nie z osobnego magazynu samochodowego."
+      },
+      {
+        "title": "Automatyczne rozliczenie stanu samochodowego",
+        "items": [
+          "Przy zwykłym przyjęciu PZ w Tychach wpisz w polu „Dostawca / Ekipa” dokładny symbol zarejestrowanej aktywnej ekipy PL, np. TEST. Numer rejestracyjny wpisuj w jego osobnym polu. System automatycznie rozpoznaje ekipę; nie ma dodatkowego pytania ani potwierdzenia.",
+          "Jeżeli części z PZ znajdują się na stanie samochodowym tej ekipy, system odlicza przyjętą ilość, maksymalnie do dostępnego stanu tej samej części (według jednoznacznego indeksu). Dotyczy przyjęć OK i NOK. Pełna ilość z PZ zawsze trafia do odpowiedniego stanu Tychów. Nadwyżka i części nieobecne na samochodzie są zwykłą dostawą.",
+          "Przykład: TEST ma 5 szt. osłony przyłącza. PZ na 3 szt. pozostawia 2 szt. na samochodzie. PZ na 8 szt. przy stanie 5 odlicza 5 szt., przyjmuje pełne 8 szt. i wykazuje 3 szt. jako zwykłą dostawę.",
+          "Jeżeli dostawą jest InPost, wpisz „InPost” lub „InPost / TEST”, a nie sam symbol ekipy. Taki wpis, podobnie jak inny dostawca, nie pomniejsza stanu samochodowego. PZ bezpośrednio powiązane ze zwrotem konkretnej trasy również nie rozlicza samochodu.",
+          "Rozliczenie dotyczy nowych PZ zapisanych po wprowadzeniu mechanizmu (v2.06) i pozostałości z tras zakończonych przed przyjęciem. Starsze PZ nie są przeliczane wstecz. Brak jednoznacznego powiązania części lub czasu zakończenia trasy wyklucza automatyczne odliczenie. Ponowny zapis tej samej PZ nie odlicza ilości drugi raz."
+        ]
+      },
+      {
+        "title": "Dane i synchronizacja",
+        "text": "Kolumna „Na samochodach” w bilansie sumuje pozostałości wszystkich ekip. Przełączanie ekip odbywa się lokalnie. Użyj przycisku Synchronizuj, aby pobrać nowe raporty i przyjęcia. Zakładka nie obejmuje wyposażenia ani zużycia serwisowego, transferów i inwentaryzacji samochodów."
+      }
+    ]
+  },
+  "tychyReceipts": {
+    "title": "Przyjęcia (PZ) — Tychy",
+    "sections": [
+      {
+        "title": "Przeznaczenie zakładki",
+        "text": "Historia przyjęć części do magazynu Tychy. Dokumenty PZ pokazują rzeczywiście przyjęte ilości, w tym części OK i NOK. Przyjęcia zapisuje magazynier w aplikacji mobilnej."
+      },
+      {
+        "title": "Automatyczne rozliczenie stanu samochodowego",
+        "items": [
+          "Przy zwykłym przyjęciu PZ w Tychach wpisz w polu „Dostawca / Ekipa” dokładny symbol zarejestrowanej aktywnej ekipy PL, np. TEST. Numer rejestracyjny wpisuj w jego osobnym polu. System automatycznie rozpoznaje ekipę; nie ma dodatkowego pytania ani potwierdzenia.",
+          "Jeżeli części z PZ znajdują się na stanie samochodowym tej ekipy, system odlicza przyjętą ilość, maksymalnie do dostępnego stanu tej samej części (według jednoznacznego indeksu). Dotyczy przyjęć OK i NOK. Pełna ilość z PZ zawsze trafia do odpowiedniego stanu Tychów. Nadwyżka i części nieobecne na samochodzie są zwykłą dostawą.",
+          "Przykład: TEST ma 5 szt. osłony przyłącza. PZ na 3 szt. pozostawia 2 szt. na samochodzie. PZ na 8 szt. przy stanie 5 odlicza 5 szt., przyjmuje pełne 8 szt. i wykazuje 3 szt. jako zwykłą dostawę.",
+          "Jeżeli dostawą jest InPost, wpisz „InPost” lub „InPost / TEST”, a nie sam symbol ekipy. Taki wpis, podobnie jak inny dostawca, nie pomniejsza stanu samochodowego. PZ bezpośrednio powiązane ze zwrotem konkretnej trasy również nie rozlicza samochodu.",
+          "Rozliczenie dotyczy nowych PZ zapisanych po wprowadzeniu mechanizmu (v2.06) i pozostałości z tras zakończonych przed przyjęciem. Starsze PZ nie są przeliczane wstecz. Brak jednoznacznego powiązania części lub czasu zakończenia trasy wyklucza automatyczne odliczenie. Ponowny zapis tej samej PZ nie odlicza ilości drugi raz."
+        ]
+      },
+      {
+        "title": "Wpływ na bilans",
+        "text": "Rozliczona ilość zmniejsza stan samochodowy i nie jest ponownie liczona jako nowa dostawa. Nadwyżka przyjęcia jest zwykłą dostawą. Cała PZ zwiększa stan Tychów. Po synchronizacji Office pokazuje aktualny bilans i pozostałości ekip."
+      }
+    ]
+  },
+  "plRouteBalance": {
+    "title": "Trasy — Bilans części — Polska",
+    "sections": [
+      {
+        "title": "Przeznaczenie bilansu",
+        "text": "Bilans zestawia części pobrane z InPost, wykorzystane, zwrócone, pozostające w trasach i na samochodach oraz ruchy magazynu Tychy. Porównuje stan oczekiwany ze stanem magazynowym OK + NOK."
+      },
+      {
+        "title": "Automatyczne rozliczenie stanu samochodowego",
+        "items": [
+          "Przy zwykłym przyjęciu PZ w Tychach wpisz w polu „Dostawca / Ekipa” dokładny symbol zarejestrowanej aktywnej ekipy PL, np. TEST. Numer rejestracyjny wpisuj w jego osobnym polu. System automatycznie rozpoznaje ekipę; nie ma dodatkowego pytania ani potwierdzenia.",
+          "Jeżeli części z PZ znajdują się na stanie samochodowym tej ekipy, system odlicza przyjętą ilość, maksymalnie do dostępnego stanu tej samej części (według jednoznacznego indeksu). Dotyczy przyjęć OK i NOK. Pełna ilość z PZ zawsze trafia do odpowiedniego stanu Tychów. Nadwyżka i części nieobecne na samochodzie są zwykłą dostawą.",
+          "Przykład: TEST ma 5 szt. osłony przyłącza. PZ na 3 szt. pozostawia 2 szt. na samochodzie. PZ na 8 szt. przy stanie 5 odlicza 5 szt., przyjmuje pełne 8 szt. i wykazuje 3 szt. jako zwykłą dostawę.",
+          "Jeżeli dostawą jest InPost, wpisz „InPost” lub „InPost / TEST”, a nie sam symbol ekipy. Taki wpis, podobnie jak inny dostawca, nie pomniejsza stanu samochodowego. PZ bezpośrednio powiązane ze zwrotem konkretnej trasy również nie rozlicza samochodu.",
+          "Rozliczenie dotyczy nowych PZ zapisanych po wprowadzeniu mechanizmu (v2.06) i pozostałości z tras zakończonych przed przyjęciem. Starsze PZ nie są przeliczane wstecz. Brak jednoznacznego powiązania części lub czasu zakończenia trasy wyklucza automatyczne odliczenie. Ponowny zapis tej samej PZ nie odlicza ilości drugi raz.",
+          "„W trasach” i „Na samochodach” są osobnymi kolumnami. „Na samochodach” sumuje pozostałości wszystkich ekip po późniejszych zwrotach do Tychów. Rozliczona ilość zmniejsza tę kolumnę, nie zwiększa kolumny „Dostawy” i zwiększa stan oczekiwany Tychów. Tylko nadwyżka przyjęcia jest nową dostawą."
+        ]
+      },
+      {
+        "title": "Synchronizacja i archiwum",
+        "text": "Szczegóły ekip znajdują się w Stany samochodowe → Trasy. Aby pobrać aktualne dane, użyj synchronizacji. Zapisane wcześniej archiwa bilansu pozostają bez zmian; brak kolumny z danymi samochodowymi w starym zapisie nie oznacza zera."
+      }
+    ]
   }
 };
