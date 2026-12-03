@@ -4,6 +4,7 @@ import {verifyWorkerSession,workerJson,workerAuthReady} from '../../../lib/pl-wo
 import {isTychySql,hasTychyReceipts,tychReceiptTotalSql,ensureTychyReceipts,lookupReturnRoute,resolveTychyReceiptParts,buildTychyReceipt,readRouteWarehouseParts} from '../../../lib/pl-route-returns.js';
 
 import {allocatePLMGIndexes} from '../../../lib/pl-part-indexes.js';
+import {readUserAccess} from '../../../lib/user-access-settings.js';
 
 const ROLES=new Set(['ADMIN','KIEROWNIK','KOORDYNATOR','MAGAZYNIER']);
 const ID=/^PL-SES-[a-f0-9-]{36}$/;
@@ -267,6 +268,20 @@ async function preview(db,input){
   return workerJson({ok:true,stockSnapshot,warnings,requiresConfirmation:warnings.length>0});
 }
 
+// Resolve only an exact registered PL crew symbol, never a partial supplier name.
+async function routeVehicleCrew(db,input){
+  if(input.warehouseId!=='PL-TYCHY'||!input.pz.length||input.routeReturn||/^INPOST(?:$|[\s/])/.test(input.counterparty))return '';
+  const candidates=(await db.prepare("SELECT u.id,u.name,u.role_code FROM users u LEFT JOIN user_private_profiles p ON p.user_id=u.id LEFT JOIN user_archives a ON a.user_id=u.id WHERE u.role_code='EKIPA' AND u.active=1 AND a.user_id IS NULL AND UPPER(TRIM(COALESCE(NULLIF(TRIM(p.display_code),''),u.name)))=?").bind(input.counterparty).all()).results||[];
+  if(candidates.length!==1)return '';
+  const access=await readUserAccess(db,candidates[0]);
+  return access.markets.PL?input.counterparty:'';
+}
+async function ensureRouteVehicleReturnColumn(db){
+  const has=async()=>((await db.prepare('PRAGMA table_info(pl_warehouse_sessions)').all()).results||[]).some(c=>c.name==='route_vehicle_return');
+  if(await has())return;
+  try{await db.prepare('ALTER TABLE pl_warehouse_sessions ADD COLUMN route_vehicle_return TEXT').run();}
+  catch(error){if(!await has())throw error;}
+}
 async function commit(db,input,actorId){
   const hasPlate=await hasRegistrationColumn(db);
   const storedCounterparty=hasPlate?input.counterparty:legacyCounterparty(input);
@@ -274,6 +289,8 @@ async function commit(db,input,actorId){
     return fail('Nazwa ekipy wraz z rejestracją jest za długa (maks. 120 znaków).',400);
   const prior=await duplicate(db,input,actorId,hasPlate);
   if(prior)return prior;
+  const vehicleCrew=await routeVehicleCrew(db,input);
+  if(vehicleCrew)await ensureRouteVehicleReturnColumn(db);
   // Additive table, created only for visits carrying a comment.
   // If this fails, do not commit PZ/WZ without their notes.
   if(input.pzComment||input.wzComment)await ensureCommentsTable(db);
@@ -317,7 +334,9 @@ async function commit(db,input,actorId){
   const guardSql=
     'INSERT INTO pl_warehouse_sessions '+
     '(id,warehouse_id,actor_id,counterparty,'+(hasPlate?'registration_plate,':'')+
+    (vehicleCrew?'route_vehicle_return,':'')+
     'commit_guard) VALUES ('+(hasPlate?'?,?,?,?,?, ':'?,?,?,?, ')+
+    (vehicleCrew?"json_object('symbol',?,'at',strftime('%Y-%m-%dT%H:%M:%fZ','now')), ":'')+
     'CASE WHEN EXISTS(SELECT 1 FROM users u LEFT JOIN user_archives a ON a.user_id=u.id '+
     "WHERE u.id=? AND u.active=1 AND a.user_id IS NULL AND "+
     "u.role_code IN ('ADMIN','KIEROWNIK','KOORDYNATOR','MAGAZYNIER')) "+
@@ -329,6 +348,7 @@ async function commit(db,input,actorId){
       ' THEN 1 ELSE 0 END)';
   const guardArgs=[input.id,input.warehouseId,actorId,storedCounterparty,
     ...(hasPlate?[input.registrationPlate||null]:[]),
+    ...(vehicleCrew?[vehicleCrew]:[]),
     actorId,actorId,input.warehouseId,
     snapshotJson,input.warehouseId,...(usesNok?[input.warehouseId]:[]),
     input.confirmedOverissue?1:0,
