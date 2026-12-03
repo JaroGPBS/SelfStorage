@@ -4,6 +4,39 @@
 const $=id=>document.getElementById(id);
 const trigger=$('officeStickyButton'),dialog=$('officeStickyDialog'),form=$('officeStickyForm'),input=$('officeStickyText'),list=$('officeStickyList'),status=$('officeStickyStatus'),save=$('officeStickySave'),add=$('officeStickyAdd');
 let account='',market='',notes=[],loaded=false,loading=null,busy=false,error='',epoch=0,edit=null,remove=null,addId=null,composing=false;
+const hiddenNotes=new Set(),positions=new Map();
+const isOpen=()=>!dialog.hidden;
+const angles=[-3,2.5,-1.5,3,-2,1.5];
+function layoutBoard(){
+ if(!isOpen())return;
+ const sidebar=document.querySelector('.sidebar'),rect=sidebar?.getBoundingClientRect();
+ const left=rect&&rect.width>0&&rect.left>=0&&rect.right<window.innerWidth*.45?Math.ceil(rect.right)+16:12;
+ dialog.style.left=left+'px';
+ dialog.style.top=Math.max(12,Math.ceil(trigger.getBoundingClientRect().bottom)+12)+'px';
+}
+function closeBoard(){dialog.hidden=true;trigger.setAttribute('aria-expanded','false');resetEditor();hiddenNotes.clear();positions.clear();list.replaceChildren();}
+function openBoard(){dialog.hidden=false;trigger.setAttribute('aria-expanded','true');hiddenNotes.clear();positions.clear();layoutBoard();}
+function placeCard(card,note,index){
+ card.style.setProperty('--sticky-angle',angles[index%angles.length]+'deg');
+ const pos=positions.get(note.id)||{x:0,y:0};
+ card.style.setProperty('--sticky-x',pos.x+'px');card.style.setProperty('--sticky-y',pos.y+'px');
+}
+function enableDrag(card,handle,note){
+ handle.addEventListener('pointerdown',e=>{
+  if(e.button!==0||e.target.closest('button'))return;
+  e.preventDefault();const start=positions.get(note.id)||{x:0,y:0},rect=card.getBoundingClientRect(),bounds=list.getBoundingClientRect(),sx=e.clientX,sy=e.clientY;
+  handle.setPointerCapture(e.pointerId);card.classList.add('is-dragging');
+  const move=ev=>{
+   if(ev.pointerId!==e.pointerId)return;
+   const dx=Math.max(bounds.left-rect.left,Math.min(bounds.right-rect.right,ev.clientX-sx));
+   const dy=Math.max(bounds.top-rect.top,Math.min(bounds.bottom-rect.bottom,ev.clientY-sy));
+   const pos={x:start.x+dx,y:start.y+dy};positions.set(note.id,pos);
+   card.style.setProperty('--sticky-x',pos.x+'px');card.style.setProperty('--sticky-y',pos.y+'px');
+  };
+  const end=ev=>{if(ev.pointerId!==e.pointerId)return;handle.removeEventListener('pointermove',move);handle.removeEventListener('lostpointercapture',end);card.classList.remove('is-dragging');};
+  handle.addEventListener('pointermove',move);handle.addEventListener('lostpointercapture',end);
+ });
+}
 const context=()=>window.GPBSOfficeStickyContext?.()||{};
 const marketName=m=>m==='PL'?'Polska':'Francja';
 const belongs=(e,a)=>e===epoch&&a===account&&context().userId===a;
@@ -31,8 +64,9 @@ function iconAction(label,icon,fn,cls){
 }
 function formatDate(raw){const d=new Date(raw);return isNaN(d.getTime())?'':new Intl.DateTimeFormat('pl-PL',{dateStyle:'short',timeStyle:'short'}).format(d);}
 function render(){
- count();if(!dialog.open)return;
- const active=items().filter(n=>!n.done_at);
+ count();if(!isOpen())return;
+ layoutBoard();
+ const active=items().filter(n=>!n.done_at&&!hiddenNotes.has(n.id));
  add.disabled=busy||Boolean(loading)||!loaded;
  add.setAttribute('aria-expanded',String(composing));
  form.hidden=!composing;
@@ -43,9 +77,12 @@ function render(){
  status.textContent=error||(loading?'Wczytywanie…':'');
  status.hidden=!status.textContent;
  list.replaceChildren();
- for(const note of active){
+ for(const [index,note] of active.entries()){
   const card=element('article',undefined,'office-sticky-card');
-  card.append(element('small',formatDate(note.created_at)),element('p',note.note));
+  const head=element('div',undefined,'office-sticky-card-head');
+  const date=element('small',formatDate(note.created_at));date.title='Przeciągnij, aby przesunąć karteczkę';
+  const close=action('×',()=>{if(edit?.id===note.id)resetEditor();hiddenNotes.add(note.id);positions.clear();render();},'office-sticky-card-close');close.title='Ukryj karteczkę';close.setAttribute('aria-label','Ukryj karteczkę (bez usuwania)');
+  head.append(date,close);card.append(head,element('p',note.note));placeCard(card,note,index);enableDrag(card,head,note);
   const controls=element('div',undefined,'office-sticky-card-actions');
   if(remove===note.id){
    controls.classList.add('is-confirming');
@@ -55,11 +92,12 @@ function render(){
   }
   card.append(controls);list.append(card);
  }
+ list.classList.toggle('has-overflow',list.scrollHeight>list.clientHeight+1);
 }
 function resetEditor(){edit=null;remove=null;addId=null;composing=false;input.value='';form.hidden=true;}
 function reset(){
  ++epoch;account='';market='';notes=[];loaded=false;loading=null;busy=false;error='';resetEditor();list.replaceChildren();status.textContent='';
- if(dialog.open)dialog.close();trigger.classList.add('hidden');
+ closeBoard();trigger.classList.add('hidden');
 }
 async function request(method,body){
  const res=await fetch('/api/office-sticky-notes',{method,credentials:'same-origin',cache:'no-store',...(body?{headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{})});
@@ -89,8 +127,7 @@ function onViewChange(){
  if(next!==account){reset();account=next;}
  if(market!==nextMarket){
   market=nextMarket;
-  if(dialog.open)dialog.close();
-  resetEditor();
+  closeBoard();
  }
  count();
  // Read once on entering a market, not on every navigation. Failed reads may
@@ -109,6 +146,7 @@ async function mutate(kind,note,text){
   notes=notes.filter(x=>!(x.id===id&&x.market===m));
   if(!data.deleted)notes.unshift(data.note);
   if(m===market){
+   if(kind!=='edit')positions.clear();
    if(kind==='add'||kind==='edit'||edit?.id===id)resetEditor();
    remove=null;
   }
@@ -116,13 +154,14 @@ async function mutate(kind,note,text){
  finally{if(belongs(e,a)){busy=false;render();}}
 }
 trigger.addEventListener('click',()=>{
- onViewChange();if(!account||!market||dialog.open)return;
- dialog.showModal();render();
+ onViewChange();if(!account||!market)return;
+ if(isOpen()){if(!busy)closeBoard();return;}
+ openBoard();render();
  if(!loaded)void load(true);else add.focus();
 });
-$('officeStickyClose').addEventListener('click',()=>{if(!busy)dialog.close();});
-dialog.addEventListener('cancel',e=>{if(busy)e.preventDefault();});
-dialog.addEventListener('close',()=>{resetEditor();list.replaceChildren();});
+$('officeStickyClose').addEventListener('click',()=>{if(!busy)closeBoard();});
+window.addEventListener('resize',()=>{if(isOpen()){positions.clear();render();}});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&isOpen()&&!busy&&!document.querySelector('dialog[open]')){closeBoard();trigger.focus();}});
 $('officeStickyCancelEdit').addEventListener('click',()=>{resetEditor();message('');render();});
 add.addEventListener('click',()=>{if(busy||loading||!loaded)return;if(composing){if(input.value.trim()) {input.focus();return;}resetEditor();render();return;}resetEditor();composing=true;message('');render();input.focus();});
 input.addEventListener('input',()=>{save.disabled=busy||Boolean(loading)||!loaded||!input.value.trim();});
