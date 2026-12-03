@@ -4945,6 +4945,12 @@ function bellevilleLabelScope(){
   return {warehouse,key,scope:String(state.user?.id||'')+':'+key};
 }
 let belLabelsLoaded=false;
+// Printed type uses the catalogue name, not the group-qualified scanner label.
+function bellevilleLabelRows(data){
+  const types=new Map((data.moduleCatalogue?.types||[]).map(t=>[t.id,t.name]));
+  const modules=new Map((data.modules||[]).map(m=>[m.serial,m.catalogueTypeId||m.typeId]));
+  return (data.labels||[]).map(p=>({...p,printType:types.get(modules.get(p.serial)||p.typeId)||p.type}));
+}
 async function loadBellevilleLabelsDemo(){
   const ticket=++state.requestId;
   belLabelsLoaded=false;
@@ -4965,7 +4971,7 @@ async function loadBellevilleLabelsDemo(){
     }
     if(ticket!==state.requestId||!isBellevilleLabelsDemo())return;
     window.GPBSBellevilleLabelsDemo.setParts(parts||[],warehouse?.id||'',scope);
-    window.GPBSBellevilleLabelsDemo.setTestModules?.(belTestAccess()&&belTestData?belTestData.labels:null);
+    window.GPBSBellevilleLabelsDemo.setTestModules?.(belTestAccess()&&belTestData?bellevilleLabelRows(belTestData):null);
     belLabelsLoaded=true;
     drawBellevilleLabelsDemo();
   }catch(e){
