@@ -169,7 +169,7 @@
     ['Indeks GPBS',p=>p.mg||'—'],['Nazwa części',p=>p.name||'—'],
     ['Pobrano z InPost',p=>p.issued],
     ['Dostawy',p=>p.deliveries],['Wykorzystano',p=>p.used],
-    ['Zwrot InPost',p=>p.returnedInpost],['W trasach',p=>p.inRoute],
+    ['Zwrot InPost',p=>p.returnedInpost],['W trasach',p=>p.inRoute],['Na samochodach',p=>p.onVehicles],
     ['Wydano z Tychów',p=>p.issuedTychy],['Stan oczekiwany',p=>p.expected],
     ['Stan Tychy',p=>p.warehouse],['Różnica',p=>p.difference]
   ];
@@ -340,7 +340,7 @@
   function balanceXlsxBlob(data){
     const period=data.period||{},parts=data.parts||[];
     const rows=[['GPBS STORAGE – BILANS CZĘŚCI / TRASY PL'],['Stan na dzień',polishDate(period.asOf)],
-      ['Stan Tychy: OK + NOK; w trasach: wszystkie nierozliczone ilości'],[],balanceColumns.map(c=>c[0])];
+      ['Stan Tychy: OK + NOK; na samochodach: pozostałości z raportów ekip'],[],balanceColumns.map(c=>c[0])];
     for(const p of parts)rows.push(balanceColumns.map(c=>c[1](p)??null));
     return workbookBlob([{name:'Bilans części',xml:excelSheet(rows)}]);
   }
