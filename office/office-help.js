@@ -84,9 +84,9 @@ window.GPBSOfficeHelp={
       {
         "title": "Wydruk modułów OK i NOK",
         "items": [
-          "NOK: „Drukuj etykiety” otwiera wydruk A4 poziomo, po cztery etykiety na stronie (układ 2 × 2). Etykieta zawiera logo, datę przyjęcia, numer trasy, typ, S/N, status NOK oraz QR z numerem seryjnym.",
+          "OK i NOK: „Drukuj etykiety” otwiera duży szablon A4 poziomo, po cztery etykiety na stronie (układ 2 × 2). Etykieta zawiera logo, datę przyjęcia, typ, S/N, odpowiedni status OK lub NOK oraz QR z numerem seryjnym. Dla NOK dodatkowo podawany jest numer trasy.",
           "OK: „Drukuj QR OK” otwiera oddzielny wydruk A4 pionowo. Etykiety zawierają QR i numer seryjny; trzy w rzędzie, maksymalnie 21 na stronie. Po każdej stronie etykiet generowana jest strona z liniami do taśmy dwustronnej. Podgląd pokazuje wyłącznie przód.",
-          "Jeżeli wybrano moduły obu statusów, wykonaj oba wydruki. Ustaw odpowiednią orientację, format A4, skalę 100% oraz wyłącz nagłówki i stopki przeglądarki. Dla QR OK użyj druku dwustronnego, jeżeli chcesz uzyskać linie na odwrocie."
+          "Zaznaczone moduły OK pojawiają się w obu podglądach. Wydrukuj duże etykiety, małe QR OK lub oba formaty zależnie od potrzeb. Moduły NOK pozostają wyłącznie w dużym szablonie. Ustaw odpowiednią orientację, format A4, skalę 100% oraz wyłącz nagłówki i stopki przeglądarki. Dla QR OK użyj druku dwustronnego, jeżeli chcesz uzyskać linie na odwrocie."
         ]
       },
       {
