@@ -845,9 +845,9 @@ tr:hover td{background:#ffffff04}
 .login-notice{margin:12px 0;font-size:13px;font-weight:650;color:#92d8ba}
 
 /* Users permissions: minimal PL/FR columns and a separate details window. */
-.users-table th:nth-child(5),.users-table th:nth-child(6),
+.users-table th:nth-child(6),.users-table th:nth-child(7),
 .users-table .market-access-cell{text-align:center}
-.users-table th:nth-child(5),.users-table th:nth-child(6){
+.users-table th:nth-child(6),.users-table th:nth-child(7){
   min-width:66px;
   font-weight:850;
   letter-spacing:.08em;
@@ -996,11 +996,11 @@ tr:hover td{background:#ffffff04}
   --access-on-border:#438567;
   --access-dot:#477bb2;
 }
-.users-table th:nth-child(5),.users-table th:nth-child(6),
-.users-table th:nth-child(7),.users-table th:nth-child(8),
+.users-table th:nth-child(6),.users-table th:nth-child(7),
+.users-table th:nth-child(8),.users-table th:nth-child(9),
 .users-table .market-access-cell,.users-table .app-access-cell{text-align:center}
-.users-table th:nth-child(5),.users-table th:nth-child(6),
-.users-table th:nth-child(7),.users-table th:nth-child(8){
+.users-table th:nth-child(6),.users-table th:nth-child(7),
+.users-table th:nth-child(8),.users-table th:nth-child(9){
   min-width:64px;padding-inline:9px;letter-spacing:.025em;font-weight:650;
 }
 .users-table .market-access-cell,.users-table .app-access-cell{
@@ -1887,3 +1887,5 @@ tr:hover td{background:#ffffff04}
 .route-part-delete{color:#e06b6b!important}
 .route-part-aliases{white-space:normal;overflow-wrap:anywhere;opacity:.82}
 .route-part-dialog textarea{display:block;width:100%;box-sizing:border-box;resize:vertical;font:inherit;min-height:70px;padding:8px 10px;background:var(--panel);color:inherit;border:1px solid var(--edge);border-radius:8px}
+
+.users-table .user-person-cell{white-space:nowrap;font-weight:400}
