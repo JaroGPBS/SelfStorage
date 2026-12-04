@@ -10629,3 +10629,7 @@ button.office-column-sort.is-icon-only{display:inline-flex;width:16px;max-width:
 .app.view-bovis-overview .bovis-capacity-chart .bovis-legend-high{background:#c7595c}
 .app.view-bovis-overview .bovis-capacity-chart .bovis-legend-dot.bovis-legend-free{background:#edf1f5;border:1px solid #dce3e9;margin:0}
 @media(max-width:650px){.app.view-bovis-overview .bovis-capacity-chart .bovis-chart-track{height:112px}.app.view-bovis-overview .bovis-capacity-chart .bovis-chart-reading{font-size:19px}}
+
+/* Market home headings: native vector flags, independent of OS emoji fonts. */
+#franceHomeTitle,#polandHomeTitle{display:flex;align-items:center;gap:.32em}
+.office-home-country-flag{display:block;flex:0 0 auto;width:1.04em;height:auto;aspect-ratio:3/2;border-radius:2px;box-shadow:0 1px 5px #0005;outline:1px solid #ffffff25}
