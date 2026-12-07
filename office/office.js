@@ -855,6 +855,42 @@ function showPolandHome(expandMenu=true){
   $('crumb').textContent='Polska';
   renderMenu();
 }
+// Compact per-warehouse counters. All data is read once per cached dashboard visit.
+function renderFrHomeMovements(data){
+  const week=data?.week??isoWeek(new Date().toISOString());
+  for(const button of $('officeFranceHome').querySelectorAll('[data-fr-home-warehouse],[data-fr-home-real]')){
+    const key=button.dataset.frHomeWarehouse;
+    const layout=FR_LAYOUT_WAREHOUSES.find(x=>x.key===key)||(key==='bovis-lyon'?{key,name:'Bovis Lyon'}:null);
+    const warehouse=button.dataset.frHomeReal?realWarehouse(button.dataset.frHomeReal):layout&&state.warehouses.find(w=>w.country_code==='FR'&&matchesFrenchWarehouse(w,layout));
+    const count=data?.counts?.[warehouse?.id]??(key==='belleville'?data?.counts?.belleville:undefined);
+    let content=button.querySelector('.fr-home-tile-content');
+    if(!content){
+      content=document.createElement('span');content.className='fr-home-tile-content';
+      const name=document.createElement('span');name.className='fr-home-tile-name';
+      for(const node of [...button.childNodes])if(node.nodeType===3){name.append(node);}
+      content.append(name);button.append(content);
+    }
+    content.querySelector('.fr-home-movement')?.remove();
+    const meta=document.createElement('span');meta.className='fr-home-movement';
+    const title=document.createElement('span');title.className='fr-home-movement-title';title.textContent='Ruchy magazynowe · Tydz. '+week;
+    const values=document.createElement('span');values.className='fr-home-movement-values';
+    for(const [label,k] of [['PZ','pz'],['WZ','wz']]){
+      const cell=document.createElement('span');cell.className='fr-home-movement-'+k;
+      cell.textContent=label+': ';const n=document.createElement('b');n.textContent=count?.[k]??'—';cell.append(n);values.append(cell);
+    }
+    meta.append(title,values);content.append(meta);
+    meta.title=count?'Liczba dokumentów w bieżącym tygodniu':'Brak danych lub uprawnień';
+  }
+}
+async function loadFrHomeMovements(){
+  const user=state.user,ticket=state.requestId;
+  if(!user||state.view!=='frMarketHome')return;
+  renderFrHomeMovements(null);
+  try{
+    const data=await api('frHomeMovements');
+    if(state.user===user&&state.requestId===ticket&&state.view==='frMarketHome')renderFrHomeMovements(data);
+  }catch(e){if(state.user===user&&state.requestId===ticket&&state.view==='frMarketHome')$('franceHomeStatus').textContent='Nie udało się pobrać liczników PZ/WZ.';}
+}
 function showFranceHome(expandMenu=true){
   resetInlinePart();
   ++state.requestId;
@@ -922,6 +958,7 @@ function showFranceHome(expandMenu=true){
   $('franceHomeModulesNote').textContent='Brak danych';
   $('franceHomeStatus').textContent='';
   renderMenu();
+  void loadFrHomeMovements();
 }
 function openFranceHomeWarehouse(key){
   const layout=FR_LAYOUT_WAREHOUSES.find(item=>item.key===key)||
@@ -6302,6 +6339,7 @@ async function synchronizeOffice(){
         }).format(new Date());
       }else{
         if(state.view==='bovisOverview')drawBovisOverview();
+        if(state.view==='frMarketHome'){ $('franceHomeStatus').textContent='';await loadFrHomeMovements(); }
       }
     }else if(state.view==='plRoutes'){
       await window.renderPlRoutesList?.();
