@@ -5011,10 +5011,29 @@ function bellevilleLabelScope(){
 }
 let belLabelsLoaded=false;
 // Printed type uses the catalogue name, not the group-qualified scanner label.
+// Opening-stock modules have no linked receipt in the ledger. For their
+// labels only, look up the latest dated PZ already present in the projection.
 function bellevilleLabelRows(data){
   const types=new Map((data.moduleCatalogue?.types||[]).map(t=>[t.id,t.name]));
-  const modules=new Map((data.modules||[]).map(m=>[m.serial,m.catalogueTypeId||m.typeId]));
-  return (data.labels||[]).map(p=>({...p,printType:types.get(modules.get(p.serial)||p.typeId)||p.type}));
+  const modules=new Map((data.modules||[]).map(m=>[m.serial,m]));
+  const serialKey=v=>String(v??'').toUpperCase().replace(/\s+/g,'');
+  const receipts=new Map();
+  for(const doc of data.documents||[]){
+    if(doc.direction!=='PZ'||!/^\d{4}-\d{2}-\d{2}$/.test(doc.date||''))continue;
+    const time=/^\d{2}:\d{2}(:\d{2})?$/.test(doc.time||'')?doc.time:'00:00';
+    const order=doc.date+'T'+time.padEnd(8,':00')+'|'+String(doc.id||'');
+    for(const m of doc.modules||[]){
+      const key=serialKey(m.serial);
+      if(!key)continue;
+      if(!receipts.has(key)||receipts.get(key).order<order)
+        receipts.set(key,{date:doc.date,order});
+    }
+  }
+  return (data.labels||[]).map(p=>{
+    const m=modules.get(p.serial);
+    const date=m?.receiptDate||p.date||receipts.get(serialKey(p.serial))?.date||'';
+    return {...p,date,printType:types.get(m?.catalogueTypeId||m?.typeId||p.typeId)||p.type};
+  });
 }
 async function loadBellevilleLabelsDemo(){
   const ticket=++state.requestId;
