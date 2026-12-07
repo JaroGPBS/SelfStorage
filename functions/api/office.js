@@ -178,6 +178,53 @@ export async function onRequestPost({request,env}){
   }
 }
 
+// ISO week in Paris; Monday boundaries are converted to UTC for BOX sessions.
+function frHomeWeek(now=new Date()){
+  const day=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Paris',year:'numeric',month:'2-digit',day:'2-digit'}).format(now);
+  const monday=new Date(day+'T00:00:00Z');monday.setUTCDate(monday.getUTCDate()-(monday.getUTCDay()+6)%7);
+  const next=new Date(monday);next.setUTCDate(next.getUTCDate()+7);
+  const thursday=new Date(monday);thursday.setUTCDate(thursday.getUTCDate()+3);
+  const week=Math.ceil(((thursday-Date.UTC(thursday.getUTCFullYear(),0,1))/86400000+1)/7);
+  const midnight=d=>{
+    const noon=new Date(d.getTime()+12*3600000);
+    const zone=new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/Paris',timeZoneName:'shortOffset'}).formatToParts(noon).find(x=>x.type==='timeZoneName').value;
+    const match=zone.match(/^GMT([+-])(\d{1,2})(?::(\d{2}))?$/);
+    const minutes=match?(match[1]==='-'?-1:1)*(Number(match[2])*60+Number(match[3]||0)):0;
+    return new Date(d.getTime()-minutes*60000).toISOString();
+  };
+  return {week,year:thursday.getUTCFullYear(),start:monday.toISOString().slice(0,10),end:next.toISOString().slice(0,10),utcStart:midnight(monday),utcEnd:midnight(next)};
+}
+async function frHomeMovements(db,user,warehouses){
+  const period=frHomeWeek(),counts={},permissions=user.features||{};
+  const canPz=permissions.pz!==false,canWz=permissions.wz!==false;
+  const result=(pz,wz)=>({pz:canPz?Number(pz||0):null,wz:canWz?Number(wz||0):null});
+  const owner=user.role==='ADMIN'&&String(user.nickname||'').trim().toUpperCase()==='JJ';
+  const bel=warehouses.filter(w=>w.country_code==='FR'&&(w.id==='FR-BELLEVILLE'||/belleville/i.test(w.name)));
+  const boxes=warehouses.filter(w=>w.country_code==='FR'&&['FR-TOULOUSE','FR-PARIS'].includes(w.id));
+  if(!canPz&&!canWz)return {ok:true,week:period.week,year:period.year,counts};
+  const tables=await selectRows(db,"SELECT name FROM sqlite_master WHERE type='table' AND name IN ('belleville_operations','fr_sessions','fr_session_lines')");
+  const present=new Set(tables.map(t=>t.name));
+  if((owner||bel.length)&&present.has('belleville_operations')){
+    // Match production ledger document projection: imported PZ/WZ plus one
+    // document per non-empty direction of a VISIT; never count ZE or inventory.
+    const sql="WITH e AS (SELECT payload FROM belleville_operations), docs AS ("+
+      "SELECT json_extract(payload,'$.date') AS day,'PZ' AS direction FROM e WHERE json_extract(payload,'$.kind')='VISIT' AND (COALESCE(json_array_length(payload,'$.operations.PZ.modules'),0)>0 OR COALESCE(json_array_length(payload,'$.operations.PZ.parts'),0)>0) UNION ALL "+
+      "SELECT json_extract(payload,'$.date'),'WZ' FROM e WHERE json_extract(payload,'$.kind')='VISIT' AND (COALESCE(json_array_length(payload,'$.operations.WZ.modules'),0)>0 OR COALESCE(json_array_length(payload,'$.operations.WZ.parts'),0)>0) UNION ALL "+
+      "SELECT json_extract(d.value,'$.date'),json_extract(d.value,'$.direction') FROM e,json_each(e.payload,'$.documents') d WHERE json_extract(e.payload,'$.kind') IN ('HISTORY_PZ','HISTORY_WZ')) "+
+      "SELECT SUM(CASE WHEN direction='PZ' THEN 1 ELSE 0 END) AS pz,SUM(CASE WHEN direction='WZ' THEN 1 ELSE 0 END) AS wz FROM docs WHERE day>=? AND day<?";
+    const row=await db.prepare(sql).bind(period.start,period.end).first();
+    counts.belleville=result(row?.pz,row?.wz);
+    for(const w of bel)counts[w.id]=counts.belleville;
+  }
+  if(boxes.length&&present.has('fr_sessions')&&present.has('fr_session_lines')){
+    const ids=boxes.map(w=>w.id);
+    const sql="SELECT s.warehouse_id,COUNT(DISTINCT CASE WHEN l.direction='ZWROT' THEN s.id END) AS pz,COUNT(DISTINCT CASE WHEN l.direction='POBRANIE' THEN s.id END) AS wz FROM fr_sessions s JOIN fr_session_lines l ON l.session_id=s.id WHERE s.warehouse_id IN ("+ids.map(()=>'?').join(',')+") AND julianday(s.saved_at)>=julianday(?) AND julianday(s.saved_at)<julianday(?) GROUP BY s.warehouse_id";
+    const rows=await selectRows(db,sql,[...ids,period.utcStart,period.utcEnd]);
+    for(const id of ids){const row=rows.find(x=>x.warehouse_id===id);counts[id]=result(row?.pz,row?.wz);}
+  }
+  return {ok:true,week:period.week,year:period.year,counts};
+}
+
 export async function onRequestGet({request,env}){
   if(!workerAuthReady(env))return error('Panel biurowy nie jest skonfigurowany.',503);
   let user;
@@ -240,6 +287,11 @@ export async function onRequestGet({request,env}){
     }
     return workerJson({ok:true,user:{...user,firstName},
       warehouses:authorizedWarehouses,archivedFrenchWarehouses});
+  }
+  if(view==='frHomeMovements'){
+    if(!user.markets?.FR)return error('Brak dostępu do rynku Francja.',403);
+    try{return workerJson(await frHomeMovements(env.DB,user,authorizedWarehouses));}
+    catch(e){console.error('French home movements unavailable',e?.name||'Error');return error('Nie udało się odczytać ruchów magazynowych.',503);}
   }
   if(view==='frMarketOverview'){
     // This whole-market summary is reserved for the protected JJ owner;
