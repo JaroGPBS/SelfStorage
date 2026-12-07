@@ -8657,12 +8657,12 @@
 }
 .app.view-stocks.view-belleville-stock.view-modules .belleville-module-summary th,
 .app.view-stocks.view-belleville-stock.view-modules .belleville-module-summary td{
-  padding-top:6px;
-  padding-bottom:6px;
+  padding-top:3px;
+  padding-bottom:3px;
 }
 .app.view-stocks.view-belleville-stock.view-modules .belleville-module-summary .module-group-row th{
-  padding-top:5px;
-  padding-bottom:5px;
+  padding-top:2px;
+  padding-bottom:2px;
 }
 /* Center module group names in Belleville, without altering the other markets. */
 .app.view-stocks.view-belleville-stock.view-modules .belleville-module-summary .module-group-row th,
