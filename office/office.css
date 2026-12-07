@@ -10633,3 +10633,13 @@ button.office-column-sort.is-icon-only{display:inline-flex;width:16px;max-width:
 /* Market home headings: native vector flags, independent of OS emoji fonts. */
 #franceHomeTitle,#polandHomeTitle{display:flex;align-items:center;gap:.32em}
 .office-home-country-flag{display:block;flex:0 0 auto;width:1.04em;height:auto;aspect-ratio:3/2;border-radius:2px;box-shadow:0 1px 5px #0005;outline:1px solid #ffffff25}
+
+/* France dashboard: two compact movement lines inside existing warehouse tiles. */
+.office-france-links button:is([data-fr-home-warehouse],[data-fr-home-real]){gap:9px;padding:8px 10px;min-height:70px}
+.fr-home-tile-content{display:flex;flex-direction:column;min-width:0;gap:3px;flex:1}
+.fr-home-tile-name{font-weight:750;line-height:1.2;overflow-wrap:anywhere}
+.fr-home-movement{display:flex;flex-direction:column;gap:3px;font-size:10px;font-weight:500;line-height:1.2}
+.fr-home-movement-title{color:#647589;font-size:9px;white-space:normal}
+.fr-home-movement-values{display:flex;gap:12px;flex-wrap:wrap;font-variant-numeric:tabular-nums}
+.fr-home-movement-pz{color:#25865f}.fr-home-movement-wz{color:#b7494b}
+.fr-home-movement-values b{font-weight:750}
