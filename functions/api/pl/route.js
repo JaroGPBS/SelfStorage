@@ -180,6 +180,9 @@ export async function onRequestPost({request,env}){
     return send('Nieznana operacja.',400);
   const id=String(body.id||'');
   const revision=body.revision;
+  const operationId=body.operationId;
+  if(operationId!==undefined&&(typeof operationId!=='string'||! /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(operationId)))
+    return send('Nieprawidłowy identyfikator operacji.',400);
   const comment=normalizePlRouteComment(body.comment);
   const values=readPayload(body,reportAction);
   if(!validId(id)||!Number.isSafeInteger(revision)||revision<0||
@@ -190,8 +193,28 @@ export async function onRequestPost({request,env}){
     const sql=await listQuery(env.DB,{includePlan:true});
     const route=await env.DB.prepare(sql+'AND r.id=?').bind(auth.symbol,id).first();
     if(!route)return send('Nie znaleziono trasy przypisanej do tej ekipy.',404);
-    if(Number(route.revision)!==revision)
+    const submission=operationId?{id:operationId,hash:Array.from(new Uint8Array(
+      await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(body))))
+      ).map(x=>x.toString(16).padStart(2,'0')).join('')}:null;
+    if(Number(route.revision)!==revision){
+      // A lost response must not turn a committed operation into an unsent one.
+      // Receipts live in the existing immutable pickup/report snapshot; no extra writes.
+      const table=reportAction?'pl_route_reports':'pl_route_pickups';
+      if(submission&&await plRouteTableExists(env.DB,table)){
+        const prior=await env.DB.prepare('SELECT actor_id,details_json FROM '+table+' WHERE route_id=?').bind(id).first();
+        if(prior?.actor_id===auth.user.id){
+          const parsed=JSON.parse(prior.details_json||'null');
+          const rows=Array.isArray(parsed)?parsed:parsed?.lines;
+          const receipt=rows?.[0]?._submission;
+          if(receipt?.id===submission.id&&receipt.hash===submission.hash){
+            if(reportAction)return workerJson({ok:true,id,status:'COMPLETED',completed:true,operationId});
+            const discrepancy=rows.some(x=>x.received!==x.issued);
+            return workerJson({ok:true,id,status:discrepancy?'REVIEW_REQUIRED':'CONFIRMED',discrepancy,operationId});
+          }
+        }
+      }
       return send('Trasa została zmieniona w biurze. Otwórz ją ponownie.',409,'ROUTE_CHANGED');
+    }
     if(reportAction&&!canFinishOnRouteDate(route.routeDate))
       return send('Nie można zakończyć trasy przed datą wydania części: '+route.routeDate+'.',409,'ROUTE_DATE_NOT_REACHED');
     const current=await fetchLines(env.DB,id);
@@ -211,6 +234,7 @@ export async function onRequestPost({request,env}){
         position:x.position,partName:x.partName,partCode:x.partCode,
         issued:Number(x.quantity),received:values.get(x.position)
       }));
+      if(submission)snapshot[0]._submission=submission;
       await ensurePickupTable(env.DB);
       if(comment)await ensurePlCrewRouteSchema(env.DB);
       const steps=[env.DB.prepare(
@@ -239,7 +263,7 @@ export async function onRequestPost({request,env}){
         return send('Trasa została zmieniona przed zapisem. Sprawdź aktualne dane.',409,'ROUTE_CHANGED');
       if(result.some(x=>Number(x?.meta?.changes||0)!==1))
         return send('Nie można potwierdzić trasy. Sprawdź jej stan przed ponownym zapisem.',409);
-      return workerJson({ok:true,id,status,discrepancy});
+      return workerJson({ok:true,id,status,discrepancy,...(operationId?{operationId}:{})});
     }
     if(!['CONFIRMED','REVIEW_EXPLAINED','REVIEW_REQUIRED','DISCREPANCY']
       .includes(route.status)||current.some(x=>x.confirmedQuantity==null||
@@ -264,6 +288,7 @@ export async function onRequestPost({request,env}){
         received:accepted,used:input.used,returned:input.returned,
         returnLocation:input.returnLocation});
     }
+    if(submission)snapshot[0]._submission=submission;
     const status='COMPLETED',token=crypto.randomUUID();
     await ensurePlCrewRouteSchema(env.DB);
     const steps=[env.DB.prepare(
@@ -290,7 +315,7 @@ export async function onRequestPost({request,env}){
     const result=await env.DB.batch(steps);
     if(result.some(x=>Number(x?.meta?.changes||0)!==1))
       return send('Raport wymaga ponownego sprawdzenia. Odśwież trasę.',409);
-    return workerJson({ok:true,id,status,completed:true});
+    return workerJson({ok:true,id,status,completed:true,...(operationId?{operationId}:{})});
   }catch(error){
     console.error('PL crew route write failed',error?.name||'Error');
     return send('Nie udało się zapisać danych trasy w D1.',503);

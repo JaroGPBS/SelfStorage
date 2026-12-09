@@ -31,6 +31,110 @@
   const dialog=get('plCrewAfterPickup');
   const dialogTitle=get('plCrewAfterPickupTitle');
   const path='/api/pl/route';
+  // Manual outbox: one immutable, account-scoped submission per route.
+  const outboxPrefix=()=> 'gpbs-pl-crew-outbox:v1:'+encodeURIComponent(String(user?.id||''))+':';
+  function pendingFor(routeId){
+    if(!user?.id)return null;
+    const raw=localStorage.getItem(outboxPrefix()+routeId);
+    if(!raw)return null;
+    const entry=JSON.parse(raw);
+    if(entry?.body?.id!==routeId||!entry.body.operationId||entry.userId!==String(user.id))
+      throw Error('Nie można odczytać zapisanych danych. Skontaktuj się z biurem.');
+    return entry;
+  }
+  function pendingEntries(){
+    if(!user?.id)return [];
+    const result=[];
+    try{
+      const prefix=outboxPrefix();
+      for(let i=0;i<localStorage.length;i++){
+        const key=localStorage.key(i);
+        if(key?.startsWith(prefix)){
+          const entry=pendingFor(key.slice(prefix.length));
+          if(entry)result.push(entry);
+        }
+      }
+    }catch(e){error('Nie można odczytać wszystkich danych zapisanych w telefonie. '+e.message);}
+    return result;
+  }
+  function storeSubmission(data,body,draftKey=null){
+    if(!user?.id)throw Error('Zaloguj się ponownie.');
+    const existing=pendingFor(body.id);
+    if(existing)return existing;
+    const entry={userId:String(user.id),route:data.route,body:{...body,operationId:crypto.randomUUID()},
+      draftKey,parts:data.lines.map(x=>({position:x.position,name:x.partName||x.partCode||'Część'}))};
+    const key=outboxPrefix()+body.id;
+    localStorage.setItem(key,JSON.stringify(entry));
+    if(pendingFor(body.id)?.body.operationId!==entry.body.operationId)
+      throw Error('Nie udało się potwierdzić zapisu w telefonie.');
+    return entry;
+  }
+  function forgetSubmission(entry){
+    const currentEntry=pendingFor(entry.body.id);
+    if(currentEntry?.body.operationId!==entry.body.operationId)return;
+    localStorage.removeItem(outboxPrefix()+entry.body.id);
+    if(entry.draftKey)localStorage.removeItem(entry.draftKey);
+  }
+  function pendingMessage(e){
+    if(e?.code==='ROUTE_CHANGED'||e?.code==='ROUTE_DATA_INCONSISTENT')
+      return 'Nie można potwierdzić zapisu: trasa została zmieniona. Dane pozostają w telefonie. Skontaktuj się z biurem.';
+    if(e?.status===401||e?.status===403)
+      return 'Nie potwierdzono zapisu. Dane pozostają w telefonie. Zaloguj się ponownie na swoje konto i ponów wysyłanie.';
+    if(!navigator.onLine||!e?.status)
+      return 'Brak połączenia z internetem lub serwerem. Nie potwierdzono zapisu. Dane są zapisane w telefonie. Spróbuj ponownie po odzyskaniu połączenia.';
+    return 'Nie potwierdzono zapisu. Dane są zapisane w telefonie. Spróbuj ponownie. '+(e.message||'');
+  }
+  function showPending(entry,message='Dane oczekują na potwierdzenie zapisu. Wyślij je ponownie po odzyskaniu połączenia.'){
+    current=null;screen='detail';from='action';locationReport=null;
+    routeScreen.classList.remove('is-report');routeMeta.hidden=false;
+    list.hidden=true;searchWrap.hidden=true;more.hidden=true;detail.hidden=false;
+    pickupForm.hidden=true;reportForm.hidden=true;readOnly.hidden=false;
+    title.textContent='Trasa '+entry.route.routeNumber;
+    routeMeta.textContent=dateLabel(entry.route.routeDate)+' · Oczekuje na wysłanie';
+    summary.replaceChildren();comments.replaceChildren();
+    const names=new Map(entry.parts.map(x=>[x.position,x.name]));
+    for(const line of entry.body.lines){
+      const row=el('div','crew-route-summary-row');
+      row.append(el('strong','',names.get(line.position)||'Pozycja '+line.position));
+      const info=entry.body.action==='confirmPickup'?'Odebrano: '+line.quantity:
+        'Zużyto: '+line.used+' · Zwrócono: '+line.returned+(line.returnLocation?' · '+line.returnLocation:'');
+      row.append(el('span','',info));summary.append(row);
+    }
+    if(entry.body.comment)comments.append(el('p','',entry.body.comment));
+    const retry=el('button',pickupButton.className,'Wyślij ponownie');
+    retry.type='button';retry.disabled=busy;
+    retry.addEventListener('click',()=>sendSavedSubmission(entry));
+    comments.append(retry);error(message);
+  }
+  async function sendSavedSubmission(entry){
+    if(busy||!user||String(user.id)!==entry.userId)return;
+    const account=user;
+    busy=true;showPending(entry,'Wysyłanie danych…');
+    try{
+      const result=await request('POST',path,entry.body);
+      if(result.id!==entry.body.id||result.operationId!==entry.body.operationId)
+        throw Error('Serwer nie potwierdził tej operacji.');
+      if(user?.id!==account.id)return;
+      forgetSubmission(entry);
+      const route=entry.route;
+      if(entry.body.action==='confirmPickup'){
+        const existing=active.find(r=>r.id===route.id);
+        if(existing){existing.pendingPickup=false;existing.pendingReport=true;
+          existing.status=result.status;existing.requiresOfficeReview=Boolean(result.discrepancy);}
+        dialogTitle.textContent=result.discrepancy
+          ?'Odbiór zapisany — różnice przekazano do biura':'Odbiór potwierdzony';
+      }else active=active.filter(r=>r.id!==route.id);
+      current=null;screen='home';error();renderTile();hideScreen?.();
+      if(entry.body.action==='confirmPickup'&&dialog&&!dialog.open)dialog.showModal();
+      await refresh(account);
+    }catch(e){
+      if(user?.id===account.id){
+        busy=false;showPending(entry,pendingMessage(e));renderTile();
+      }
+    }finally{
+      busy=false;
+    }
+  }
 
   let user=null, active=[], history=[], hasMore=false, nextOffset=0;
   let current=null, screen='home', from='action', busy=false, sequence=0;
@@ -76,7 +180,10 @@
     String(b.routeDate).localeCompare(String(a.routeDate))||
     String(b.routeNumber).localeCompare(String(a.routeNumber),'pl',{numeric:true}));
   function renderTile(){
+    const pending=new Map(pendingEntries().map(entry=>[entry.body.id,entry]));
     const routes=activeSorted().filter(r=>r.status!=='COMPLETED');
+    for(const entry of pending.values())
+      if(!routes.some(r=>r.id===entry.body.id))routes.unshift(entry.route);
     activeContainer.replaceChildren();
     activeContainer.hidden=routes.length===0;
     for(const route of routes){
@@ -85,7 +192,7 @@
       const label=el('span','crew-active-route-label');
       const heading=el('span','crew-active-route-heading');
       heading.append(el('strong','',route.routeNumber),el('small','',dateLabel(route.routeDate)));
-      const task=route.pendingPickup?'Potwierdź odbiór części':
+      const task=pending.has(route.id)?'Niewysłane dane — wyślij ponownie':route.pendingPickup?'Potwierdź odbiór części':
         route.requiresOfficeReview?'Do weryfikacji w Office':
         route.pendingReport?'Zdaj raport z wykorzystanych części':statusLabel(route);
       label.append(heading,el('span','crew-active-route-task',task));
@@ -96,6 +203,7 @@
   async function refresh(nextUser){
     if(nextUser?.role!=='EKIPA'||!nextUser?.markets?.PL)return;
     user=nextUser;
+    renderTile();
     const token=++sequence, userId=user.id;
     try{
       const result=await request('GET',path+'?view=active');
@@ -634,8 +742,13 @@
     error();screen='home';current=null;
   }
   async function openAction(userAccount,show,hide,routeId){
-    if(busy||!routeId||!active.some(r=>r.id===routeId&&r.status!=='COMPLETED'))return;
+    if(busy||!routeId)return;
+    user=userAccount;
+    let pending;
+    try{pending=pendingFor(routeId);}catch(e){setup(userAccount,show,hide);error(e.message);return;}
+    if(!pending&&!active.some(r=>r.id===routeId&&r.status!=='COMPLETED'))return;
     setup(userAccount,show,hide);
+    if(pending){showPending(pending);return;}
     await openDetail(routeId,'action');
   }
   async function openHistory(userAccount,show,hide){
@@ -735,30 +848,13 @@
     if(!lines||lines.length!==current.lines.length){
       error('Wpisz prawidłowe ilości odebranych części.');return;
     }
-    busy=true;pickupButton.disabled=true;error();
     const before=current,comment=pickupComment.value.trim();
     try{
-      const route=before.route;
-      const result=await request('POST',path,{
-        action:'confirmPickup',id:route.id,revision:route.revision,
-        lines,comment
-      });
-      current=null;screen='home';
-      const existing=active.find(r=>r.id===route.id);
-      if(existing){existing.pendingPickup=false;existing.pendingReport=true;
-        existing.status=result.status;existing.requiresOfficeReview=Boolean(result.discrepancy);renderTile();}
-      hideScreen?.();
-      await refresh(user);
-      dialogTitle.textContent=result.discrepancy
-        ?'Odbiór zapisany — różnice przekazano do biura':'Odbiór potwierdzony';
-      if(dialog&&!dialog.open)dialog.showModal();
-    }catch(e){
-      if(e.code==='ROUTE_CHANGED'||e.code==='ROUTE_DATA_INCONSISTENT'){
-        try{await refreshPickupAfterConflict(before,lines,comment);}
-        catch(refreshError){error(refreshError.message);}
-      }else error(e.message);
-    }
-    finally{busy=false;pickupButton.disabled=false;}
+      const entry=storeSubmission(before,{action:'confirmPickup',id:before.route.id,
+        revision:before.route.revision,lines,comment});
+      renderTile();
+      await sendSavedSubmission(entry);
+    }catch(e){error('Nie udało się zapisać danych w pamięci telefonu. Nie wysłano operacji. '+e.message);}
   }
   let reportConfirmResolve=null;
   function finishReportConfirmation(approved){
@@ -828,25 +924,14 @@
       reportButton.disabled=false;
       return;
     }
-    busy=true;error();
     try{
       const route=current.route;
-      await request('POST',path,{
-        action:'submitReport',id:route.id,revision:route.revision,
-        lines,comment:reportComment.value.trim(),...(usage?{locations:usage.locations}:{})
-      });
-      if(locationReport){try{localStorage.removeItem(locationReport.draftKey);}catch{}locationReport=null;}
-      active=active.filter(r=>r.id!==route.id);
+      const entry=storeSubmission(current,{action:'submitReport',id:route.id,revision:route.revision,
+        lines,comment:reportComment.value.trim(),...(usage?{locations:usage.locations}:{})},locationReport?.draftKey||null);
       renderTile();
-      current=null;screen='home';hideScreen?.();
-      await refresh(user);
-    }catch(e){
-      if(e.code==='ROUTE_DATE_NOT_REACHED'&&current?.route){
-        current.route.canFinishOnDate=false;
-      }
-      error(e.message);
-    }
-    finally{busy=false;updateFinalReportBlock(current?.route);}
+      await sendSavedSubmission(entry);
+    }catch(e){error('Nie udało się zapisać danych w pamięci telefonu. Nie wysłano operacji. '+e.message);}
+    finally{if(current)updateFinalReportBlock(current.route);}
   }
   back.addEventListener('click',goBack);
   more.addEventListener('click',()=>loadHistory(false));
