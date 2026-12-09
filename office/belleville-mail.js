@@ -28,8 +28,9 @@ async function loadRecipients(c,v){
 function open(type,id,doc,revision){
  if(!allowed()||busy)return;
  reset();
- const test=id.includes('DEMO'),name=type==='CMR'?'CMR '+id:id,order=type==='ORDER';
- context={type,id,doc,revision,test};
+ const publicNumber=doc?.number||doc?.id||id;
+ const test=id.includes('DEMO'),name=type==='CMR'?'CMR '+publicNumber:publicNumber,order=type==='ORDER';
+ context={type,id,doc,revision,test,publicNumber};
  $('documentMailHeading').textContent='Generuj e-mail · '+name;
  $('documentMailSender').textContent='Konto wybrane w Outlooku';
  $('documentMailSubject').value=order?'Zamówienie części – Belleville':(test?'TEST – ':'')+'GPBS Belleville – '+name;
@@ -42,7 +43,7 @@ function openOrder(parts){
  const doc={id:'Zamowienie_Belleville',direction:'ORDER',modules:[],parts:parts.map(p=>({sap:p.sap,name:p.name,qty:p.qty}))};
  open('ORDER',doc.id,doc);
 }
-function attachmentName(c){return (c.type==='CMR'?'CMR-':'')+c.id+'.pdf';}
+function attachmentName(c){return (c.type==='CMR'?'CMR-':'')+c.publicNumber+'.pdf';}
 const utf8=new TextEncoder();
 function base64(bytes){
  let binary='';for(let i=0;i<bytes.length;i+=8192)binary+=String.fromCharCode(...bytes.subarray(i,i+8192));
@@ -136,7 +137,7 @@ async function documentPdf(doc){
  function newPage(){
   page=pdf.addPage([595.28,841.89]);y=806;
   text('GPBS STORAGE · BELLEVILLE',left,y,10,bold,gray);
-  text(doc.id,right-bold.widthOfTextAtSize(doc.id,11),y,11,bold);y-=26;
+  text(doc.number||doc.id,right-bold.widthOfTextAtSize(doc.number||doc.id,11),y,11,bold);y-=26;
  }
  function space(h){if(y-h<45)newPage();}
  function paragraph(value,size=10,font=reg){for(const row of wrap(value,font,size,width)){space(size+4);text(row,left,y,size,font);y-=size+4;}}
