@@ -18,7 +18,6 @@ import {ensureFrenchBoxSetup} from '../../lib/fr-fixed-box-setup.js';
 import {listAdminWarehouses,createManagedWarehouse,updateManagedWarehouse,deleteEmptyWarehouse,ensureBellevilleWarehouseAccess} from '../../lib/warehouse-admin.js';
 import {VEHICLE_CATALOG_SNAPSHOT} from '../../lib/vehicle-catalog-20261111.js';
 import {getVehicleCatalogue} from '../../lib/vehicle-catalogue-service.js';
-import {isFrTestAccount} from '../../lib/fr-test-store.js';
 import {ensurePlTestTable,plTestTableExists,isPlTestCrew,deletePlTestCrew} from '../../lib/pl-test-crew.js';
 import {resolveFrCarClaim} from '../../lib/fr-car-review.js';
 import {readFrWeeklySettings,saveFrWeeklySettings} from '../../lib/fr-weekly-schedule.js';
@@ -1098,11 +1097,6 @@ async function staffMutation(env,body,actor,edit) {
 }
 
 
-// One-time guarded cleanup of AA's leaked presentation visit (12 Nov 2026).
-// It is NOT a general "undo movements" option. Never rewrite arbitrary stock.
-// Permanent removal of regular crews requires no stock-affecting operations.
-// Explicit one-off exception: presentation crew AA may be deleted with all
-// its history, WITHOUT changing any real stock quantities or the catalogue.
 // Existing and future accounts created by the explicit PL staff test preset.
 // Never recognize a test account from its display name alone.
 function plTestStaffPredicate(alias){
@@ -1161,230 +1155,26 @@ async function permanentlyDeletePlTestStaff(env,body){
   return respond({ok:true,userId:id,message:'Usunięto konto '+user.name+' i jego PIN. Stany magazynowe i dokumenty pozostały bez zmian.'});
 }
 
-async function permanentlyDeleteUnusedCrew(env,body) {
+// Permanent deletion is reserved for explicitly marked Polish test crews.
+// Normal users (including crews) must use archiveUser, never a hard delete.
+async function permanentlyDeleteUnusedCrew(env,body){
   const id=String(body?.userId||'');
   if(!id||id.length>150||/[\u0000-\u001f]/.test(id))return fail('Nieprawidłowy identyfikator ekipy.',400);
   const db=env.DB;
   const user=await db.prepare('SELECT id,name,role_code FROM users WHERE id=?').bind(id).first();
   if(!user)return fail('Nie znaleziono ekipy. Odśwież listę użytkowników.',404);
-  if(user.role_code!=='EKIPA')return fail('Trwale można usuwać tylko konta ekip.',403);
   if(await isProtectedOwnerRecord(db,user))return fail('Konto chronione.',403);
-  const markedTest=await isFrTestAccount(db,id);
-  const deleteAa=String(user.name||'').trim().toUpperCase()==='AA';
-  // AA is an explicitly identified presentation crew. The operator chose to
-  // discard its historical movements without adjusting warehouse balances.
-  // NEVER use this exception for another crew.
-  const realSessions=await db.prepare(
+  if(user.role_code!=='EKIPA'||!await isPlTestCrew(db,id))
+    return fail('Trwale można usuwać wyłącznie oznaczone konta testowe PL. Zwykłego użytkownika przenieś do archiwum.',403);
+  const realSessionTables=new Set((await db.prepare(
     "SELECT name FROM sqlite_master WHERE type='table' AND name IN ('fr_sessions','fr_session_lines')"
-  ).all();
-  const realSessionTables=new Set((realSessions.results||[]).map(x=>x.name));
-  if(realSessionTables.has('fr_sessions')&&realSessionTables.has('fr_session_lines')){
-    const hasLiveOperations=await db.prepare(
-      'SELECT 1 FROM fr_sessions s JOIN fr_session_lines l ON l.session_id=s.id '+
-      'WHERE s.user_id=? LIMIT 1'
-    ).bind(id).first();
-    if(hasLiveOperations&&!deleteAa)return fail(
-      'Ekipa ma pobrania lub zwroty zapisane na rzeczywistych stanach. Nie usunięto ich automatycznie.',409);
-  }
-  // Remove only the explicitly flagged PL test crew and its own demo routes.
-  if(await isPlTestCrew(db,id)){
-    const result=await deletePlTestCrew(env,id);
-    if(result.error)return fail(result.error,result.status||409);
-    return respond({ok:true,userId:id,message:result.notice,deletedRoutes:result.deletedRoutes});
-  }
-
-  if(markedTest||deleteAa){
-    // Delete this crew's isolated test history plus its own recorded
-    // in-app visits and inventories. No stock balance or part catalogue writes.
-    // Changes previously applied to warehouse_stock are NOT reversed here.
-    const hasTestAccounts=Boolean(await db.prepare(
-      "SELECT 1 FROM sqlite_master WHERE type='table' AND name='fr_test_accounts'"
-    ).first());
-    const others=hasTestAccounts?await db.prepare(
-      'SELECT 1 FROM fr_test_accounts WHERE user_id<>? LIMIT 1'
-    ).bind(id).first():null;
-    // Older isolated test modes used slightly different table sets.
-    // Check exact table names before composing one atomic D1 cleanup batch.
-    const legacyRows=(await db.prepare(
-      "SELECT name FROM sqlite_master WHERE type='table' AND name LIKE 'fr_test_%'"
-    ).all()).results||[];
-    const legacy=new Set(legacyRows.map(row=>row.name));
-    const statements=[];
-    const addLegacy=(table,sql)=>{
-      if(legacy.has(table))statements.push(db.prepare(sql).bind(id));
-    };
-    if(legacy.has('fr_test_vehicle_events')){
-      addLegacy('fr_test_vehicle_event_fingerprints',
-        'DELETE FROM fr_test_vehicle_event_fingerprints WHERE event_id IN (SELECT id FROM fr_test_vehicle_events WHERE user_id=?)');
-      addLegacy('fr_test_vehicle_event_lines',
-        'DELETE FROM fr_test_vehicle_event_lines WHERE event_id IN (SELECT id FROM fr_test_vehicle_events WHERE user_id=?)');
-      addLegacy('fr_test_vehicle_events',
-        'DELETE FROM fr_test_vehicle_events WHERE user_id=?');
-    }
-    if(legacy.has('fr_test_sessions')){
-      addLegacy('fr_test_session_lines',
-        'DELETE FROM fr_test_session_lines WHERE session_id IN (SELECT id FROM fr_test_sessions WHERE user_id=?)');
-      addLegacy('fr_test_sessions','DELETE FROM fr_test_sessions WHERE user_id=?');
-    }
-    addLegacy('fr_test_visits','DELETE FROM fr_test_visits WHERE user_id=?');
-    addLegacy('fr_test_vehicle_usage','DELETE FROM fr_test_vehicle_usage WHERE user_id=?');
-    addLegacy('fr_test_vehicle_handovers',
-      'DELETE FROM fr_test_vehicle_handovers WHERE user_id=?');
-    addLegacy('fr_test_accounts','DELETE FROM fr_test_accounts WHERE user_id=?');
-    // Remove vehicle-only trial history without modifying actual BOX stock.
-    const frTables=(await db.prepare(
-      "SELECT name FROM sqlite_master WHERE type='table' AND name IN ("+
-      "'fr_car_claims','fr_vehicle_events','fr_vehicle_event_lines',"+
-      "'fr_vehicle_event_fingerprints','fr_vehicle_usage','fr_vehicle_handovers',"+
-      "'fr_visits','fr_sessions','fr_session_lines','fr_stock_discrepancies',"+
-      "'fr_crew_first_inventory','fr_crew_stock','fr_crew_stock_revisions')"
-    ).all()).results||[];
-    const has=new Set(frTables.map(t=>t.name));
-    if(has.has('fr_car_claims'))
-      statements.push(db.prepare('DELETE FROM fr_car_claims WHERE user_id=?').bind(id));
-    // Crew-owned stock and the first-inventory reference are removed before
-    // deleting the team's event records; no warehouse balances are touched.
-    for(const table of ['fr_crew_first_inventory','fr_crew_stock',
-      'fr_crew_stock_revisions'])if(has.has(table))
-      statements.push(db.prepare('DELETE FROM '+table+' WHERE user_id=?').bind(id));
-    if(has.has('fr_vehicle_events')){
-      if(has.has('fr_vehicle_event_fingerprints'))statements.push(db.prepare(
-        'DELETE FROM fr_vehicle_event_fingerprints WHERE event_id IN (SELECT id FROM fr_vehicle_events WHERE user_id=?)'
-      ).bind(id));
-      if(has.has('fr_vehicle_event_lines'))statements.push(db.prepare(
-        'DELETE FROM fr_vehicle_event_lines WHERE event_id IN (SELECT id FROM fr_vehicle_events WHERE user_id=?)'
-      ).bind(id));
-      statements.push(db.prepare('DELETE FROM fr_vehicle_events WHERE user_id=?').bind(id));
-    }
-    if(has.has('fr_vehicle_handovers'))
-      statements.push(db.prepare('DELETE FROM fr_vehicle_handovers WHERE user_id=?').bind(id));
-    if(has.has('fr_vehicle_usage'))
-      statements.push(db.prepare('DELETE FROM fr_vehicle_usage WHERE user_id=?').bind(id));
-    if(has.has('fr_sessions')){
-      if(has.has('fr_stock_discrepancies'))statements.push(db.prepare(
-        'DELETE FROM fr_stock_discrepancies WHERE session_id IN (SELECT id FROM fr_sessions WHERE user_id=?)'
-      ).bind(id));
-      if(has.has('fr_session_lines'))statements.push(db.prepare(
-        'DELETE FROM fr_session_lines WHERE session_id IN (SELECT id FROM fr_sessions WHERE user_id=?)'
-      ).bind(id));
-      statements.push(db.prepare('DELETE FROM fr_sessions WHERE user_id=?').bind(id));
-    }
-    if(has.has('fr_visits'))
-      statements.push(db.prepare('DELETE FROM fr_visits WHERE user_id=?').bind(id));
-
-    if(!others){
-      // Last legacy test crew only: discard isolated fake balances.
-      // NEVER touch warehouse_stock, parts or any real French BOX balances.
-      for(const table of ['fr_test_vehicle_stock','fr_test_vehicles',
-        'fr_test_warehouse_stock','fr_test_warehouse_snapshots']){
-        if(legacy.has(table))
-          statements.push(db.prepare('DELETE FROM '+table));
-      }
-    }
-    const existingTables=(await db.prepare(
-      "SELECT name FROM sqlite_master WHERE type='table' AND name IN ("+
-      "'user_private_profiles','user_warehouse_access','user_pin_credentials',"+
-      "'user_access_settings','user_archives','panel_audit_log')"
-    ).all()).results||[];
-    const tableNames=new Set(existingTables.map(row=>row.name));
-    for(const table of ['user_private_profiles','user_warehouse_access',
-      'user_pin_credentials','user_access_settings','user_archives']){
-      if(tableNames.has(table))
-        statements.push(db.prepare('DELETE FROM '+table+' WHERE user_id=?').bind(id));
-    }
-    if(tableNames.has('panel_audit_log'))statements.push(db.prepare(
-      "DELETE FROM panel_audit_log WHERE target_type='USER' AND target_id=?"
-    ).bind(id));
-    statements.push(db.prepare("DELETE FROM users WHERE id=? AND role_code='EKIPA'").bind(id));
-    await db.batch(statements);
-    return respond({ok:true,userId:id,
-      message:deleteAa?
-        'Usunięto AA, PIN, wizyty, ruchy i inwentaryzacje. Stanów magazynowych nie zmieniono — wymagają późniejszego porównania z arkuszem Stock FR GPBS.':
-        'Usunięto ekipę testową i jej testowe operacje. Prawdziwe stany pozostały bez zmian.'});
-  }
-
-
-  // Fetch the schemas in one request; D1 Free has limits per Worker invocation.
-  // Introspect ONLY operational tables that might reference this account.
-  const rows=(await db.prepare(
-    "SELECT name,sql FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'"
-  ).all()).results||[];
-  const present=new Set(rows.map(t=>t.name));
-  const metadata=new Set(['user_private_profiles','user_warehouse_access',
-    'user_pin_credentials','user_access_settings','user_archives','fr_vehicle_usage',
-    'fr_car_claims','fr_vehicle_handovers']);
-  const visitTables=new Set(['fr_visits','fr_sessions','fr_vehicle_events']);
-  const crewTables=new Set(['fr_crew_first_inventory','fr_crew_stock',
-    'fr_crew_stock_revisions']);
-  const possibleColumns=new Set(['user_id','actor_id','operator_id','created_by',
-    'team_id','assigned_by','reviewed_by','performed_by','verified_by',
-    'approved_by','submitted_by','owner_user_id','updated_by','archived_by',
-    'issued_by','received_by']);
-  for(const entry of rows){
-    const table=String(entry.name||'');
-    if(!/^[A-Za-z_][A-Za-z0-9_]*$/.test(table)||table==='users'||
-       metadata.has(table)||visitTables.has(table)||crewTables.has(table))continue;
-    const schema=String(entry.sql||'').toLowerCase();
-    if(![...possibleColumns].some(col=>schema.includes(col)) &&
-       !/\breferences\s+["']?users\b/i.test(schema))continue;
-    const cols=(await db.prepare('PRAGMA table_info("'+table+'")').all()).results||[];
-    const refColumns=new Set(cols.map(c=>c.name).filter(name=>possibleColumns.has(name)));
-    if(/\breferences\s+["']?users\b/i.test(schema)){
-      const fks=(await db.prepare('PRAGMA foreign_key_list("'+table+'")').all()).results||[];
-      for(const fk of fks)if(String(fk.table).toLowerCase()==='users')
-        refColumns.add(fk.from);
-    }
-    for(const col of refColumns){
-      if(!/^[A-Za-z_][A-Za-z0-9_]*$/.test(col))continue;
-      const found=await db.prepare('SELECT 1 FROM "'+table+'" WHERE "'+col+'"=? LIMIT 1')
-        .bind(id).first();
-      if(found)return fail(
-        'Nie usunięto ekipy: ma powiązane dane ('+table+'). Stany pozostają bez zmian.',409);
-    }
-  }
-  const hasSessions=present.has('fr_sessions');
-  const hasLines=present.has('fr_session_lines');
-  if(hasSessions&&hasLines){
-    const changed=await db.prepare(
-      'SELECT 1 FROM fr_sessions s JOIN fr_session_lines l ON l.session_id=s.id '+
-      "WHERE s.user_id=? GROUP BY s.id,l.part_id HAVING "+
-      "SUM(CASE WHEN l.direction='ZWROT' THEN l.quantity ELSE -l.quantity END)<>0 LIMIT 1"
-    ).bind(id).first();
-    if(changed)return fail(
-      'Nie można skasować ekipy: ma operacje zmieniające stany magazynowe. Żadnych stanów nie zmieniono.',409);
-  }
-
-  const statements=[];
-  // Allow safe unused-crew removal after an inventory, without deleting
-  // any BOX quantities or movements. References must be removed first.
-  for(const table of crewTables)if(present.has(table))
-    statements.push(db.prepare('DELETE FROM '+table+' WHERE user_id=?').bind(id));
-  if(present.has('fr_vehicle_events')){
-    if(present.has('fr_vehicle_event_fingerprints'))statements.push(db.prepare(
-      'DELETE FROM fr_vehicle_event_fingerprints WHERE event_id IN (SELECT id FROM fr_vehicle_events WHERE user_id=?)'
-    ).bind(id));
-    if(present.has('fr_vehicle_event_lines'))statements.push(db.prepare(
-      'DELETE FROM fr_vehicle_event_lines WHERE event_id IN (SELECT id FROM fr_vehicle_events WHERE user_id=?)'
-    ).bind(id));
-    statements.push(db.prepare('DELETE FROM fr_vehicle_events WHERE user_id=?').bind(id));
-  }
-  if(hasSessions&&hasLines)statements.push(db.prepare(
-    'DELETE FROM fr_session_lines WHERE session_id IN (SELECT id FROM fr_sessions WHERE user_id=?)'
-  ).bind(id));
-  if(hasSessions)statements.push(db.prepare('DELETE FROM fr_sessions WHERE user_id=?').bind(id));
-  if(present.has('fr_visits'))
-    statements.push(db.prepare('DELETE FROM fr_visits WHERE user_id=?').bind(id));
-  for(const table of metadata)if(present.has(table)){
-    statements.push(db.prepare('DELETE FROM "'+table+'" WHERE user_id=?').bind(id));
-  }
-  // AA and other unused fictitious crews should not survive in Admin history.
-  if(present.has('panel_audit_log'))
-    statements.push(db.prepare(
-      "DELETE FROM panel_audit_log WHERE target_type='USER' AND target_id=?"
-    ).bind(id));
-  statements.push(db.prepare("DELETE FROM users WHERE id=? AND role_code='EKIPA'").bind(id));
-  await db.batch(statements);
-  return respond({ok:true,userId:id,message:'Ekipa została trwale usunięta z D1.'});
+  ).all()).results.map(x=>x.name));
+  if(realSessionTables.has('fr_sessions')&&realSessionTables.has('fr_session_lines')&&await db.prepare(
+    'SELECT 1 FROM fr_sessions s JOIN fr_session_lines l ON l.session_id=s.id WHERE s.user_id=? LIMIT 1'
+  ).bind(id).first())return fail('Konto ma rzeczywiste ruchy magazynowe. Usuwanie zablokowane.',409);
+  const result=await deletePlTestCrew(env,id);
+  if(result.error)return fail(result.error,result.status||409);
+  return respond({ok:true,userId:id,message:result.notice,deletedRoutes:result.deletedRoutes});
 }
 
 async function archiveTableExists(db) {
