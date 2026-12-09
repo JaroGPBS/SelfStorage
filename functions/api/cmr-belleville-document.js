@@ -9,7 +9,7 @@ import {
 
 import {cmrTemplateStatus,cmrTemplatePdf} from '../../lib/cmr-template.js';
 import {cmrPublicFields,stampCmrPdf} from '../../lib/cmr-belleville-stamp.js';
-import {bellevilleDocumentExists} from '../../lib/belleville-ledger.js';
+import {bellevilleDocumentExists,bellevilleWzNumber} from '../../lib/belleville-ledger.js';
 
 const WINDOW_MS=60*60*1000;
 const MAX_PDF=6*1024*1024;
@@ -126,7 +126,8 @@ export async function onRequestPost({request,env}){
   const raw=String(form.get('fields')||'');
   const file=form.get('pdf');
   if(!WZ_ID.test(id))return fail('Nieprawidłowy numer WZ.');
-  if(!await bellevilleDocumentExists(env.DB,id,'WZ'))return fail('Nie znaleziono WZ.',404);
+  const number=await bellevilleWzNumber(env.DB,id);
+  if(!number)return fail('Nie znaleziono WZ.',404);
   if(!Number.isSafeInteger(revision)||revision<0)return fail('Nieprawidłowa wersja CMR.');
   if(raw.length<2||raw.length>MAX_FIELDS)return fail('Nieprawidłowe dane CMR.',413);
   if(!file||typeof file.arrayBuffer!=='function'||
@@ -136,7 +137,7 @@ export async function onRequestPost({request,env}){
   try{
     fields=JSON.parse(raw);
     if(!fields||Array.isArray(fields)||typeof fields!=='object'||
-       fields.number!==id||typeof fields.route!=='string'||
+       fields.number!==number||typeof fields.route!=='string'||
        typeof fields.loadingDate!=='string'||typeof fields.issueDate!=='string')
       throw Error();
   }catch(_){return fail('Nieprawidłowe pola CMR.',400);}
