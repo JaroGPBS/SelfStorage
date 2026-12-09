@@ -1792,8 +1792,10 @@
       const title=stage==='PICKUP'?'Komentarz z odbioru':'Komentarz raportu zdawczego';
       const fallback=stage==='PICKUP'?'Potwierdzony odbiór':'Raport końcowy';
       return '<span class="pl-route-crew-comment-section">'+
-        '<span class="pl-route-crew-comment-label">'+html(note?title:fallback)+'</span>'+
-        '<small>'+html(auditTime(note?.createdAt||event?.createdAt))+'</small>'+
+        '<span class="pl-route-crew-comment-line">'+
+          '<span class="pl-route-crew-comment-label">'+html(note?title:fallback)+'</span>'+
+          '<small>'+html(auditTime(note?.createdAt||event?.createdAt))+'</small>'+
+        '</span>'+
         (note?'<span class="pl-route-crew-comment-text">'+html(note.comment)+'</span>':'')+
       '</span>';
     }).filter(Boolean);
