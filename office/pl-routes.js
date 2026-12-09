@@ -27,7 +27,6 @@
   let loadSeq=0;
   let activeRoutesForSort=[];
   let activeRouteSort={key:'week',direction:'desc'};
-  let demo47Routes=[];
   const partSuggestionsEndpoint='/api/pl-route-parts';
   // Shared Office cache: the same five-minute rule as warehouse views.
   async function cachedRouteRead(key,loader){
@@ -1534,10 +1533,6 @@
     byId('plRouteBalanceExport').classList.toggle('hidden',!balance);
     byId('plRouteBalanceExport').disabled=true;
     byId('plRoutesClearPresentation').classList.toggle('hidden',true);
-    byId('plRoutesSeedDemo48').classList.add('hidden');
-    byId('plRoutesCompleteDemo45').classList.add('hidden');
-    byId('plRoutesPrepareDemo47').classList.add('hidden');
-    demo47Routes=[];
     const seq=++loadSeq;
     const status=byId('plRoutesListStatus');
     const table=byId('plRoutesTable');
@@ -1563,29 +1558,6 @@
       if(seq!==loadSeq)return;
       byId('plRoutesClearPresentation').classList.toggle('hidden',
         history||role!=='ADMIN'||result.presentationMode!==true);
-      const showDemo=!history&&role==='ADMIN'&&result.presentationMode===true;
-      const demoCount=Number(result.demoWeek48Count||0);
-      byId('plRoutesSeedDemo48').classList.toggle('hidden',!showDemo||demoCount>=8);
-      // Display only for the three exact presentation routes of ISO week 47.
-      demo47Routes=(!history&&role==='ADMIN'?(result.routes||[]):[])
-        .filter(route=>Number(route.isPresentation)===1&&
-          route.routeDate>='2026-11-16'&&route.routeDate<='2026-11-22'
-        ).sort((a,b)=>String(a.routeNumber).localeCompare(String(b.routeNumber),'pl',{numeric:true})||
-          String(a.id).localeCompare(String(b.id)));
-      const eligibleDemo47=demo47Routes.length===3&&
-        demo47Routes.every(route=>['AWAITING_CONFIRMATION','CONFIRMED','COMPLETED'].includes(route.status))&&
-        !(demo47Routes[0].status==='COMPLETED'&&
-          demo47Routes[1].status==='COMPLETED'&&demo47Routes[2].status==='CONFIRMED');
-      byId('plRoutesPrepareDemo47').classList.toggle('hidden',!eligibleDemo47);
-      const demo45=(result.routes||[]).filter(route=>
-        Number(route.isPresentation)===1&&
-        ['02HH','02HP'].includes(route.routeNumber)&&
-        route.routeDate>='2026-11-02'&&route.routeDate<='2026-11-08'
-      );
-      const demo45Ready=history&&role==='ADMIN'&&
-        demo45.length===2&&
-        demo45.some(route=>route.status!=='COMPLETED');
-      byId('plRoutesCompleteDemo45').classList.toggle('hidden',!demo45Ready);
       routeAuditCache.clear(); crewCommentsCache.clear(); returnApprovalsCache.clear();
       const orderedRoutes=[...(result.routes||[])].sort(compareRouteWeeks);
       if(!history)activeRoutesForSort=orderedRoutes;
@@ -1743,14 +1715,6 @@
       ?'<button type="button" class="pl-route-return-approve-button" '+
         'data-pl-route-approve-returns="'+html(route.id)+'">Zatwierdź zwroty</button>'
       :'';
-    const showDemoDelete=role==='ADMIN'&&
-      Number(route.isPresentation)===1&&
-      route.id==='PL-ROUTE-48de0000-0000-4000-8000-000000000003'&&
-      route.routeNumber==='48PL-03';
-    const deleteDemoButton=showDemoDelete
-      ?'<button type="button" class="pl-route-delete-single-button" '+
-        'data-pl-route-delete-demo03="'+html(route.id)+'">Usuń demo 48PL-03</button>'
-      :'';
     const exportButton='<button type="button" class="pl-route-export-button" '+
       'data-pl-route-export="'+html(route.id)+'" '+
       'data-pl-route-export-number="'+html(route.routeNumber)+'">Eksportuj</button>';
@@ -1886,7 +1850,7 @@
           })()
         ).join('')+'</tbody></table></section>'
       :'';
-    const additionalActions=explainButton+returnApprovalButton+deleteDemoButton;
+    const additionalActions=explainButton+returnApprovalButton;
     const headMarkup='<div class="pl-route-detail-head">'+
       '<strong>'+caption+html(route.routeNumber)+(Number(route.isPresentation)===1?' *':'')+'</strong>'+
       '<div class="pl-route-primary-actions">'+editButton+exportButton+photoButtons+'</div></div>';
@@ -2314,176 +2278,6 @@
     }
   }
   byId('plRoutesClearPresentation').addEventListener('click',clearPresentationRoutes);
-  async function seedDemoWeek48(){
-    if(busy||routeContext()?.role!=='ADMIN')return;
-    if(!await window.GPBSDialogs.confirm(
-      'Dodać brakujące przykładowe trasy z tygodnia 48? '+
-      'Już zapisane trasy pozostaną bez zmian; nowe będą oznaczone gwiazdką (*).'
-    ))return;
-    const button=byId('plRoutesSeedDemo48');
-    const status=byId('plRoutesListStatus');
-    button.disabled=true;
-    try{
-      const result=await jsonResponse(await fetch(endpoint,{
-        method:'POST',credentials:'same-origin',
-        headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({action:'seedDemoWeek48',confirm:'DODAJ DEMO 48'})
-      }));
-      await window.renderPlRoutesList({force:true});
-      status.classList.remove('is-error');
-      status.textContent='Wstawiono '+Number(result.added||0)+
-        ' tras demo (tydzień 48). '+
-        (Number(result.alreadyPresent||0)
-          ?'Wcześniej istniało '+Number(result.alreadyPresent)+' — nie powielono ich.':'');
-    }catch(error){
-      status.classList.add('is-error');
-      status.textContent=error.message||'Nie udało się załadować tras demo.';
-    }finally{
-      button.disabled=false;
-    }
-  }
-  let deletingDemo03=false;
-  function openDeleteDemo03(button){
-    if(deletingDemo03||routeContext()?.role!=='ADMIN')return;
-    const id=button.dataset.plRouteDeleteDemo03;
-    if(id!=='PL-ROUTE-48de0000-0000-4000-8000-000000000003')return;
-    const dialog=byId('plRouteDeleteDemo03Dialog');
-    if(dialog.open)return;
-    byId('plRouteDeleteDemo03Form').reset();
-    byId('plRouteDeleteDemo03Error').hidden=true;
-    dialog.showModal();
-    byId('plRouteDeleteDemo03Pin').focus();
-  }
-  async function submitDeleteDemo03(event){
-    event.preventDefault();
-    if(deletingDemo03||routeContext()?.role!=='ADMIN')return;
-    const form=byId('plRouteDeleteDemo03Form');
-    if(!form.reportValidity())return;
-    deletingDemo03=true;
-    const btn=byId('plRouteDeleteDemo03Save');
-    const err=byId('plRouteDeleteDemo03Error');
-    btn.disabled=true;
-    err.hidden=true;
-    try{
-      const result=await jsonResponse(await fetch(endpoint,{
-        method:'POST',credentials:'same-origin',
-        headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({
-          action:'deleteDemo48PL03',confirm:'USUŃ 48PL-03',
-          pin:byId('plRouteDeleteDemo03Pin').value
-        })
-      }));
-      byId('plRouteDeleteDemo03Dialog').close();
-      await window.renderPlRoutesList({force:true});
-      const status=byId('plRoutesListStatus');
-      status.classList.remove('is-error');
-      status.textContent=Number(result.deleted)>0
-        ?'Usunięto tylko trasę demo 48PL-03 i jej historię weryfikacji.'
-        :'Trasa 48PL-03 była już usunięta.';
-    }catch(error){
-      err.hidden=false;
-      err.textContent=error.message||'Nie udało się usunąć trasy.';
-    }finally{
-      deletingDemo03=false;
-      btn.disabled=false;
-      byId('plRouteDeleteDemo03Pin').value='';
-    }
-  }
-  byId('plRouteDeleteDemo03Form').addEventListener('submit',submitDeleteDemo03);
-  byId('plRouteDeleteDemo03Close').addEventListener('click',()=>{
-    if(!deletingDemo03)byId('plRouteDeleteDemo03Dialog').close();
-  });
-  byId('plRouteDeleteDemo03Cancel').addEventListener('click',()=>{
-    if(!deletingDemo03)byId('plRouteDeleteDemo03Dialog').close();
-  });
-  byId('plRouteDeleteDemo03Dialog').addEventListener('cancel',event=>{
-    if(deletingDemo03)event.preventDefault();
-  });
-  async function prepareDemoWeek47(){
-    if(busy||routeContext()?.role!=='ADMIN'||routeContext()?.tab!=='list'||
-       demo47Routes.length!==3)return;
-    const [one,two,three]=demo47Routes;
-    const confirmText='Przygotować TEST tygodnia 47?\n\n'+
-      one.routeNumber+' – Trasa zakończona (wszystkie części wykorzystane)\n'+
-      two.routeNumber+' – Trasa zakończona (wszystkie części wykorzystane)\n'+
-      three.routeNumber+' – Potwierdzona (bez zakończenia)\n\n'+
-      'Nie przenosi to tras do historii ani nie zmienia stanów magazynowych. '+
-      'Zakończone trasy przejdą do historii dopiero po północy z niedzieli na poniedziałek.';
-    if(!await window.GPBSDialogs.confirm(confirmText))return;
-    const pin=await window.GPBSDialogs.prompt('Wpisz 4-cyfrowy PIN administratora:',{pin:true,title:'PIN administratora'});
-    if(pin===null||busy||routeContext()?.role!=='ADMIN')return;
-    const status=byId('plRoutesListStatus');
-    if(!/^\d{4}$/.test(pin)){
-      status.classList.add('is-error');
-      status.textContent='Wpisz prawidłowy PIN administratora.';
-      return;
-    }
-    const button=byId('plRoutesPrepareDemo47');
-    button.disabled=true;
-    try{
-      const result=await jsonResponse(await fetch(endpoint,{
-        method:'POST',credentials:'same-origin',
-        headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({
-          action:'prepareDemoWeek47',confirm:'PRZYGOTUJ DEMO 47',
-          pin,completeIds:[one.id,two.id],confirmedId:three.id
-        })
-      }));
-      await window.renderPlRoutesList({force:true});
-      status.classList.remove('is-error');
-      status.textContent=Number(result.updated)>0
-        ?'Tydzień 47 przygotowany: 2 trasy zakończone, 1 potwierdzona. '+
-          'Nic nie zostało przeniesione do historii.'
-        :'Tydzień 47 był już przygotowany.';
-    }catch(error){
-      status.classList.add('is-error');
-      status.textContent=error.message||'Nie udało się przygotować tygodnia 47.';
-    }finally{
-      button.disabled=false;
-    }
-  }
-  byId('plRoutesPrepareDemo47').addEventListener('click',prepareDemoWeek47);
-  async function completeDemoWeek45(){
-    if(busy||routeContext()?.role!=='ADMIN'||routeContext()?.tab!=='history')return;
-    if(!await window.GPBSDialogs.confirm(
-      'Rozliczyć TYLKO trasy pokazowe 02HH i 02HP z tygodnia 45? '+
-      '02HH: bez zwrotów. 02HP: 5 słupków → InPost, 2 kotwy → Magazyn Tychy. '+
-      'Stany magazynowe nie zostaną zmienione.'
-    ))return;
-    const pin=await window.GPBSDialogs.prompt('Wpisz 4-cyfrowy PIN administratora:',{pin:true,title:'PIN administratora'});
-    if(pin===null||busy||routeContext()?.role!=='ADMIN')return;
-    const status=byId('plRoutesListStatus');
-    if(!/^\d{4}$/.test(pin)){
-      status.classList.add('is-error');
-      status.textContent='Wpisz poprawny PIN administratora.';
-      return;
-    }
-    const button=byId('plRoutesCompleteDemo45');
-    button.disabled=true;
-    try{
-      const result=await jsonResponse(await fetch(endpoint,{
-        method:'POST',credentials:'same-origin',
-        headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({action:'completeDemoWeek45',
-          confirm:'ROZLICZ DEMO 45',pin})
-      }));
-      await window.renderPlRoutesList({force:true});
-      status.classList.remove('is-error');
-      status.textContent=Number(result.updated)>0
-        ?'Rozliczono '+Number(result.updated)+' trasy pokazowe tygodnia 45. '+
-          'Zwroty zapisano według lokalizacji (InPost / Magazyn Tychy).'
-        :'Obie trasy pokazowe są już rozliczone.';
-    }catch(error){
-      status.classList.add('is-error');
-      status.textContent=error.message||'Nie udało się rozliczyć tras demo.';
-    }finally{
-      button.disabled=false;
-    }
-  }
-  byId('plRoutesCompleteDemo45').addEventListener('click',completeDemoWeek45);
-  byId('plRoutesSeedDemo48').addEventListener('click',seedDemoWeek48);
-
-
   byId('plRouteCalendarToggle').addEventListener('click',()=>{
     setRouteCalendarOpen(byId('plRouteCalendar').classList.contains('hidden'));
   });
@@ -2979,8 +2773,6 @@
     if(approveButton){approveRouteReturns(approveButton);return;}
     const exportButton=e.target.closest('[data-pl-route-export]');
     if(exportButton){openRouteExport(exportButton);return;}
-    const deleteButton=e.target.closest('[data-pl-route-delete-demo03]');
-    if(deleteButton){openDeleteDemo03(deleteButton);return;}
     const returnButton=e.target.closest('[data-pl-route-return-approval]');
     if(returnButton){openReturnApprovalDetails(returnButton);return;}
     const commentButton=e.target.closest('[data-pl-route-crew-comment]');
