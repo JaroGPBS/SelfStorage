@@ -586,18 +586,31 @@
         else openUserDialog(user);
       });
       actions.append(edit);
-      if(!state.showArchives && (user.role_code==='EKIPA'||user.is_pl_test_staff) && !user.owner_protected){
+      if(!state.showArchives && !user.owner_protected){
         const remove=document.createElement('button');
         remove.type='button';
         remove.className='btn mini archive-danger';
         remove.textContent='Usuń';
-        remove.setAttribute('aria-label','Usuń '+user.name);
+        remove.setAttribute('aria-label','Usuń '+user.name+' z listy (do archiwum)');
         remove.addEventListener('click',event=>{
           event.stopPropagation();
-          if(user.is_pl_test_staff)void deletePlTestStaff(user,remove);
-          else void deleteUnusedCrew(user,remove);
+          void archiveUser(user.id,user.name,remove);
         });
         actions.append(remove);
+      }
+      if(!user.owner_protected && (user.is_pl_test||user.is_pl_test_staff)){
+        const purge=document.createElement('button');
+        purge.type='button';
+        purge.className='btn mini archive-danger';
+        purge.textContent='Usuń trwale';
+        purge.title='Wyłącznie konto testowe';
+        purge.setAttribute('aria-label','Usuń trwale konto testowe '+user.name);
+        purge.addEventListener('click',event=>{
+          event.stopPropagation();
+          if(user.is_pl_test_staff)void deletePlTestStaff(user,purge);
+          else void deleteUnusedCrew(user,purge);
+        });
+        actions.append(purge);
       }
       if(!state.showArchives){
         const rights=document.createElement('button');
@@ -2182,7 +2195,7 @@
     const button=$('addPlTestCrewBtn');
     if(!await confirmAction({
       title:'Utworzyć testową ekipę TEST (PL)?',
-      description:'Konto będzie wyłącznie polskie, bez dostępu do magazynów i bez PIN-u. Po testach użyjesz Usuń, aby skasować ekipę razem z jej trasami demonstracyjnymi.',
+      description:'Konto będzie wyłącznie polskie, bez dostępu do magazynów i bez PIN-u. Po testach użyjesz Usuń trwale, aby skasować ekipę razem z jej trasami demonstracyjnymi.',
       confirmLabel:'Utwórz'
     }))return;
     busy(button,true);
@@ -2245,24 +2258,29 @@
     finally{busy(button,false);}
   }
 
-  async function archiveCurrentUser() {
+  async function archiveCurrentUser(){
     const id=$('editUserId').value;
-    const nickname=$('userName').value;
-    if(!id)return;
+    const user=state.records.find(item=>item.id===id);
+    if(!user||user.owner_protected)return;
+    await archiveUser(id,user.name,$('archiveUserBtn'),true);
+  }
+
+  async function archiveUser(id,nickname,button,closeEditor=false){
+    if(!id||state.showArchives)return;
     if(!await confirmAction({
-      title:'Usunąć użytkownika '+nickname+' z listy?',
-      description:'Konto zostanie przeniesione do archiwum, zdezaktywowane i utraci PIN. Jego ID i historia operacji pozostaną zapisane.',
-      confirmLabel:'Usuń z listy',danger:true
+      title:'Usunąć użytkownika '+nickname+'?',
+      description:'Konto zostanie przeniesione do archiwum, zdezaktywowane i utraci PIN. Wszystkie zapisane dokumenty, ruchy i historia operacji pozostaną zachowane. Konto można później przywrócić.',
+      confirmLabel:'Usuń użytkownika',danger:true
     }))return;
-    const button=$('archiveUserBtn');busy(button,true);
-    try {
-      await post({action:'archiveUser',userId:id});
-      $('userDialog').close();
+    busy(button,true);
+    try{
+      const result=await post({action:'archiveUser',userId:id});
+      if(closeEditor)$('userDialog').close();
       state.expandedUserId=null;
-      state.records=await api('users');
+      state.records=state.records.filter(item=>item.id!==id);
       if(state.view==='users')renderList();
-      message('Użytkownik '+nickname+' jest w archiwum. Zachowano ID i historię.','info');
-    } catch(error) {message(error.message,'error');}
+      message(result.message||('Użytkownik '+nickname+' przeniesiony do archiwum.'),'info');
+    }catch(error){message(error.message||'Nie udało się usunąć użytkownika.','error');}
     finally{busy(button,false);}
   }
 
@@ -2313,14 +2331,10 @@
   }
 
   async function deleteUnusedCrew(user,button) {
-    if(!user?.id||user.role_code!=='EKIPA'||user.owner_protected)return;
+    if(!user?.id||user.role_code!=='EKIPA'||!user.is_pl_test||user.owner_protected)return;
     if(!await confirmAction({
       title:'Trwale usunąć ekipę '+user.name+'?',
-      description:user.is_pl_test
-        ?'Usuniemy konto TEST PL, PIN oraz przypisane do niej trasy demonstracyjne z historią i zdjęciami. Prawdziwe trasy i stany magazynowe pozostaną bez zmian. Pozostałe fikcyjne trasy i katalog wyczyścisz oddzielnie.'
-        :String(user.name||'').trim().toUpperCase()==='AA'
-        ?'Usuniemy konto AA, PIN, wizyty, ruchy i inwentaryzacje. Stany magazynowe pozostaną bez zmian, nawet jeśli test je zmienił. Potem porównamy Box Toulouse z arkuszem Stock FR GPBS.'
-        :'Konto, PIN i przypisania zostaną usunięte. Jeśli ekipa ma operacje zmieniające stany, usuwanie zostanie zablokowane. Stany magazynowe pozostają bez zmian.',
+      description:'Usuniemy konto TEST PL, PIN oraz przypisane do niej trasy demonstracyjne z historią i zdjęciami. Prawdziwe trasy i stany magazynowe pozostaną bez zmian.',
       confirmLabel:'Usuń',danger:true
     }))return;
     busy(button,true);
