@@ -331,7 +331,7 @@ PL_VEHICLE_TEST_HISTORY['demo-tw'][0].note=
 // All invented Office activity lives in this section, not in D1.
 // Turning this off later removes fake balances, crews, audits and transfers
 // without deleting the shared catalogue (or any real warehouse records).
-const OFFICE_VEHICLE_DEMO_ENABLED=true;
+const OFFICE_VEHICLE_DEMO_ENABLED=false;
 const PL_VEHICLE_BASE_PARTS=PL_VEHICLE_TEST_PREVIEW.parts.map(p=>({...p}));
 const PL_VEHICLE_BASE_HISTORIES=Object.fromEntries(
   Object.entries(PL_VEHICLE_TEST_HISTORY).map(([id,hist])=>[
@@ -1612,7 +1612,7 @@ function setHead(title,kicker,desc){
   $('app').classList.toggle('view-fr-empty',frEmpty);
   $('vehicleTopContext').classList.toggle('hidden',!vehicleView);
   // Show this warning only where fictional fleet data are rendered.
-  const fictionalFleet=vehicleView&&!state.preview&&
+  const fictionalFleet=OFFICE_VEHICLE_DEMO_ENABLED&&vehicleView&&!state.preview&&
     realWarehouse(state.warehouse)?.country_code==='PL';
   $('vehicleDemoBanner').classList.toggle('hidden',!fictionalFleet);
   $('vehicleTopExportHost').classList.toggle('hidden',!vehicleView&&!isBovisOverview);
@@ -5147,6 +5147,7 @@ async function render({silent=false}={}){
       }
       return;
     }
+    if(polish&&!OFFICE_VEHICLE_DEMO_ENABLED){drawVehicles();return;}
     if(polish||french){
       const ticket=++state.requestId;
       if(!silent)$('tableArea').innerHTML='<div class="loading">Wczytywanie katalogu samochodowego…</div>';
@@ -5653,7 +5654,7 @@ document.addEventListener('click',async e=>{
     return;
   }
   const demoApproval=e.target.closest('[data-vehicle-demo-approve]');
-  if(demoApproval&&state.view==='vehicles'&&!state.preview&&
+  if(OFFICE_VEHICLE_DEMO_ENABLED&&demoApproval&&state.view==='vehicles'&&!state.preview&&
      realWarehouse(state.warehouse)?.country_code==='PL'){
     const rights=['ADMIN','KIEROWNIK','KOORDYNATOR'];
     if(!rights.includes(state.user?.role))return;
