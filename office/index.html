@@ -136,10 +136,10 @@
   <script defer src="./belleville-labels-demo.js?v=19"></script>
   <script defer src="./belleville-mail.js?v=6"></script>
   <script defer src="./office-help.js?v=19"></script>
-  <script defer src="./office.js?v=282"></script>
+  <script defer src="./office.js?v=283"></script>
   <script defer src="./belleville-loading-plans.js?v=6"></script>
   <script defer src="./pl-routes-export.js?v=10"></script>
-  <script defer src="./pl-routes.js?v=113"></script>
+  <script defer src="./pl-routes.js?v=114"></script>
   <script defer src="./column-sort.js?v=1"></script>
   <script defer src="./sticky-notes.js?v=4"></script>
 </head>
@@ -210,7 +210,7 @@
           <p class="welcome-wish">Miłego dnia!</p>
           <div class="office-footer-bottom">
             <button type="button" id="logout" class="office-logout-button" title="Wyloguj" aria-label="Wyloguj">WYLOGUJ</button>
-            <div id="officeVersion" class="office-release-version">v.2.20</div>
+            <div id="officeVersion" class="office-release-version">v.2.21</div>
           </div>
         </div>
       </div>
@@ -384,12 +384,6 @@
                 <small id="plRoutesSectionDescription">Lista tras w trakcie realizacji.</small>
               </div>
               <button type="button" id="plRouteAdd" class="btn pl-route-add-primary">+ Dodaj trasę</button>
-              <button type="button" id="plRoutesPrepareDemo47" class="btn outline pl-route-demo-action hidden"
-                title="Test tygodnia 47: zakończ 2 trasy demonstracyjne, potwierdź trzecią">Przygotuj demo 47</button>
-              <button type="button" id="plRoutesCompleteDemo45" class="btn outline pl-route-demo-action hidden"
-                title="Jednorazowo uzupełnij demonstracyjne trasy 02HH i 02HP (tydzień 45)">Rozlicz demo 45</button>
-              <button type="button" id="plRoutesSeedDemo48" class="btn outline pl-route-demo-action hidden"
-                title="Dodaj brakujące trasy demonstracyjne tygodnia 48, bez zdjęć">+ Demo 48</button>
               <div id="plRouteIconLegend" class="pl-route-icon-legend" role="note" aria-label="Objaśnienie ikon tras i rozliczenia części">
                 <span class="pl-route-icon-legend-mark" aria-hidden="true">i</span>
                 <div class="pl-route-icon-legend-content">
@@ -837,30 +831,6 @@
       <div class="pl-route-small-actions">
         <button type="button" id="plRouteReturnApprovalCancel" class="btn outline">Anuluj</button>
         <button type="submit" id="plRouteReturnApprovalSave" class="btn dark">Zatwierdź zwrot</button>
-      </div>
-    </form>
-  </dialog>
-  <dialog id="plRouteDeleteDemo03Dialog" class="pl-route-small-dialog pl-route-delete-dialog"
-          aria-labelledby="plRouteDeleteDemo03Title">
-    <form id="plRouteDeleteDemo03Form">
-      <div class="pl-route-small-head">
-        <strong id="plRouteDeleteDemo03Title">GPBS Storage</strong>
-        <button type="button" id="plRouteDeleteDemo03Close" aria-label="Zamknij">×</button>
-      </div>
-      <div class="pl-route-small-body">
-        <p class="pl-route-delete-description"><strong>Usunąć trasę demo 48PL-03?</strong>
-          Zniknie jej lista części i cała historia weryfikacji.
-          Żadna inna trasa ani stany magazynowe nie zostaną zmienione.</p>
-        <label class="pl-route-delete-pin-label" for="plRouteDeleteDemo03Pin">PIN administratora
-          <input id="plRouteDeleteDemo03Pin" type="password" inputmode="numeric"
-                 pattern="[0-9]{4}" minlength="4" maxlength="4"
-                 autocomplete="off" required placeholder="••••">
-        </label>
-        <p id="plRouteDeleteDemo03Error" class="pl-route-explain-error" role="alert" hidden></p>
-      </div>
-      <div class="pl-route-small-actions">
-        <button type="button" id="plRouteDeleteDemo03Cancel" class="btn outline">Anuluj</button>
-        <button type="submit" id="plRouteDeleteDemo03Save" class="btn dark">Usuń 48PL-03</button>
       </div>
     </form>
   </dialog>
