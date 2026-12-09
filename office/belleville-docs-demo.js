@@ -8,6 +8,7 @@
   const activeDocs=()=>documents;
   const setTestDocuments=docs=>{documents=Array.isArray(docs)?docs:[];};
   const byId=id=>activeDocs().find(doc=>doc.id===id)||null;
+  const number=doc=>doc.number||doc.id;
   function clearLocal(){documents=[];resetSort();}
   const related=doc=>doc.visit
     ?activeDocs().find(item=>item.visit===doc.visit&&item.direction!==doc.direction):null;
@@ -66,7 +67,7 @@
         '<tbody>'+partRows(doc)+'</tbody></table></div>'
       :'<p class="belleville-doc-muted">Brak części w tej operacji.</p>';
     return '<div class="belleville-doc-detail">'+
-      '<div class="belleville-doc-detail-head"><strong>'+escape(doc.id)+'</strong>'+
+      '<div class="belleville-doc-detail-head"><strong>'+escape(number(doc))+'</strong>'+
       '<span></span></div>'+
       '<div class="belleville-doc-top-grid">'+
         '<div class="belleville-doc-meta">'+
@@ -87,7 +88,7 @@
       irregularities(doc)+
       '<div class="belleville-doc-actions">'+
         (linked?'<button type="button" class="belleville-doc-action" data-belleville-demo-related="'+
-          escape(linked.id)+'">Zobacz powiązaną '+linked.direction+' · '+escape(linked.id)+'</button>':'')+
+          escape(linked.id)+'">Zobacz powiązaną '+linked.direction+' · '+escape(number(linked))+'</button>':'')+
         '<button type="button" class="belleville-doc-action" data-belleville-demo-print="'+
           escape(doc.id)+'">Podgląd wydruku '+doc.direction+'</button>'+
 
@@ -95,7 +96,7 @@
   };
   const matches=(doc,term)=>{
     if(!term)return true;
-    const haystack=[doc.id,doc.week,doc.date,doc.time,doc.route,doc.carrier,
+    const haystack=[number(doc),doc.week,doc.date,doc.time,doc.route,doc.carrier,
       doc.driver,doc.truck,doc.trailer,doc.worker,doc.comment,doc.discrepancyComment?.text,
       ...(doc.discrepancies||[]).flatMap(x=>[x.name,x.sap,x.serial,x.type,x.reason]),
       ...doc.modules.flatMap(m=>[m.type,m.status,m.serial]),
@@ -111,7 +112,7 @@
     sortKey=key;return true;
   }
   const collator=new Intl.Collator('pl',{numeric:true,sensitivity:'base'});
-  const byNumber=(a,b)=>collator.compare(b.id,a.id);
+  const byNumber=(a,b)=>collator.compare(number(b),number(a));
   function compareDocs(a,b){
     const value=d=>sortKey==='modules'?d.modules.length:sortKey==='parts'?d.parts.length:
       sortKey==='date'?(d.date?d.date+' '+d.time:''):sortKey==='week'?Number(d.week||0):String(d[sortKey]??'');
@@ -136,7 +137,7 @@
       const comment=doc.comment&&doc.comment!=='-'
         ?'<span class="belleville-doc-comment-mark" title="Dodatkowe informacje">✎</span>':'';
       return '<tr class="belleville-doc-main-row">'+
-        '<td><strong>'+escape(doc.id)+'</strong>'+comment+'</td>'+
+        '<td><strong>'+escape(number(doc))+'</strong>'+comment+'</td>'+
         '<td>'+doc.week+'</td>'+
         '<td>'+escape(doc.route)+'</td>'+
         '<td><div class="belleville-doc-datetime">'+
@@ -154,10 +155,10 @@
           '</svg></button></td>'+
         (doc.direction==='WZ'
           ?'<td class="belleville-doc-cmr-cell"><button type="button" class="belleville-doc-action belleville-doc-cmr-action" '+
-            'data-belleville-demo-cmr="'+escape(doc.id)+'" aria-label="Drukuj CMR dla '+escape(doc.id)+'">CMR</button></td>'
+            'data-belleville-demo-cmr="'+escape(doc.id)+'" aria-label="Drukuj CMR dla '+escape(number(doc))+'">CMR</button></td>'
           :'')+
         '<td class="belleville-doc-print-cell"><button type="button" class="belleville-doc-action" '+
-          'data-belleville-demo-direct-print="'+escape(doc.id)+'" aria-label="Drukuj '+escape(doc.id)+'">Drukuj</button></td></tr>'+
+          'data-belleville-demo-direct-print="'+escape(doc.id)+'" aria-label="Drukuj '+escape(number(doc))+'">Drukuj</button></td></tr>'+
         (isExpanded?'<tr class="belleville-doc-expansion"><td colspan="'+
           (doc.direction==='WZ'?'10':'9')+'">'+details(doc)+'</td></tr>':'');
     }).join('')||'<tr><td class="belleville-doc-no-results" colspan="'+(direction==='WZ'?'10':'9')+'">Brak dokumentów.</td></tr>';
@@ -209,7 +210,7 @@
           '<div class="doc-print-brand"><img class="belleville-demo-print-logo" src="./gpbs-logo-print.svg?v=1" alt="Logo GPBS"></div>'+
           '<div class="belleville-demo-print-heading">'+
             '<h2>'+(incoming?'POTWIERDZENIE PRZYJĘCIA':'WYDANIE ZEWNĘTRZNE')+'</h2>'+
-            '<strong class="belleville-demo-print-number">'+escape(doc.id)+'</strong>'+
+            '<strong class="belleville-demo-print-number">'+escape(number(doc))+'</strong>'+
           '</div>'+
         '</div>'+
         '<div class="doc-print-fields">'+
