@@ -2073,3 +2073,10 @@ body:has(#sessionScreen:not([hidden])) #gpbsPolandWorkspace .brand>.market-badge
   body.gpbs-market-pl:not(:has(#crewRouteScreen.is-report:not([hidden]))) #gpbsPolandWorkspace .shell{padding-top:max(12px,env(safe-area-inset-top))}
   body.gpbs-market-pl:not(:has(#crewRouteScreen.is-report:not([hidden]))) #gpbsPolandWorkspace .brand{margin-top:0}
 }
+
+/* Crew route detail only: retain its own back button, route title and content.
+   The route list is hidden during detail loading and every detail substep. */
+body.gpbs-market-pl:has(#sessionScreen:not([hidden]) #crewRouteScreen:not([hidden]) #plCrewRoutesList[hidden]) #gpbsPolandWorkspace .brand,
+body.gpbs-market-pl:has(#sessionScreen:not([hidden]) #crewRouteScreen:not([hidden]) #plCrewRoutesList[hidden]) #sessionScreen .session-compact-bar,
+body.gpbs-market-pl:has(#sessionScreen:not([hidden]) #crewRouteScreen:not([hidden]) #plCrewRoutesList[hidden]) #sessionScreen #logoutButton,
+body.gpbs-market-pl:has(#sessionScreen:not([hidden]) #crewRouteScreen:not([hidden]) #plCrewRoutesList[hidden]) #gpbsPolandWorkspace .page-footer-signature{display:none!important}
