@@ -4847,7 +4847,7 @@ function belPendingDiscrepancies(data=belTestData){
  return [...new Map([...data.documents,...data.visits].filter(doc=>doc.discrepancies?.length&&!doc.discrepancyComment).map(doc=>[doc.id,doc])).values()];
 }
 function belDiscrepancyLabel(doc){
- return 'Rozbieżność magazynowa · '+doc.id+(doc.route?' · Trasa '+doc.route:doc.crew?' · Ekipa '+doc.crew:'');
+ return 'Rozbieżność magazynowa · '+(doc.number||doc.id)+(doc.route?' · Trasa '+doc.route:doc.crew?' · Ekipa '+doc.crew:'');
 }
 function belDiscrepancyDetails(doc){
  const esc=escapeHtml;
@@ -4862,7 +4862,7 @@ function openBellevilleDiscrepancy(id){
  const dialog=$('belDiscrepancyDialog'),form=$('belDiscrepancyForm');
  if(dialog.open)return;
  form.dataset.belTestComment=doc.id;
- $('belDiscrepancyMeta').textContent=doc.id+(doc.route?' · Trasa '+doc.route:doc.crew?' · Ekipa '+doc.crew:'');
+ $('belDiscrepancyMeta').textContent=(doc.number||doc.id)+(doc.route?' · Trasa '+doc.route:doc.crew?' · Ekipa '+doc.crew:'');
  $('belDiscrepancyDetails').innerHTML=belDiscrepancyDetails(doc);
  $('belDiscrepancyComment').value='';
  $('belDiscrepancyError').textContent='';
