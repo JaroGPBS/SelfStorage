@@ -159,7 +159,7 @@
     const parts=doc.parts.map(x=>x.name+': '+x.qty);
     return {
       route:doc.route,
-      number:doc.id,
+      number:doc.number||doc.id,
       recipient:'',
       delivery:'',
       carrierBase:doc.carrier||'',
@@ -890,7 +890,7 @@
     $('cmrPdfDemoFrame').classList.add('hidden');
     $('cmrPdfDemoUpload').classList.add('hidden');
     $('cmrPdfDemoModal').classList.remove('hidden');
-    $('cmrPdfDemoTitle').textContent='Podgląd CMR · '+id;
+    $('cmrPdfDemoTitle').textContent='Podgląd CMR · '+next.number;
     $('cmrPdfDemoModal').querySelector('.cmr-pdf-demo-kicker').textContent='BELLEVILLE';
     $('cmrPdfDemoPrint').disabled=true;
     showError('');
