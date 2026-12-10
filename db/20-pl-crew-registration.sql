@@ -12,8 +12,7 @@ CREATE TABLE IF NOT EXISTS pl_crew_registrations (
  pin_nonce TEXT,
  created_at INTEGER NOT NULL,
  decided_at INTEGER,
- collected_at INTEGER,
- FOREIGN KEY(user_id) REFERENCES users(id)
+ collected_at INTEGER
 );
 CREATE UNIQUE INDEX IF NOT EXISTS pl_crew_registration_pending_symbol
  ON pl_crew_registrations(symbol COLLATE NOCASE) WHERE status='PENDING';

@@ -1,0 +1,22 @@
+name: PL crew registration checks
+on:
+  push:
+    branches:
+      - feature/pl-crew-self-registration
+permissions:
+  contents: read
+jobs:
+  isolated:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Syntax checks
+        run: |
+          for f in lib/pl-crew-registration.js functions/api/pl/crew-registration.js functions/api/pl/crew-pin.js functions/api/panel.js panel/panel.js pl/pl.js js/pl-integration.js js/app.js js/crew-registration-status.js rejestracja/registration.js service-worker.js; do
+            node --check "$f"
+          done
+      - name: Isolated SQLite integration checks
+        run: node --experimental-sqlite --test tests/pl-crew-registration.test.mjs

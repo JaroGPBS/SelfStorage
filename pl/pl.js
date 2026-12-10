@@ -369,6 +369,7 @@
       state.inventory.draft=null;
     }
     state.user={...user,role,warehouses};
+    byId('plCrewChangePin').hidden=role!=='EKIPA'||Boolean(user.markets?.FR);
     byId('sessionTitle').textContent=nickname;
     byId('workerRole').textContent=roleLabels[role];
     byId('plCrewPlannedAdmin').hidden=role!=='ADMIN';

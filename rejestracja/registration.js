@@ -7,9 +7,10 @@
  function report(t){message.textContent=t;}
  function saveToken(){
   if(token)return;
-  token=Array.from(crypto.getRandomValues(new Uint8Array(32)),b=>b.toString(16).padStart(2,'0')).join('');
-  localStorage.setItem(key,token);
-  if(localStorage.getItem(key)!==token)throw Error('Nie można zapisać identyfikatora w telefonie.');
+  const next=Array.from(crypto.getRandomValues(new Uint8Array(32)),b=>b.toString(16).padStart(2,'0')).join('');
+  localStorage.setItem(key,next);
+  if(localStorage.getItem(key)!==next)throw Error('Nie można zapisać identyfikatora w telefonie.');
+  token=next;
  }
  async function call(action,extra={}){
   const res=await fetch('/api/pl/crew-registration',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,token,...extra})});
@@ -19,6 +20,7 @@
  }
  function show(s){
   form.hidden=true;status.hidden=false;pinArea.hidden=true;get('pin').textContent='';
+  get('restart').hidden=s!=='REJECTED';
   get('check').hidden=s==='COLLECTED'||s==='REJECTED';get('claim').hidden=s!=='APPROVED';
   report({PENDING:'Zgłoszenie zostało przekazane administratorowi. Poczekaj na akceptację.',APPROVED:'Twoje konto zostało zaakceptowane. Możesz odebrać indywidualny PIN.',REJECTED:'Zgłoszenie zostało odrzucone. Skontaktuj się z administratorem.',COLLECTED:'PIN został odebrany. Możesz się zalogować.'}[s]||'Sprawdź status zgłoszenia.');
  }
@@ -34,6 +36,10 @@
   try{saveToken();show((await call('register',Object.fromEntries(new FormData(form)))).status);}
   catch(e){report(e.message);}
   finally{setBusy(false);}
+ });
+ get('restart').addEventListener('click',()=>{
+  try{localStorage.removeItem(key);token='';form.reset();form.hidden=false;status.hidden=true;report('Uzupełnij nowe zgłoszenie.');}
+  catch{report('Nie można przygotować nowego zgłoszenia.');}
  });
  get('check').addEventListener('click',check);
  get('claim').addEventListener('click',async()=>{
