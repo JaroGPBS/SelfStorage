@@ -14,6 +14,7 @@
     newParts:['Nowe części','Nowe części zgłoszone przez magazynierów — do weryfikacji.'],
     indexMigration:['Wymiana indeksów','Wymiana starych etykiet MG-FR na wspólne indeksy MG-000-000.'],
     movements:['Ruchy PZ / WZ','Historia przyjęć i wydań z zapisem ilości przed i po.'],
+    crewRegistrations:['Zgłoszenia ekip PL','Samodzielna rejestracja ekip. Sprawdź symbol i dane przed zaakceptowaniem.'],
     users:['Użytkownicy','Role, przypisania magazynów i dostęp do systemu.'],
     frWeeklySettings:['Powiadomienia FR','Przypomnienia o cotygodniowej inwentaryzacji ekip francuskich.'],
     modulePrefixes:['Katalog modułów','Grupy, typy modułów i prefiksy numerów seryjnych.'],
@@ -1593,6 +1594,30 @@
     finally{busy(button,false);}
   }
 
+  function renderCrewRegistrations(rows){
+    const table=document.createElement('table');
+    const head=table.createTHead().insertRow();
+    for(const label of ['Symbol','Imię','Nazwisko / inicjał','Telefon','Decyzja']){
+      const th=document.createElement('th');th.textContent=label;head.append(th);
+    }
+    const tbody=table.createTBody();
+    for(const r of rows){
+      const tr=tbody.insertRow();
+      for(const value of [r.symbol,r.first_name,r.last_name,r.phone])tr.insertCell().textContent=value;
+      const actions=tr.insertCell();
+      for(const approve of [true,false]){
+        const btn=document.createElement('button');btn.type='button';btn.className='btn '+(approve?'primary':'');
+        btn.textContent=approve?'Akceptuj':'Odrzuć';actions.append(btn);
+        btn.addEventListener('click',async()=>{
+          if(!await confirmAction({title:(approve?'Zaakceptować':'Odrzucić')+' zgłoszenie '+r.symbol+'?',description:approve?'Powstanie konto EKIPA PL z indywidualnym PIN-em.':'Zgłoszenie zostanie odrzucone.',confirmLabel:btn.textContent,danger:!approve}))return;
+          for(const b of actions.querySelectorAll('button'))b.disabled=true;
+          try{await post({action:approve?'crewRegistrationApprove':'crewRegistrationReject',id:r.id});await navigate('crewRegistrations');}
+          catch(e){message(e.message,'error');for(const b of actions.querySelectorAll('button'))b.disabled=false;}
+        });
+      }
+    }
+    return table;
+  }
   function renderList() {
     const q=$('tableSearch').value.toLocaleLowerCase('pl').trim();
     const source=state.view==='routeParts'?state.records.filter(row=>Boolean(row.pending)===routePartReviewMode):state.records;
@@ -1614,6 +1639,7 @@
       empty.textContent=source.length?'Nie znaleziono pasujących pozycji.':state.view==='routeParts'&&routePartReviewMode?'Nie ma nazw do sprawdzenia.':'Brak danych do wyświetlenia.';
       $('tableResults').append(empty);
     }else $('tableResults').append(state.view==='routeParts'?renderRoutePartsTable(matching)
+      :state.view==='crewRegistrations'?renderCrewRegistrations(matching)
       :state.view==='users'?renderUsersTable(matching)
       :state.view==='warehouses'?renderWarehousesTable(matching)
       :state.view==='boxParts'?renderBoxPartsTable(matching)
@@ -1789,6 +1815,14 @@
     showView(view);
     closeSide();
     try {
+      if(view==='crewRegistrations'){
+        const data=await api(view);
+        if(state.view!==view)return;
+        state.records=data.rows||[];
+        $('crewRegistrationsNav').textContent='Zgłoszenia ekip PL ('+data.count+')';
+        $('tableDescription').textContent=data.enabled?'Link rejestracyjny: '+location.origin+'/rejestracja/':'Rejestracja wyłączona. Wymaga konfiguracji Cloudflare i migracji D1.';
+        renderList();return;
+      }
       if(view==='security'){await Promise.all([loadInventoryPinStatus(),loadBoxSupplyPinStatus()]);return;}
       if(view==='settings'||view==='repairedModules') return;
       if(view==='modulePrefixes'){

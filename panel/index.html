@@ -11,7 +11,7 @@
   <link rel="icon" href="/icons/app-icon-192.png?v=8">
   <link rel="stylesheet" href="./panel.css?v=65">
   <script src="./qrcode.min.js?v=1" defer></script>
-  <script src="./panel.js?v=107" defer></script>
+  <script src="./panel.js?v=108" defer></script>
   <script src="./install.js?v=1" defer></script>
 </head>
 <body>
@@ -57,6 +57,7 @@
         <button data-view="newParts" class="nav-item" type="button"><svg class="nav-symbol" xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m3 7 9-4 9 4v6M3 7v10l9 4m-9-14 9 4 9-4m-9 4v10M7.5 5l9 4"/><circle cx="18" cy="18" r="4"/><path d="M18 16v4m-2-2h4"/></svg> Nowe części <span id="newPartsBadge" class="new-parts-badge" hidden>0</span></button>
         <button data-view="indexMigration" class="nav-item" type="button"><svg class="nav-symbol" xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 7h17m-4-4 4 4-4 4M21 17H4m4-4-4 4 4 4"/></svg> Wymiana indeksów</button>
         <div class="side-section administrative">ADMINISTRACJA</div>
+        <button id="crewRegistrationsNav" data-view="crewRegistrations" class="nav-item" type="button">Zgłoszenia ekip PL</button>
         <button data-view="users" class="nav-item" type="button"><svg class="nav-symbol" xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="9" cy="8" r="3"/><path d="M3 20v-2a6 6 0 0 1 12 0v2M16 5a3 3 0 0 1 0 6m2 3a5 5 0 0 1 3 4v2"/></svg> Użytkownicy</button>
         <button data-view="modulePrefixes" class="nav-item" type="button"><svg class="nav-symbol" xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="3" width="18" height="18" rx="1.5"/><path d="M9 3v18m6-18v18M3 9h18M3 15h18"/></svg> Katalog modułów</button>
         <button data-view="repairedModules" class="nav-item" type="button"><svg class="nav-symbol" xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="m7 12 3 3 7-7"/></svg> Naprawione moduły</button>
@@ -71,7 +72,7 @@
       </nav>
       <div class="sidebar-footer">
         <div class="role-dot"></div>
-        <div><strong>Administrator</strong><small>Pełny dostęp</small><small class="panel-version" id="panelVersion">Admin v1.18</small></div>
+        <div><strong>Administrator</strong><small>Pełny dostęp</small><small class="panel-version" id="panelVersion">Admin v1.19</small></div>
         <button title="Wyloguj" aria-label="Wyloguj" class="icon-button" id="logoutBtn" type="button"><svg class="nav-action-icon" xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M10 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h5m5-5 4-4-4-4m-7 4h11"/></svg></button>
       </div>
     </aside>

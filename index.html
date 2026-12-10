@@ -162,7 +162,8 @@
     #gpbsPolandWorkspace[hidden] { display: none !important; }
   </style>
   <script defer src="./js/gpbs-dialogs.js?v=1"></script>
-  <script type="module" src="./js/app.js?v=165"></script>
+  <script type="module" src="./js/app.js?v=166"></script>
+  <script defer src="./js/crew-registration-status.js?v=1"></script>
   <script type="module" src="./js/offline.js"></script>
   <script type="module" src="./js/operation-flow.js?v=3"></script>
   <script type="module" src="./js/manual-part.js?v=2"></script>
@@ -197,6 +198,7 @@
           <input id="pinInput" class="pin-input" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="off" placeholder="••••">
           <button id="loginBtn" class="btn btn-primary" disabled>Zaloguj</button>
           <div class="login-instruction-wrap">
+            <button id="crewRegistrationStatus" class="instruction-link-btn" type="button" hidden>Sprawdź status rejestracji</button>
             <button id="loginInstructionBtn" class="instruction-link-btn" type="button">ⓘ Instrukcja</button>
           </div>
         </div>

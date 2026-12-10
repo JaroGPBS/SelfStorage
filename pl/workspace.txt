@@ -254,6 +254,13 @@
       <div id="crewHome" hidden>
         <h2 id="plCrewTitle" class="section-title">Ekipa</h2>
         <div id="plCrewActiveRoutes" class="crew-active-routes" aria-label="Niezakończone trasy" hidden></div>
+        <button id="plCrewChangePin" type="button" class="crew-history-button"><span>Zmień PIN</span><span aria-hidden="true">›</span></button>
+        <dialog id="plCrewPinDialog"><form id="plCrewPinForm" autocomplete="off"><h2>Zmiana PIN-u</h2>
+          <label>Aktualny PIN<input name="currentPin" type="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" required></label>
+          <label>Nowy PIN<input name="newPin" type="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" required></label>
+          <label>Powtórz nowy PIN<input name="repeatPin" type="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" required></label>
+          <p id="plCrewPinError" role="alert" class="error" hidden></p>
+          <button type="submit" class="btn btn-primary">Zapisz nowy PIN</button><button type="button" id="plCrewPinCancel" class="btn btn-outline">Anuluj</button></form></dialog>
         <button id="plCrewRoutesButton" type="button" class="crew-history-button">
           <span>Trasy</span><span aria-hidden="true">›</span>
         </button>

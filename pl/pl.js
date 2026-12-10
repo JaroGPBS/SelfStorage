@@ -878,6 +878,26 @@
     }
   }
 
+  const pinDialog=byId('plCrewPinDialog'),pinForm=byId('plCrewPinForm');
+  byId('plCrewChangePin').addEventListener('click',()=>{
+    if(state.user?.role!=='EKIPA'||!state.user.markets?.PL||state.user.markets?.FR)return;
+    pinForm.reset();errorText(byId('plCrewPinError'),'');pinDialog.showModal();
+  });
+  byId('plCrewPinCancel').addEventListener('click',()=>pinDialog.close());
+  pinDialog.addEventListener('close',()=>pinForm.reset());
+  pinForm.addEventListener('submit',async event=>{
+    event.preventDefault();if(state.busy)return;
+    const button=pinForm.querySelector('button[type="submit"]');
+    setWorking(true,button);errorText(byId('plCrewPinError'),'');
+    try{
+      await request('POST','/api/pl/crew-pin',Object.fromEntries(new FormData(pinForm)));
+      pinDialog.close();clearSession();
+      if(window.GPBS_POLISH_EMBEDDED)window.dispatchEvent(new Event('gpbs:polish-logout'));
+      else view('login');
+      window.alert('PIN zmieniony. Zaloguj się nowym PIN-em.');
+    }catch(error){errorText(byId('plCrewPinError'),error.message);}
+    finally{setWorking(false,button);}
+  });
   byId('loginForm').addEventListener('submit',login);
   byId('logoutButton').addEventListener('click',logout);
   byId('switchWarehouseButton').addEventListener('click',showWarehousePicker);

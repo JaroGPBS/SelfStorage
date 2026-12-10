@@ -1,0 +1,15 @@
+
+<!doctype html><html lang="pl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="referrer" content="no-referrer"><title>GPBS Storage – rejestracja ekip PL</title>
+<link rel="stylesheet" href="/rejestracja/registration.css"><script defer src="/rejestracja/registration.js"></script></head>
+<body><main><h1>GPBS <span>STORAGE</span></h1><h2>Rejestracja ekipy PL</h2>
+<p id="message" role="status" aria-live="polite"></p>
+<form id="register" autocomplete="on">
+<label>Symbol ekipy<input name="symbol" required maxlength="20" autocomplete="off"></label>
+<label>Imię<input name="firstName" required maxlength="60" autocomplete="given-name"></label>
+<label>Nazwisko lub pierwsza litera nazwiska<input name="lastName" required maxlength="80" autocomplete="family-name"></label>
+<label>Numer telefonu<input name="phone" type="tel" required maxlength="24" autocomplete="tel"></label>
+<p class="muted">Dane służą do identyfikacji ekipy i kontaktu w sprawie dostępu do aplikacji. W sprawie informacji o przetwarzaniu danych skontaktuj się z administratorem GPBS Storage.</p>
+<button>Zarejestruj się</button></form>
+<section id="status" hidden><button id="check" type="button">Sprawdź status</button><button id="claim" type="button" hidden>Pokaż mój PIN</button>
+<div id="pinArea" hidden><p>Twój indywidualny PIN</p><output id="pin"></output><p>Zapamiętaj PIN. Nie udostępniaj go innym osobom.</p><button id="ack" type="button">Zapamiętałem PIN – przejdź do logowania</button></div></section>
+<a href="/">Wróć do logowania</a></main></body></html>

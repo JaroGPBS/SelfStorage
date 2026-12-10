@@ -1,4 +1,4 @@
-const CACHE_NAME = 'selfstorage-shell-v265';
+const CACHE_NAME = 'selfstorage-shell-v266';
 const SCANNER_LIBRARY_URL = 'https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js';
 const LOCAL_DATA_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
 const API_CACHE_DB = 'selfstorage-api-cache-v1';
@@ -17,8 +17,8 @@ const APP_SHELL = [
   './css/warehouse.css?v=23',
   './css/theme-gpbs.css?v=46',
   './js/gpbs-dialogs.js?v=1',
-  './js/app.js?v=165',
-  './js/pl-integration.js?v=49',
+  './js/app.js?v=166',
+  './js/pl-integration.js?v=50',
   './js/api.js?v=4',
   './js/api.js',
   './js/device.js',

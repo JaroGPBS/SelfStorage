@@ -1,4 +1,5 @@
 // GPBS Storage: guarded web-panel API, independent from production /api.
+import {listRegistrations,decideRegistration} from '../../lib/pl-crew-registration.js';
 import {projectBelleville} from '../../lib/belleville-ledger.js';
 import {cmrTemplateStatus,cmrTemplatePdf,changeCmrTemplate} from '../../lib/cmr-template.js';
 import {readInventoryPinStatus,saveInventoryPin} from '../../lib/belleville-inventory-pin.js';
@@ -512,6 +513,7 @@ async function rotateBoxQr(env,body,actor) {
 }
 
 async function queryPanel(env,view,url) {
+  if(view==='crewRegistrations')return listRegistrations(env);
   if(view==='bellevilleInventoryPin')return readInventoryPinStatus(env);
   if(view==='boxSupplyPin')return readBoxSupplyPinStatus(env);
   if(view==='moduleCatalog')return listModuleCatalog(env.DB);
@@ -1665,6 +1667,10 @@ async function route(request,env) {
     return respond({ok:true},200,{
       'Set-Cookie':COOKIE_NAME+'=; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=0'
     });
+  if(['crewRegistrationApprove','crewRegistrationReject'].includes(body?.action)){
+    if(session.role!=='ADMIN')return fail('Brak uprawnień.',403);
+    try{return await decideRegistration(env,body,session.id);}catch(e){console.error('crew registration decision',e?.name||'Error');return fail('Nie udało się rozpatrzyć zgłoszenia.',503);}
+  }
   if(body?.action==='changeOwnerPin')
     return fail('Użyj zakładki Super Admin. Oddzielne PIN-y zostały wycofane.',410);
   if(body?.action==='superAdminChange'){
