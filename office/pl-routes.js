@@ -1948,9 +1948,9 @@
     if(!form.reportValidity())return;
     const comment=byId('plRouteExplainComment').value.trim();
     const error=byId('plRouteExplainError');
-    if(comment.length<15){
+    if(!comment){
       error.hidden=false;
-      error.textContent='Opisz wyjaśnienie niezgodności (minimum 15 znaków).';
+      error.textContent='Opisz wyjaśnienie niezgodności.';
       byId('plRouteExplainComment').focus();
       return;
     }
@@ -2680,7 +2680,7 @@
     event.preventDefault();
     const comment=returnApprovalComment.value.trim();
     returnApprovalComment.setCustomValidity(
-      comment.length<15?'Wpisz komentarz (minimum 15 znaków).':''
+      !comment?'Wpisz komentarz.':''
     );
     if(!returnApprovalComment.reportValidity())return;
     finishReturnApproval(true);

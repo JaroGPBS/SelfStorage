@@ -702,7 +702,7 @@ window.GPBSOfficeHelp={
         "items": [
           "Przypisana ekipa widzi trasę po zalogowaniu i pobraniu danych na telefonie. Nie jest to osobne potwierdzone powiadomienie push; trasa jest dostępna na liście w aplikacji mobilnej.",
           "Ekipa porównuje rzeczywiście odebrane części z dokumentem i potwierdza ilości każdej pozycji. Może dodać komentarz. Zgodne ilości dają status „Potwierdzony odbiór” bez dodatkowej ręcznej akceptacji biura.",
-          "Przy różnicy system oznacza trasę „Do weryfikacji – niezgodność”. Biuro otwiera szczegóły, wyjaśnia różnice, wpisuje ostateczne ilości każdej niezgodnej pozycji i komentarz (minimum 15 znaków). Pierwotne ilości wydane, zgłoszone przez ekipę i zweryfikowane pozostają w historii.",
+          "Przy różnicy system oznacza trasę „Do weryfikacji – niezgodność”. Biuro otwiera szczegóły, wyjaśnia różnice, wpisuje ostateczne ilości każdej niezgodnej pozycji i wymagany komentarz. Pierwotne ilości wydane, zgłoszone przez ekipę i zweryfikowane pozostają w historii.",
           "Przed raportem końcowym wszystkie pozycje muszą być potwierdzone, a rozbieżności zweryfikowane. Nie można zakończyć trasy przed datą jej wydania."
         ]
       },

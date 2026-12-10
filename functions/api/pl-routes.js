@@ -602,8 +602,8 @@ export async function onRequestPost({request,env}){
     if(!['KOORDYNATOR','ADMIN'].includes(auth.user.role))
       return send('Zwroty może zatwierdzić tylko koordynator lub administrator.',403);
     const comment=typeof body.comment==='string'?body.comment.trim():'';
-    if(comment.length<15||comment.length>1000)
-      return send('Komentarz do zatwierdzenia zwrotu jest wymagany (15–1000 znaków).',400);
+    if(!comment||comment.length>1000)
+      return send('Komentarz do zatwierdzenia zwrotu jest wymagany (maksymalnie 1000 znaków).',400);
     const id=String(body.id||'');
     const revision=Number(body.baseRevision);
     if(!/^PL-ROUTE-[a-f0-9-]{36}$/.test(id)||
@@ -869,9 +869,9 @@ export async function onRequestPost({request,env}){
     const corrections=body.corrections;
     if(!/^PL-ROUTE-[a-f0-9-]{36}$/.test(id)||
        !Number.isSafeInteger(revision)||revision<0||
-       comment.length<15||comment.length>2000||
+       !comment||comment.length>2000||
        !Array.isArray(corrections)||corrections.length<1||corrections.length>150)
-      return send('Wpisz komentarz (minimum 15 znaków) i prawidłowe ilości.',400);
+      return send('Wpisz komentarz i prawidłowe ilości.',400);
     if(corrections.some(item=>!item||
        !Number.isSafeInteger(item.position)||item.position<1||
        !Number.isSafeInteger(item.quantity)||item.quantity<0||item.quantity>999999)||
