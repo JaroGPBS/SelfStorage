@@ -3,6 +3,7 @@ import {verifyWorkerSession,workerAuthReady,workerJson} from '../../lib/pl-worke
 import {verifyRememberSession} from '../../lib/pl-office-remember.js';
 import {projectBelleville,ledgerKey,eventWarnings,documentSap} from '../../lib/belleville-ledger.js';
 import {listModuleCatalog,resolveCatalogueModule} from '../../lib/module-catalog.js';
+import {checkBellevilleSerial} from '../../js/belleville-serial-match.js';
 const fail=(message,status=400)=>workerJson({ok:false,error:message},status);
 const owner=u=>u?.role==='ADMIN'&&String(u.nickname||'').trim().toUpperCase()==='JJ'&&u.markets?.FR===true;
 async function allowed(db,u){
@@ -311,7 +312,12 @@ export async function onRequestGet({request,env}){
   const mobile=new URL(request.url).searchParams.get('mobile')==='1';
   if(!await allowed(env.DB,u)||!(mobile?u.apps?.mobile:u.apps?.office))return fail('Brak dostępu do danych Belleville.',403);
   await ensure(env.DB);
-  if(mobile)return workerJson({ok:true,production:true});
+  if(mobile){
+   if(new URL(request.url).searchParams.get('wzSerials')!=='1')return workerJson({ok:true,production:true});
+   if(u.features?.wz===false)return fail('Brak uprawnień do wydania Belleville.',403);
+   const stock=projectBelleville(await read(env.DB)).modules;
+   return workerJson({ok:true,production:true,serials:stock.map(m=>m.serial)});
+  }
   const rows=await read(env.DB,u);
   const catalogue=await listModuleCatalog(env.DB);
   const projection=projectBelleville(rows);
@@ -501,9 +507,15 @@ export async function onRequestPost({request,env}){
     // A duplicate PZ never replaces an existing module or its condition.
     const available=new Map(stock.map(m=>[m.serial,m]));
     for(const m of e.operations.PZ.modules)if(!available.has(m.serial))available.set(m.serial,m);
+    const issued=e.operations.WZ.modules.map(m=>m.serial),serialStock=[...available.keys()];
+    e.wzSerialSuggestions=[];
     for(const m of e.operations.WZ.modules){
      const existing=available.get(m.serial);
      m.status=['OK','NOK'].includes(existing?.status)?existing.status:'NIEUSTALONY';
+     if(!existing){
+      const match=checkBellevilleSerial(m.serial,serialStock,issued);
+      e.wzSerialSuggestions.push({serial:m.serial,candidates:match.candidates.slice(0,6),more:match.candidates.length>6});
+     }
     }
    }
    e.priorTypeIds=Object.fromEntries(stock.filter(m=>!m.typeId&&(!relevant||relevant.has(m.serial))).flatMap(m=>{const t=resolveModule(m);return t?[[m.serial,t.id]]:[];}));

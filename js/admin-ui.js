@@ -1,6 +1,7 @@
 import { loadState } from './storage.js';
 import './install.js?v=1';
 import {startModuleCapture,stopModuleCapture,captureModuleOcr,requestModuleTiltPermission,createPlateOcrSession} from './belleville-module-scan.js?v=10';
+import {checkBellevilleSerial,belleSerialMissingMessage} from './belleville-serial-match.js?v=1';
 
 function normalizeRoleLabel(value) {
   const role = String(value || '').trim().toUpperCase();
@@ -249,6 +250,7 @@ function clearBellevilleSession(){
   if(legacy?.teamId===teamId)sessionStorage.removeItem(BELLEVILLE_LEGACY_SESSION_KEY);
   localStorage.removeItem(belDraftKey(teamId));
  }catch(error){console.warn('Błąd zamknięcia wizyty Belleville.',error);belAlert('Nie udało się zakończyć wizyty w pamięci telefonu. Spróbuj ponownie.');return false;}
+ belWzSnapshot=null;
  belPlanToken++;belPlan=null;belPlanOptions=[];belPlanState='';belPlanLoading=false;return true;
 }
 function showBellevilleView(view){
@@ -347,14 +349,52 @@ function startBellevilleSession(event){
  if(!route||!plate){belAlert('Wpisz numer trasy i tablicę samochodu.');return;}
  const s={teamId:String(loadState().team.id),route,plate,carrier:value('bellevilleCarrierInput'),driver:value('bellevilleDriverInput'),trailer:value('bellevilleTrailerInput').toUpperCase(),startedAt:new Date().toISOString(),
  operations:{PZ:{modules:[],parts:[],done:false},WZ:{modules:[],parts:[],done:false}}};
- if(saveBellevilleSession(s)){belPlanToken++;belPlan=null;belPlanOptions=[];belPlanState='';belPlanLoading=false;showBellevilleView('visit');}
+ if(saveBellevilleSession(s)){belWzSnapshot=null;belPlanToken++;belPlan=null;belPlanOptions=[];belPlanState='';belPlanLoading=false;showBellevilleView('visit');}
 }
 function node(tag,text,cls){const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n;}
+// One non-persisted stock snapshot per WZ entry, never one D1 request per scan.
+let belWzSnapshot=null;
+function loadBellevilleWzSerials(session){
+ const context={teamId:session.teamId,startedAt:session.startedAt,serials:null,unavailableConfirmed:false,promise:null};
+ belWzSnapshot=context;
+ context.promise=(async()=>{
+  if(!navigator.onLine)return;
+  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),6000);
+  try{
+   const res=await fetch('/api/fr-belleville-operations?mobile=1&wzSerials=1',{credentials:'same-origin',cache:'no-store',signal:controller.signal});
+   const data=await res.json();
+   if(res.ok&&data.ok&&Array.isArray(data.serials)&&data.serials.every(x=>typeof x==='string'))context.serials=data.serials;
+  }catch(error){console.warn('Nie udało się pobrać numerów WZ.',error);}
+  finally{clearTimeout(timer);}
+ })();
+ return context;
+}
+function currentWzSnapshot(session){
+ return belWzSnapshot?.teamId===session.teamId&&belWzSnapshot?.startedAt===session.startedAt?belWzSnapshot:null;
+}
+async function confirmTransportWzSerial(session,edit,serial){
+ const context=currentWzSnapshot(session);
+ if(context?.promise)await context.promise;
+ if(transportModuleEdit!==edit||!bel('belModuleScanDialog').open||bellevilleView!=='operation'||belDirection!=='WZ')return false;
+ const live=getBellevilleSession();
+ if(!live||live.teamId!==session.teamId||live.startedAt!==session.startedAt||moduleInvSerial(bel('belModuleSerial').value)!==serial)return false;
+ if(!Array.isArray(context?.serials)){
+  if(context?.unavailableConfirmed)return true;
+  const ok=await belMessage('Nie można teraz sprawdzić numerów na stanie magazynowym. Możesz kontynuować; system zweryfikuje je ponownie podczas zapisywania wizyty.',true,{title:'Nie zweryfikowano numeru',yes:'Dodaj mimo to',no:'Wróć'});
+  if(ok&&context)context.unavailableConfirmed=true;
+  return ok;
+ }
+ const available=[...context.serials,...live.operations.PZ.modules.map(x=>x.serial)];
+ const otherIssued=live.operations.WZ.modules.filter(x=>x.serial!==edit.originalSerial).map(x=>x.serial);
+ const match=checkBellevilleSerial(serial,available,otherIssued);
+ if(match.found)return true;
+ return belMessage(belleSerialMissingMessage(serial,match.candidates)+'\n\nSprawdź numer na module przed zatwierdzeniem. Numer nie zostanie zmieniony automatycznie.',true,{title:'Uwaga – brak numeru na stanie',yes:'Dodaj mimo to',no:'Wróć i sprawdź'});
+}
 function enterBellevilleOperation(direction){
  if(!canBellevilleOperation(direction)||!getBellevilleSession())return;
  belDirection=direction;belTab='modules';
  showBellevilleView('operation');renderBellevilleRows();
- if(direction==='WZ')void loadBellevillePlan();
+ if(direction==='WZ'){void loadBellevillePlan();loadBellevilleWzSerials(getBellevilleSession());}
  if(navigator.onLine&&typeof window.gpbsRefreshModulePrefixes==='function')void window.gpbsRefreshModulePrefixes().then(()=>{if(bel('belModuleScanDialog').open&&transportModuleStep==='review')refreshTransportModuleTypes();}).catch(error=>console.warn('Nie udało się odświeżyć katalogu modułów.',error));
 }
 function renderBellevilleRows(){
@@ -502,7 +542,7 @@ function chooseTransportScanMode(mode){
   excluded:supplyCatalog().flatMap(p=>p.kody||[])
  });
 }
-function submitTransportModule(event){
+async function submitTransportModule(event){
  event.preventDefault();if(transportModuleStep!=='review')return;
  const serial=moduleInvSerial(bel('belModuleSerial').value),type=bel('belModuleType').value;
  if(transportModuleEdit?.manualSerial&&!validManualTransportSerial(serial)){bel('belModuleScanStatus').textContent='Wpisz dwie cyfry roku, ukośnik i numer seryjny.';return;}
@@ -510,7 +550,20 @@ function submitTransportModule(event){
  if(supplyCatalog().some(p=>(p.kody||[]).some(k=>moduleInvSerial(k)===serial))){bel('belModuleScanStatus').textContent='To kod części, nie modułu.';return;}
  const s=getBellevilleSession(),edit=transportModuleEdit;if(!s||!edit||bellevilleView!=='operation'||belDirection!==edit.direction||s.teamId!==edit.teamId||s.startedAt!==edit.startedAt||!canBellevilleOperation(edit.direction))return;
  if(s.operations[edit.direction].modules.some(x=>x.serial!==edit.originalSerial&&moduleInvSerial(x.serial)===serial)){bel('belModuleScanStatus').textContent='Ten moduł jest już na liście.';return;}
- clearTransportOcrChoices();if(edit.direction==='WZ'){saveTransportModuleStatus(null);return;}setTransportModuleStep('state');
+ clearTransportOcrChoices();
+ if(edit.direction==='WZ'){
+  if(edit.checkingStock)return;
+  edit.checkingStock=true;
+  const button=bel('belModuleScanForm').querySelector('button[type="submit"]');
+  button.disabled=true;
+  try{
+   if(!await confirmTransportWzSerial(s,edit,serial))return;
+   if(transportModuleEdit!==edit||!bel('belModuleScanDialog').open||moduleInvSerial(bel('belModuleSerial').value)!==serial||bel('belModuleType').value!==type)return;
+   saveTransportModuleStatus(null);
+  }finally{edit.checkingStock=false;button.disabled=false;}
+  return;
+ }
+ setTransportModuleStep('state');
 }
 function saveTransportModuleStatus(status){
  const s=getBellevilleSession(),edit=transportModuleEdit;
@@ -693,7 +746,11 @@ async function confirmBellevilleFinish(){
  bel('belFinishDialog').close();showBellevilleView('menu');
  bel('bellevilleInfo').textContent='Wizyta została zakończona i zapisana.';
  bel('bellevilleInfo').classList.remove('hidden');
- if(result.warnings?.length)belAlert('Wizyta została zakończona i zapisana.\n\nPowstały rozbieżności w stanach magazynowych, które przekazano do systemu. Wymagają one wyjaśnienia w panelu Office.');
+ if(result.warnings?.length){
+  const moduleWarnings=result.warnings.filter(w=>w.serial).map(w=>w.message||w.reason).filter(Boolean);
+  const details=moduleWarnings.slice(0,5).join('\n');
+  belAlert('Wizyta została zakończona i zapisana.\n\nPowstały rozbieżności w stanach magazynowych, które przekazano do systemu.'+(details?'\n\n'+details+(moduleWarnings.length>5?'\nPozostałe rozbieżności w Office.':''):'')+'\n\nWymagają one wyjaśnienia w panelu Office.');
+ }
 }
 function weekOf(date){
  const parts=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Paris',year:'numeric',month:'numeric',day:'numeric'}).formatToParts(new Date(date));
