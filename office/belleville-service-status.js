@@ -19,7 +19,7 @@
  }
  function legend(info){
   if(!info?.available)return '<div class="belle-service-legend" role="status">Statusy Service Locker niedostępne – wyświetlono fizyczny stan magazynowy.</div>';
-  return '<div class="belle-service-legend">'+states.map(s=>'<span>'+icon(s)+labels[s]+'</span>').join("")+'<span>Poz. – bez 3 oznaczeń, nie oznacza gotowości do naprawy.</span><span>? – brak aktualnych danych.</span></div>';
+  return '<div class="belle-service-legend">'+states.map(s=>'<span>'+icon(s)+labels[s]+'</span>').join("")+'<span>Poz. – bez 3 oznaczeń, nie oznacza gotowości do naprawy.</span><span>? – brak aktualnych danych.</span>'+(Number.isInteger(info.repairSyncPending)&&info.repairSyncPending>0?'<span role="status">Synchronizacja napraw do sprawdzenia: '+info.repairSyncPending+' szt.</span>':'')+'</div>';
  }
  g.GPBSBellevilleServiceStatus={icon,lookup,statusOf,count,header,legend};
 })(globalThis);
