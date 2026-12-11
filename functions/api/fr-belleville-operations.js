@@ -5,6 +5,7 @@ import {projectBelleville,ledgerKey,eventWarnings,documentSap} from '../../lib/b
 import {listModuleCatalog,resolveCatalogueModule} from '../../lib/module-catalog.js';
 import {checkBellevilleSerial} from '../../js/belleville-serial-match.js';
 import {readBellevilleServiceStatuses} from '../../lib/belleville-service-status.js';
+import {reconcileServiceRepairs} from '../../lib/belleville-repair-sync.js';
 const fail=(message,status=400)=>workerJson({ok:false,error:message},status);
 const owner=u=>u?.role==='ADMIN'&&String(u.nickname||'').trim().toUpperCase()==='JJ'&&u.markets?.FR===true;
 async function allowed(db,u){
@@ -64,7 +65,7 @@ async function meta(db,user){
  const time=new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/Paris',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(now);
  const d=new Date(date+'T00:00:00Z');d.setUTCDate(d.getUTCDate()+4-(d.getUTCDay()||7));
  const week=Math.ceil(((d-Date.UTC(d.getUTCFullYear(),0,1))/86400000+1)/7);
- return {date,time,week,worker:name||user.nickname||'—',workerNameRecorded:Boolean(name)};
+ return {date,time,week,recordedAt:now.getTime(),worker:name||user.nickname||'—',workerNameRecorded:Boolean(name)};
 }
 async function partResolver(db,allowZero=false){
  const rows=(await db.prepare('SELECT id,name,part_number,sap_number FROM parts').all()).results||[];
@@ -306,6 +307,22 @@ async function prepareHistoryZe(raw,ledger){
  const mapping=visits.map(v=>({id:v.id,date:v.date,crew:v.crew,sourceColumn:v.sourceColumn,received:v.lines.reduce((n,l)=>n+l.received,0),issued:v.lines.reduce((n,l)=>n+l.issued,0)}));
  return {visits,digest,summary,mapping,mappingDigest:await openingHash(JSON.stringify([digest,visits]))};
 }
+// Opportunistic recovery of previously saved service repairs, only on an
+// authorized module read or before issuing an affected serial, never polling.
+async function reconcileServiceStock(env,rows,scope=null){
+ const projection=projectBelleville(rows);
+ const info=await readBellevilleServiceStatuses(env,scope?projection.modules.filter(m=>scope.has(m.serial)):projection.modules);
+ const refs=info.statuses.filter(r=>r.repair).map(r=>({serial:r.serial,id:r.repair.id,closedAt:r.repair.closedAt}));
+ if(!refs.length)return {rows,projection,info};
+ try{
+  const result=await reconcileServiceRepairs(env.DB,rows,refs,()=>read(env.DB));
+  const pending=refs.filter(r=>['pending','older_repair'].includes(result.states.get(r.id))).length;
+  return {rows:result.rows,projection:result.projection,info:{...info,repairSyncPending:pending}};
+ }catch{
+  // Warehouse remains readable if the optional bridge is unavailable.
+  return {rows,projection,info:{...info,repairSyncPending:refs.length}};
+ }
+}
 export async function onRequestGet({request,env}){
  try{
   if(!workerAuthReady(env)||!env.DB)return fail('D1 niedostępne.',503);
@@ -319,10 +336,12 @@ export async function onRequestGet({request,env}){
    const stock=projectBelleville(await read(env.DB)).modules;
    return workerJson({ok:true,production:true,serials:stock.map(m=>m.serial)});
   }
-  const rows=await read(env.DB,u);
+  let rows=await read(env.DB,u);
   const catalogue=await listModuleCatalog(env.DB);
-  const projection=projectBelleville(rows);
-  const serviceStatuses=new URL(request.url).searchParams.get('serviceStatuses')==='1'?await readBellevilleServiceStatuses(env,projection.modules):undefined;
+  let projection,serviceStatuses;
+  if(new URL(request.url).searchParams.get('serviceStatuses')==='1'){
+   const synced=await reconcileServiceStock(env,rows);rows=synced.rows;projection=synced.projection;serviceStatuses=synced.info;
+  }else projection=projectBelleville(rows);
   return workerJson({ok:true,production:true,serviceStatuses,openingModulesAvailable:owner(u)&&rows.length===0,openingPartsAvailable:owner(u)&&openingPartsAllowed(rows),historyPzAvailable:owner(u)&&historyPzAllowed(rows),historyWzAvailable:owner(u)&&historyWzAllowed(rows),historyZeAvailable:owner(u)&&historyZeAllowed(rows),...projection,moduleCatalogue:{groups:catalogue.groups,types:catalogue.types},modules:projection.modules.map(m=>{const t=resolveCatalogueModule(catalogue,m);return {...m,catalogueTypeId:t?.id||null};})});
  }catch(e){return fail('Nie udało się odczytać danych Belleville.',503);}
 }
@@ -495,10 +514,14 @@ export async function onRequestPost({request,env}){
   const resolveModule=m=>resolveCatalogueModule(catalogue,m);
   const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(b.draft)));
   const fingerprint=Array.from(new Uint8Array(bytes),n=>n.toString(16).padStart(2,'0')).join('');
-  const rows=await read(env.DB,u);
+  let rows=await read(env.DB,u);
   const old=rows.find(r=>r.owner===u.id&&r.request_id===id);
   if(old)return JSON.parse(old.payload).fingerprint===fingerprint?workerJson({ok:true,replayed:true,warnings:eventWarnings(projectBelleville(rows),old.seq)}):fail('Ten zapis już istnieje, lecz dane robocze się różnią. Sprawdź Office.',409);
   const e={...await normalize(env.DB,u,b.kind,b.draft,catalogue),fingerprint};
+  if(e.kind==='VISIT'&&e.operations.WZ.modules.length){
+   const scope=new Set(e.operations.WZ.modules.map(m=>m.serial));
+   const synced=await reconcileServiceStock(env,rows,scope);rows=synced.rows;
+  }
   // Freeze legacy type identity at write time. Future catalogue renames
   // must not change previously recorded discrepancies or invalidate comments.
   if(e.kind==='VISIT'||e.kind==='INVENTORY'){
