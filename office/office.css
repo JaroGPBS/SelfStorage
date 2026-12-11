@@ -10643,3 +10643,15 @@ button.office-column-sort.is-icon-only{display:inline-flex;width:16px;max-width:
 .fr-home-movement-values{display:flex;gap:12px;flex-wrap:wrap;font-variant-numeric:tabular-nums}
 .fr-home-movement-pz{color:#25865f}.fr-home-movement-wz{color:#b7494b}
 .fr-home-movement-values b{font-weight:750}
+
+
+/* Service Locker projection: NOK status icons only; no physical stock styling changes. */
+.belle-service-icon{display:inline-flex;align-items:center;justify-content:center;vertical-align:middle;width:20px;height:20px;flex:0 0 20px;color:inherit}
+.belle-service-icon svg{display:block;width:100%;height:100%;overflow:visible}
+.belle-serial-cell>.belle-service-icon{margin-right:4px}
+.belle-service-counts{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:3px 7px;margin-top:3px;font-size:11px;font-weight:500;line-height:1.15;white-space:nowrap}
+.belle-service-count{display:inline-flex;align-items:center;gap:2px}
+.belle-service-count .belle-service-icon{width:17px;height:17px;flex-basis:17px}
+.belle-service-rest{font-size:10px;font-weight:500}
+.belle-service-legend{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;font-size:11px;padding:8px 4px;line-height:1.4}
+.belle-service-legend>span{display:inline-flex;align-items:center;gap:4px}

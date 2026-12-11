@@ -1,0 +1,26 @@
+name: Belleville status checks
+on:
+  pull_request:
+    paths:
+      - 'office/**'
+      - 'lib/belleville-service-status.js'
+      - 'functions/api/fr-belleville-operations.js'
+      - 'test/belleville-service-status.test.mjs'
+      - '.github/workflows/belleville-service-status.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: |
+          node --version
+          node --check office/office.js
+          node --check office/belleville-service-status.js
+          node --check functions/api/fr-belleville-operations.js
+          node --test test/belleville-service-status.test.mjs

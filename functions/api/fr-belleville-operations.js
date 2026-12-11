@@ -4,6 +4,7 @@ import {verifyRememberSession} from '../../lib/pl-office-remember.js';
 import {projectBelleville,ledgerKey,eventWarnings,documentSap} from '../../lib/belleville-ledger.js';
 import {listModuleCatalog,resolveCatalogueModule} from '../../lib/module-catalog.js';
 import {checkBellevilleSerial} from '../../js/belleville-serial-match.js';
+import {readBellevilleServiceStatuses} from '../../lib/belleville-service-status.js';
 const fail=(message,status=400)=>workerJson({ok:false,error:message},status);
 const owner=u=>u?.role==='ADMIN'&&String(u.nickname||'').trim().toUpperCase()==='JJ'&&u.markets?.FR===true;
 async function allowed(db,u){
@@ -321,7 +322,8 @@ export async function onRequestGet({request,env}){
   const rows=await read(env.DB,u);
   const catalogue=await listModuleCatalog(env.DB);
   const projection=projectBelleville(rows);
-  return workerJson({ok:true,production:true,openingModulesAvailable:owner(u)&&rows.length===0,openingPartsAvailable:owner(u)&&openingPartsAllowed(rows),historyPzAvailable:owner(u)&&historyPzAllowed(rows),historyWzAvailable:owner(u)&&historyWzAllowed(rows),historyZeAvailable:owner(u)&&historyZeAllowed(rows),...projection,moduleCatalogue:{groups:catalogue.groups,types:catalogue.types},modules:projection.modules.map(m=>{const t=resolveCatalogueModule(catalogue,m);return {...m,catalogueTypeId:t?.id||null};})});
+  const serviceStatuses=new URL(request.url).searchParams.get('serviceStatuses')==='1'?await readBellevilleServiceStatuses(env,projection.modules):undefined;
+  return workerJson({ok:true,production:true,serviceStatuses,openingModulesAvailable:owner(u)&&rows.length===0,openingPartsAvailable:owner(u)&&openingPartsAllowed(rows),historyPzAvailable:owner(u)&&historyPzAllowed(rows),historyWzAvailable:owner(u)&&historyWzAllowed(rows),historyZeAvailable:owner(u)&&historyZeAllowed(rows),...projection,moduleCatalogue:{groups:catalogue.groups,types:catalogue.types},modules:projection.modules.map(m=>{const t=resolveCatalogueModule(catalogue,m);return {...m,catalogueTypeId:t?.id||null};})});
  }catch(e){return fail('Nie udało się odczytać danych Belleville.',503);}
 }
 export async function onRequestPost({request,env}){
@@ -446,7 +448,7 @@ export async function onRequestPost({request,env}){
    const id='MODULE_CORRECTION:'+requestId;
    const comment=action==='ADD'?'':str(b.comment,2000);
    const fingerprint=JSON.stringify([action,b.before??null,b.after??null,...(comment?[comment]:[])]);
-   const output=projection=>workerJson({ok:true,production:true,...projection,moduleCatalogue:{groups:catalogue.groups,types:catalogue.types},modules:projection.modules.map(m=>({...m,catalogueTypeId:resolveCatalogueModule(catalogue,m)?.id||null}))});
+   const output=async projection=>workerJson({ok:true,production:true,...projection,serviceStatuses:await readBellevilleServiceStatuses(env,projection.modules),moduleCatalogue:{groups:catalogue.groups,types:catalogue.types},modules:projection.modules.map(m=>({...m,catalogueTypeId:resolveCatalogueModule(catalogue,m)?.id||null}))});
    const replay=rows.find(r=>r.owner===u.id&&r.request_id===id);
    if(replay)return JSON.parse(replay.payload).fingerprint===fingerprint?output(stock):fail('Ten identyfikator korekty został już użyty.',409);
    let before=null,after=null;
