@@ -1,0 +1,11 @@
+# Example only: use the EXISTING production Storage D1 ID, not a new database.
+name = "gpbs-belleville-repair-sync"
+main = "workers/belleville-repair-sync.js"
+compatibility_date = "2026-12-11"
+workers_dev = false
+preview_urls = false
+
+[[d1_databases]]
+binding = "DB"
+database_name = "gpbs-storage"
+database_id = "REPLACE_WITH_EXISTING_GPBS_STORAGE_D1_ID"
