@@ -1,4 +1,4 @@
-import {warehouseMovements,validMovementRange} from "../lib/belleville-report-movements.js";
+import {warehouseMovements,validMovementRange,warehouseNokTotal,warehouseNokStock} from "../lib/belleville-report-movements.js";
 import {projectBelleville} from "../lib/belleville-ledger.js";
 import {WorkerEntrypoint} from 'cloudflare:workers';
 import {reconcileServiceRepairs,validRepair} from '../lib/belleville-repair-sync.js';
@@ -22,7 +22,13 @@ export class RepairStock extends WorkerEntrypoint{
   // Explicit report requests must read the current production ledger, not the
   // incremental repair cache (which can retain rows across a database restore).
   const rows=(await this.env.DB.prepare('SELECT seq,owner,request_id,payload FROM belleville_operations ORDER BY seq').all()).results||[];
-  return {movements:warehouseMovements(projectBelleville(rows).documents,from,to)};
+  const projection=projectBelleville(rows);
+  return {movements:warehouseMovements(projection.documents,from,to),nokTotal:warehouseNokTotal(rows,to,projection)};
+ }
+ async getNokStock(){
+  if(!this.env.DB)throw Error("Warehouse unavailable");
+  const rows=(await this.env.DB.prepare('SELECT seq,owner,request_id,payload FROM belleville_operations ORDER BY seq').all()).results||[];
+  return {modules:warehouseNokStock(projectBelleville(rows))};
  }
  async applyRepair(ref){
   if(!validRepair(ref)||!this.env.DB)return {state:'pending'};
