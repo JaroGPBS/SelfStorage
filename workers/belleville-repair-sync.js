@@ -1,3 +1,5 @@
+import {warehouseMovements,validMovementRange} from "../lib/belleville-report-movements.js";
+import {projectBelleville} from "../lib/belleville-ledger.js";
 import {WorkerEntrypoint} from 'cloudflare:workers';
 import {reconcileServiceRepairs,validRepair} from '../lib/belleville-repair-sync.js';
 // Bind this Worker to the same production Storage D1 database. It has no
@@ -15,6 +17,11 @@ async function readLedger(db){
  return rows;
 }
 export class RepairStock extends WorkerEntrypoint{
+ async getMovements(from,to){
+  if(!this.env.DB||!validMovementRange(from,to))throw Error("Invalid movement query");
+  const rows=await readLedger(this.env.DB);
+  return {movements:warehouseMovements(projectBelleville(rows).documents,from,to)};
+ }
  async applyRepair(ref){
   if(!validRepair(ref)||!this.env.DB)return {state:'pending'};
   try{
