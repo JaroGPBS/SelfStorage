@@ -1,3 +1,4 @@
+import {warehouseMovements} from "../lib/belleville-report-movements.js";
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {projectBelleville} from '../lib/belleville-ledger.js';
@@ -63,4 +64,21 @@ test('only validated live repair metadata survives service read',async()=>{
  const env={FSERWIS_STATUS:{getStatuses:async()=>[{serial,status:'unknown',repair:{id,closedAt}},{serial:other,status:'unknown',repair:{id:'invalid',closedAt}}]}};
  const info=await readBellevilleServiceStatuses(env,[mod(serial),mod(other)]);
  assert.deepEqual(info.statuses,[{serial,status:'unknown',repair:{id,closedAt}},{serial:other,status:'unknown'}]);
+});
+
+test("warehouse report counts both OK and NOK from documents, not stock, and excludes other dates",()=>{
+ const documents=[
+ {id:"PZ-0100",date:"2026-12-07",direction:"PZ",modules:[mod(serial,"OK"),mod(other,"NOK")]},
+ {id:"WZ-0101",date:"2026-12-11",direction:"WZ",modules:[mod(serial,"NOK"),mod(other,"OK")]},
+ {id:"PZ-0102",date:"2026-12-11",direction:"PZ",modules:[mod(serial,"NOK")]},
+ {id:"PZ-0099",date:"2026-12-06",direction:"PZ",modules:[mod(serial)]},
+ {id:"PZ-TEST",date:"2026-12-07",direction:"PZ",test:true,modules:[mod(other)]},
+ {id:"ZE-1",date:"2026-12-10",direction:"ZE",modules:[mod(other)]}];
+ const rows=warehouseMovements(documents,"2026-12-07","2026-12-13");
+ assert.deepEqual(rows.map(m=>[m.documentId,m.direction,m.serial,m.status]),[
+ ["PZ-0100","PZ",serial,"OK"],["PZ-0100","PZ",other,"NOK"],
+ ["PZ-0102","PZ",serial,"NOK"],["WZ-0101","WZ",serial,"NOK"],["WZ-0101","WZ",other,"OK"]]);
+ assert.equal(warehouseMovements(documents,"2026-12-12","2026-12-13").length,0);
+ assert.throws(()=>warehouseMovements(documents,"2026-02-30","2026-12-13"));
+ assert.throws(()=>warehouseMovements([documents[0],documents[0]],"2026-12-07","2026-12-13"));
 });
