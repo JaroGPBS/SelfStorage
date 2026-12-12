@@ -4,7 +4,7 @@ import {verifyRememberSession} from '../../lib/pl-office-remember.js';
 import {projectBelleville,ledgerKey,eventWarnings,documentSap} from '../../lib/belleville-ledger.js';
 import {listModuleCatalog,resolveCatalogueModule} from '../../lib/module-catalog.js';
 import {checkBellevilleSerial} from '../../js/belleville-serial-match.js';
-import {readBellevilleServiceStatuses} from '../../lib/belleville-service-status.js';
+import {readBellevilleServiceStatuses,notifyServiceNok} from '../../lib/belleville-service-status.js';
 import {reconcileServiceRepairs} from '../../lib/belleville-repair-sync.js';
 const fail=(message,status=400)=>workerJson({ok:false,error:message},status);
 const owner=u=>u?.role==='ADMIN'&&String(u.nickname||'').trim().toUpperCase()==='JJ'&&u.markets?.FR===true;
@@ -467,9 +467,9 @@ export async function onRequestPost({request,env}){
    const id='MODULE_CORRECTION:'+requestId;
    const comment=action==='ADD'?'':str(b.comment,2000);
    const fingerprint=JSON.stringify([action,b.before??null,b.after??null,...(comment?[comment]:[])]);
-   const output=async projection=>workerJson({ok:true,production:true,...projection,serviceStatuses:await readBellevilleServiceStatuses(env,projection.modules),moduleCatalogue:{groups:catalogue.groups,types:catalogue.types},modules:projection.modules.map(m=>({...m,catalogueTypeId:resolveCatalogueModule(catalogue,m)?.id||null}))});
+   const output=async (projection,e)=>workerJson({ok:true,production:true,...projection,serviceNokSync:await notifyServiceNok(env,e),serviceStatuses:await readBellevilleServiceStatuses(env,projection.modules),moduleCatalogue:{groups:catalogue.groups,types:catalogue.types},modules:projection.modules.map(m=>({...m,catalogueTypeId:resolveCatalogueModule(catalogue,m)?.id||null}))});
    const replay=rows.find(r=>r.owner===u.id&&r.request_id===id);
-   if(replay)return JSON.parse(replay.payload).fingerprint===fingerprint?output(stock):fail('Ten identyfikator korekty został już użyty.',409);
+   if(replay)return JSON.parse(replay.payload).fingerprint===fingerprint?output(stock,JSON.parse(replay.payload)):fail('Ten identyfikator korekty został już użyty.',409);
    let before=null,after=null;
    if(action!=='ADD'){
     const serial=str(b.before?.serial,100,true),current=stock.modules.find(m=>m.serial===serial);
@@ -486,7 +486,7 @@ export async function onRequestPost({request,env}){
    const projection=projectBelleville([...rows,{seq:last+1,payload:e}]);
    const result=await env.DB.prepare('INSERT OR IGNORE INTO belleville_operations(owner,request_id,payload) SELECT ?,?,? WHERE (SELECT COALESCE(MAX(seq),0) FROM belleville_operations)=?').bind(u.id,id,JSON.stringify(e),last).run();
    if(!result.meta?.changes)return fail('Stan magazynu zmienił się. Odśwież stany i ponów korektę.',409);
-   return output(projection);
+   return output(projection,e);
   }
   if(b.kind==='LABELS'){
    const ids=[...new Set(array(b.ids,1000).map(id=>str(id,240,true)))];
@@ -516,7 +516,7 @@ export async function onRequestPost({request,env}){
   const fingerprint=Array.from(new Uint8Array(bytes),n=>n.toString(16).padStart(2,'0')).join('');
   let rows=await read(env.DB,u);
   const old=rows.find(r=>r.owner===u.id&&r.request_id===id);
-  if(old)return JSON.parse(old.payload).fingerprint===fingerprint?workerJson({ok:true,replayed:true,warnings:eventWarnings(projectBelleville(rows),old.seq)}):fail('Ten zapis już istnieje, lecz dane robocze się różnią. Sprawdź Office.',409);
+  if(old)return JSON.parse(old.payload).fingerprint===fingerprint?workerJson({ok:true,replayed:true,serviceNokSync:await notifyServiceNok(env,JSON.parse(old.payload)),warnings:eventWarnings(projectBelleville(rows),old.seq)}):fail('Ten zapis już istnieje, lecz dane robocze się różnią. Sprawdź Office.',409);
   const e={...await normalize(env.DB,u,b.kind,b.draft,catalogue),fingerprint};
   if(e.kind==='VISIT'&&e.operations.WZ.modules.length){
    const scope=new Set(e.operations.WZ.modules.map(m=>m.serial));
@@ -565,10 +565,10 @@ export async function onRequestPost({request,env}){
   }else result=await append.run();
   if(!result.meta?.changes){
    const existing=await env.DB.prepare('SELECT seq,payload FROM belleville_operations WHERE owner=? AND request_id=?').bind(u.id,id).first();
-   if(existing)return JSON.parse(existing.payload).fingerprint===fingerprint?workerJson({ok:true,replayed:true,warnings:eventWarnings(projectBelleville(await read(env.DB)),existing.seq)}):fail('Ten zapis już istnieje, lecz dane robocze się różnią. Sprawdź Office.',409);
+   if(existing)return JSON.parse(existing.payload).fingerprint===fingerprint?workerJson({ok:true,replayed:true,serviceNokSync:await notifyServiceNok(env,JSON.parse(existing.payload)),warnings:eventWarnings(projectBelleville(await read(env.DB)),existing.seq)}):fail('Ten zapis już istnieje, lecz dane robocze się różnią. Sprawdź Office.',409);
    return fail('Stan magazynu zmienił się. Ponów zapis.',409);
   }
   const actualSeq=Number(result.meta?.last_row_id||last+1);
-  return workerJson({ok:true,warnings:actualSeq===last+1?warnings:eventWarnings(projectBelleville([...rows,{seq:actualSeq,payload:e}]),actualSeq)});
+  return workerJson({ok:true,serviceNokSync:await notifyServiceNok(env,e),warnings:actualSeq===last+1?warnings:eventWarnings(projectBelleville([...rows,{seq:actualSeq,payload:e}]),actualSeq)});
  }catch(e){return fail(e?.message||'Nie zapisano danych Belleville.');}
 }

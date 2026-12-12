@@ -1,9 +1,9 @@
-import {warehouseMovements} from "../lib/belleville-report-movements.js";
+import {warehouseMovements,warehouseNokTotal,warehouseNokStock} from "../lib/belleville-report-movements.js";
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {projectBelleville} from '../lib/belleville-ledger.js';
 import {reconcileServiceRepairs,planServiceRepairs} from '../lib/belleville-repair-sync.js';
-import {readBellevilleServiceStatuses} from '../lib/belleville-service-status.js';
+import {readBellevilleServiceStatuses,notifyServiceNok} from '../lib/belleville-service-status.js';
 const serial='26/AAA111',other='26/BBB222',id='11111111-2222-4333-8444-555555555555',second='22222222-3333-4444-8555-666666666666';
 const base=Date.parse('2026-12-01T10:00:00Z'),closedAt=base+120000;
 const mod=(serial,status='NOK')=>({serial,type:'LQ',status,typeId:'outdoor:lq'});
@@ -99,4 +99,26 @@ test("Belleville PZ numbering and week 50 movements ignore unrelated ledger even
  assert.equal(movements.filter(m=>m.direction==="WZ").length,2);
  assert.equal(movements.find(m=>m.serial===last.serial).status,"NOK");
  assert.equal(projectBelleville([...rows,visit(90,"2026-12-13",[mod("26/NEW001")])]).documents[0].number,"PZ-0066");
+});
+
+test("physical NOK snapshot and weekly cutoff ignore Monday repair and count all document statuses",()=>{
+ const a=mod("26/NEW001"),b=mod("26/NEW002","OK");
+ const visit=(seq,date,pz,wz)=>ev(seq,{kind:"VISIT",date,recordedAt:Date.parse(date+"T10:00:00Z"),operations:{PZ:{modules:pz,parts:[]},WZ:{modules:wz,parts:[]}}});
+ const rows=[visit(1,"2020-12-12",[a,b],[]),visit(2,"2020-12-13",[],[b]),
+  ev(3,{kind:"MODULE_REPAIR_BATCH",date:"2020-12-14",recordedAt:Date.parse("2020-12-14T05:00:00Z"),serials:[a.serial]})];
+ assert.equal(warehouseNokTotal(rows,"2020-12-13"),1);
+ assert.equal(warehouseNokTotal(rows,"2020-12-14"),0);
+ assert.deepEqual(warehouseNokStock(projectBelleville(rows.slice(0,2))),[{serial:a.serial,type:a.type,nokSince:Date.parse("2020-12-12T10:00:00Z"),receiptDocumentId:"PZ-0001"}]);
+ assert.deepEqual(warehouseNokStock(projectBelleville(rows)),[]);
+ assert.equal(warehouseMovements(projectBelleville(rows).documents,"2020-12-07","2020-12-13").length,3);
+});
+test("NOK notification is triggered only for relevant operations; failure is recoverable",async()=>{
+ let calls=0;const env={FSERWIS_STATUS:{syncNok:async()=>{calls++;return {state:"synced"};}}};
+ const event={kind:"VISIT",operations:{PZ:{modules:[mod(serial,"OK")]}}};
+ assert.deepEqual(await notifyServiceNok(env,event),{state:"not_needed"});
+ event.operations.PZ.modules.push(mod(other));
+ assert.deepEqual(await notifyServiceNok(env,event),{state:"synced"});
+ assert.equal(calls,1);
+ assert.deepEqual(await notifyServiceNok({},event),{state:"pending"});
+ assert.deepEqual(await notifyServiceNok({FSERWIS_STATUS:{syncNok:async()=>{throw Error("offline");}}},event),{state:"pending"});
 });
