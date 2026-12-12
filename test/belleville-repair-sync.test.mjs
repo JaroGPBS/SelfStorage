@@ -82,3 +82,21 @@ test("warehouse report counts both OK and NOK from documents, not stock, and exc
  assert.throws(()=>warehouseMovements(documents,"2026-02-30","2026-12-13"));
  assert.throws(()=>warehouseMovements([documents[0],documents[0]],"2026-12-07","2026-12-13"));
 });
+
+test("Belleville PZ numbering and week 50 movements ignore unrelated ledger events",()=>{
+ const history=[60,61,62].map(n=>({id:"PZ-"+String(n).padStart(4,"0"),direction:"PZ",date:"2026-11-30",modules:[],parts:[]}));
+ const visit=(seq,date,pz=[],wz=[],parts=[])=>ev(seq,{kind:"VISIT",date,operations:{PZ:{modules:pz,parts},WZ:{modules:wz,parts:[]}}});
+ const four=[mod("26/AAA001","OK"),mod("26/AAA002","OK"),mod("26/AAA003","OK"),mod("26/AAA004","OK")],last=mod("24/BBB005","NOK");
+ const rows=[ev(64,{kind:"HISTORY_PZ",documents:history}),ev(65,{kind:"HISTORY_WZ",documents:[{id:"WZ-0060",direction:"WZ",date:"2026-11-30",modules:[],parts:[]}]}),
+  visit(68,"2026-12-01",[],[],[{key:"P",name:"Part",qty:1}]),visit(80,"2026-12-09",[],[mod("26/OLD001","OK")]),visit(83,"2026-12-11",[],[mod("26/OLD002","OK")]),visit(84,"2026-12-11",four),
+  ev(85,{kind:"LABELS",ids:["PZ-0084:26/AAA001"],pending:false}),visit(86,"2026-12-12",[last])];
+ const p=projectBelleville(rows);
+ assert.deepEqual(p.documents.filter(d=>d.direction==="PZ"&&!d.historical).map(d=>[d.id,d.number]),[["PZ-0086","PZ-0065"],["PZ-0084","PZ-0064"],["PZ-0068","PZ-0063"]]);
+ assert.deepEqual(p.documents.filter(d=>d.direction==="WZ"&&!d.historical).map(d=>d.number),["WZ-0062","WZ-0061"]);
+ assert.equal(p.modules.find(m=>m.serial===last.serial).receiptDocumentId,"PZ-0086");
+ const movements=warehouseMovements(p.documents,"2026-12-07","2026-12-13");
+ assert.equal(movements.filter(m=>m.direction==="PZ").length,5);
+ assert.equal(movements.filter(m=>m.direction==="WZ").length,2);
+ assert.equal(movements.find(m=>m.serial===last.serial).status,"NOK");
+ assert.equal(projectBelleville([...rows,visit(90,"2026-12-13",[mod("26/NEW001")])]).documents[0].number,"PZ-0066");
+});

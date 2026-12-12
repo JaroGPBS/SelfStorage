@@ -19,7 +19,9 @@ async function readLedger(db){
 export class RepairStock extends WorkerEntrypoint{
  async getMovements(from,to){
   if(!this.env.DB||!validMovementRange(from,to))throw Error("Invalid movement query");
-  const rows=await readLedger(this.env.DB);
+  // Explicit report requests must read the current production ledger, not the
+  // incremental repair cache (which can retain rows across a database restore).
+  const rows=(await this.env.DB.prepare('SELECT seq,owner,request_id,payload FROM belleville_operations ORDER BY seq').all()).results||[];
   return {movements:warehouseMovements(projectBelleville(rows).documents,from,to)};
  }
  async applyRepair(ref){
