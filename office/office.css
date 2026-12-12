@@ -10648,7 +10648,7 @@ button.office-column-sort.is-icon-only{display:inline-flex;width:16px;max-width:
 /* Service Locker projection: NOK status icons only; no physical stock styling changes. */
 .belle-service-icon{display:inline-flex;align-items:center;justify-content:center;vertical-align:middle;width:20px;height:20px;flex:0 0 20px;color:inherit}
 .belle-service-icon svg{display:block;width:100%;height:100%;overflow:visible}
-.belle-serial-cell>.belle-service-icon{margin-right:4px}
+.belle-serial-cell>.belle-service-icon{position:absolute;left:3px;top:50%;transform:translateY(-50%);width:12px;height:12px;max-height:100%;margin:0;pointer-events:auto}
 .belle-service-counts{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:3px 7px;margin-top:3px;font-size:11px;font-weight:500;line-height:1.15;white-space:nowrap}
 .belle-service-count{display:inline-flex;align-items:center;gap:2px}
 .belle-service-count .belle-service-icon{width:17px;height:17px;flex-basis:17px}
