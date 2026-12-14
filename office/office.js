@@ -4965,7 +4965,7 @@ let belDocsLoaded=false;
 function drawBellevilleDemoDocuments(){
   if(!isBellevilleDemoDocuments())return;
   const result=window.GPBSBellevilleDocsDemo.render(
-    state.view,state.search,state.expanded);
+    state.view,state.search,state.expanded,belTestOwner());
   errorBanner('');
   $('tableArea').innerHTML=result.html;
   $('tableFooter').textContent=result.shown+' z '+result.total+
@@ -4976,6 +4976,60 @@ function drawBellevilleDemoDocuments(){
     ?'Znaleziono '+result.shown+' z '+result.total+' dokumentów.':'';
   $('vehicleTopScroll').classList.add('hidden');
 }
+let belDocEditContext=null,belDocEditBusy=false;
+function belDocEditSnapshot(doc){
+ return {...Object.fromEntries(['carrier','driver','truck','trailer','comment'].map(k=>[k,String(doc[k]??'')])),modules:doc.modules.map(m=>({serial:String(m.serial??''),status:String(m.status??'')}))};
+}
+function openBelDocumentEdit(id){
+ if(!belTestOwner()||!isBellevilleDemoDocuments()||belDocEditBusy)return;
+ const doc=window.GPBSBellevilleDocsDemo.find(id);
+ if(!doc||doc.test||doc.direction!==state.view.toUpperCase())return;
+ const before=belDocEditSnapshot(doc);
+ belDocEditContext={user:state.user,id,revision:doc.editRevision||0,before,requestId:crypto.randomUUID()};
+ $('belDocEditTitle').textContent='Edytuj '+(doc.number||doc.id);
+ for(const k of ['carrier','driver','truck','trailer','comment'])$('belDocEditForm').elements.namedItem(k).value=before[k];
+ const root=$('belDocEditModules');root.replaceChildren();
+ doc.modules.forEach((m,i)=>{
+  const row=document.createElement('div');row.className='bel-doc-edit-row';
+  const type=document.createElement('span');type.textContent=m.type;
+  const serial=document.createElement('input');serial.type='text';serial.required=true;serial.maxLength=100;serial.value=before.modules[i].serial;serial.spellcheck=false;serial.autocomplete='off';serial.setAttribute('aria-label','Numer seryjny '+(i+1));serial.dataset.editSerial=String(i);serial.readOnly=!!doc.historical;
+  const status=document.createElement('select');status.dataset.editStatus=String(i);status.setAttribute('aria-label','Stan modułu '+(i+1));
+  for(const s of [...new Set([before.modules[i].status,'OK','NOK'])])status.add(new Option(s||'Nieustalony',s));
+  status.value=before.modules[i].status;status.disabled=!!doc.historical&&doc.direction==='PZ';
+  row.append(type,serial,status);root.append(row);
+ });
+ $('belDocEditAllOk').hidden=doc.direction!=='WZ'||!doc.modules.length;
+ $('belDocEditHint').textContent=doc.historical?'Dokument historyczny: dane opisowe'+(doc.direction==='WZ'?' i stan na WZ':'')+' można poprawić; zmiany wpływające na stan są zablokowane.':'Stan na WZ nie wykonuje ponownego wydania. Korekty numerów oraz stanu PZ są sprawdzane z ewidencją. Późniejsze operacje mogą zablokować zapis.';
+ $('belDocEditError').textContent='';$('belDocEditDialog').showModal();
+}
+$('belDocEditAllOk').addEventListener('click',()=>{$('belDocEditModules').querySelectorAll('select:not(:disabled)').forEach(s=>s.value='OK');});
+$('belDocEditCancel').addEventListener('click',()=>{if(!belDocEditBusy)$('belDocEditDialog').close();});
+$('belDocEditDialog').addEventListener('cancel',e=>{if(belDocEditBusy)e.preventDefault();});
+$('belDocEditDialog').addEventListener('close',()=>{if(!$('belDocEditDialog').open)belDocEditContext=null;});
+$('belDocEditForm').addEventListener('submit',async event=>{
+ event.preventDefault();
+ const ctx=belDocEditContext,form=$('belDocEditForm'),dialog=$('belDocEditDialog');
+ if(!ctx||ctx.user!==state.user||!belTestOwner()||!isBellevilleDemoDocuments()||belDocEditBusy||!dialog.open||!form.reportValidity())return;
+ const after={...Object.fromEntries(['carrier','driver','truck','trailer','comment'].map(k=>[k,form.elements.namedItem(k).value])),modules:ctx.before.modules.map((m,i)=>({serial:form.querySelector('[data-edit-serial="'+i+'"]').value,status:form.querySelector('[data-edit-status="'+i+'"]').value}))};
+ const fingerprint=JSON.stringify(after);
+ if(ctx.fingerprint&&ctx.fingerprint!==fingerprint)ctx.requestId=crypto.randomUUID();
+ ctx.fingerprint=fingerprint;belDocEditBusy=true;
+ const controls=[...form.querySelectorAll('input,textarea,select,button')],disabled=controls.map(el=>el.disabled);
+ controls.forEach(el=>el.disabled=true);$('belDocEditError').textContent='';
+ try{
+  const res=await fetch('/api/fr-belleville-operations',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify({kind:'DOCUMENT_EDIT',documentId:ctx.id,requestId:ctx.requestId,baseRevision:ctx.revision,before:ctx.before,after})});
+  const data=await res.json().catch(()=>({}));
+  if(!res.ok||!data.ok||!Array.isArray(data.documents))throw Error(data.error||'Nie udało się zapisać dokumentu.');
+  if(state.user!==ctx.user)return;
+  ++belTestSeq;belTestData={...belTestData,...data};belTestError='';
+  window.GPBSBellevilleDocsDemo.setTestDocuments(data.documents);
+  window.GPBSBellevilleTeamSupplyDemo?.setTestVisits(data.visits);
+  dialog.close();
+  if(isBellevilleDemoDocuments()){state.expanded=ctx.id;drawBellevilleDemoDocuments();}
+  showBelleCopyNotice(data.serviceNokSync?.state==='pending'?'Dokument zapisany. Synchronizacja serwisu oczekuje.':'Dokument zapisany');
+ }catch(error){if(state.user===ctx.user&&dialog.open)$('belDocEditError').textContent=error.message||'Nie udało się zapisać dokumentu.';}
+ finally{belDocEditBusy=false;controls.forEach((el,i)=>el.disabled=disabled[i]);}
+});
 function openBellevilleDemoDocumentPrint(id){
   if(!isBellevilleDemoDocuments())return false;
   const sheet=window.GPBSBellevilleDocsDemo.printHtml(id);
@@ -5564,6 +5618,8 @@ document.addEventListener('click',async e=>{
     }
     return;
   }
+  const documentEdit=e.target.closest('[data-bel-document-edit]');
+  if(documentEdit&&isBellevilleDemoDocuments()){openBelDocumentEdit(documentEdit.dataset.belDocumentEdit);return;}
   const demoToggle=e.target.closest('[data-belleville-demo-toggle]');
   if(demoToggle&&isBellevilleDemoDocuments()){
     const id=demoToggle.dataset.bellevilleDemoToggle;

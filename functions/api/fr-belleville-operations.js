@@ -2,6 +2,7 @@
 import {verifyWorkerSession,workerAuthReady,workerJson} from '../../lib/pl-worker-auth.js';
 import {verifyRememberSession} from '../../lib/pl-office-remember.js';
 import {projectBelleville,ledgerKey,eventWarnings,documentSap} from '../../lib/belleville-ledger.js';
+import {documentEditSnapshot,normalizeDocumentEdit} from '../../lib/belleville-document-edit.js';
 import {listModuleCatalog,resolveCatalogueModule} from '../../lib/module-catalog.js';
 import {checkBellevilleSerial} from '../../js/belleville-serial-match.js';
 import {readBellevilleServiceStatuses,notifyServiceNok} from '../../lib/belleville-service-status.js';
@@ -354,8 +355,8 @@ export async function onRequestPost({request,env}){
   const b=JSON.parse(raw);
   if(!b||typeof b!=='object')return fail('Nieprawidłowe dane.');
   if(b.kind==='RESET')return fail('Czyszczenie danych produkcyjnych jest niedozwolone.',403);
-  const u=await verifyWorkerSession(request,env)||(['COMMENT','LABELS','MODULE_CORRECTION','PART_CORRECTION','OPENING_MODULES','OPENING_MODULES_PREVIEW','OPENING_PARTS','OPENING_PARTS_PREVIEW','HISTORY_PZ','HISTORY_PZ_PREVIEW','HISTORY_WZ','HISTORY_WZ_PREVIEW','HISTORY_ZE','HISTORY_ZE_PREVIEW'].includes(b.kind)?await verifyRememberSession(request,env):null);
-  if(!await allowed(env.DB,u)||!(['COMMENT','MODULE_CORRECTION','PART_CORRECTION','OPENING_MODULES','OPENING_MODULES_PREVIEW','OPENING_PARTS','OPENING_PARTS_PREVIEW','HISTORY_PZ','HISTORY_PZ_PREVIEW','HISTORY_WZ','HISTORY_WZ_PREVIEW','HISTORY_ZE','HISTORY_ZE_PREVIEW'].includes(b.kind)?owner(u)&&u.apps?.office:b.kind==='LABELS'?u.apps?.office:u.apps?.mobile))return fail('Brak uprawnień do operacji Belleville.',403);
+  const u=await verifyWorkerSession(request,env)||(['DOCUMENT_EDIT','COMMENT','LABELS','MODULE_CORRECTION','PART_CORRECTION','OPENING_MODULES','OPENING_MODULES_PREVIEW','OPENING_PARTS','OPENING_PARTS_PREVIEW','HISTORY_PZ','HISTORY_PZ_PREVIEW','HISTORY_WZ','HISTORY_WZ_PREVIEW','HISTORY_ZE','HISTORY_ZE_PREVIEW'].includes(b.kind)?await verifyRememberSession(request,env):null);
+  if(!await allowed(env.DB,u)||!(['DOCUMENT_EDIT','COMMENT','MODULE_CORRECTION','PART_CORRECTION','OPENING_MODULES','OPENING_MODULES_PREVIEW','OPENING_PARTS','OPENING_PARTS_PREVIEW','HISTORY_PZ','HISTORY_PZ_PREVIEW','HISTORY_WZ','HISTORY_WZ_PREVIEW','HISTORY_ZE','HISTORY_ZE_PREVIEW'].includes(b.kind)?owner(u)&&u.apps?.office:b.kind==='LABELS'?u.apps?.office:u.apps?.mobile))return fail('Brak uprawnień do operacji Belleville.',403);
   await ensure(env.DB);
   if(['HISTORY_ZE_PREVIEW','HISTORY_ZE'].includes(b.kind)){
    const rows=await read(env.DB);
@@ -438,6 +439,29 @@ export async function onRequestPost({request,env}){
    const result=await env.DB.prepare("INSERT OR IGNORE INTO belleville_operations(owner,request_id,payload) SELECT ?,?,? WHERE NOT EXISTS (SELECT 1 FROM belleville_operations)").bind(u.id,'OPENING_MODULES:MagBelleville:2026-11-30',JSON.stringify(e)).run();
    if(!result.meta?.changes)return fail('W międzyczasie zapisano dane. Import nie został wykonany.',409);
    return workerJson({ok:true,modules:opening.length,okCount:183,nokCount:260,mapping,mappingDigest});
+  }
+  if(b.kind==='DOCUMENT_EDIT'){
+   const documentId=str(b.documentId,80,true),requestId=str(b.requestId,80,true);
+   if(!/^(?:PZ|WZ)-\d{4,}$/.test(documentId)||!/^[-a-zA-Z0-9]{16,80}$/.test(requestId)||!Number.isSafeInteger(b.baseRevision)||b.baseRevision<0)return fail('Nieprawidłowa korekta dokumentu.');
+   const rows=await read(env.DB),last=rows.at(-1)?.seq||0,stock=projectBelleville(rows),id='DOCUMENT_EDIT:'+requestId;
+   const fingerprint=JSON.stringify([documentId,b.baseRevision,b.before,b.after]);
+   const output=(projection,serviceNokSync)=>workerJson({ok:true,production:true,...projection,serviceNokSync});
+   const replay=rows.find(r=>r.owner===u.id&&r.request_id===id);
+   if(replay){
+    const e=JSON.parse(replay.payload);
+    return e.fingerprint===fingerprint?output(stock,await notifyServiceNok(env,e)):fail('Ten identyfikator korekty został już użyty.',409);
+   }
+   const doc=stock.documents.find(d=>d.id===documentId);
+   if(!doc||doc.test)return fail('Nie znaleziono dokumentu.',404);
+   const before=documentEditSnapshot(doc);
+   if((doc.editRevision||0)!==b.baseRevision||JSON.stringify(before)!==JSON.stringify(b.before))return fail('Dokument został zmieniony. Odśwież Office i ponów korektę.',409);
+   const after=normalizeDocumentEdit(doc,b.after);
+   if(JSON.stringify(before)===JSON.stringify(after))return output(stock,{state:'not_needed'});
+   const e={...await meta(env.DB,u),kind:'DOCUMENT_EDIT',documentId,direction:doc.direction,baseRevision:b.baseRevision,before,after,fingerprint};
+   let projection;try{projection=projectBelleville([...rows,{seq:last+1,payload:e}]);}catch(error){return fail(error.message||'Korekta jest niezgodna ze stanem magazynowym.',409);}
+   const result=await env.DB.prepare('INSERT OR IGNORE INTO belleville_operations(owner,request_id,payload) SELECT ?,?,? WHERE (SELECT COALESCE(MAX(seq),0) FROM belleville_operations)=?').bind(u.id,id,JSON.stringify(e),last).run();
+   if(!result.meta?.changes)return fail('Ewidencja zmieniła się. Odśwież Office i ponów korektę.',409);
+   return output(projection,await notifyServiceNok(env,e));
   }
   if(b.kind==='PART_CORRECTION'){
    const partId=str(b.partId,120,true),requestId=str(b.requestId,80,true),comment=str(b.comment,2000);

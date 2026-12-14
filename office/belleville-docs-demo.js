@@ -54,7 +54,7 @@
       (explanation?'<small>'+escape([explanation.worker,explanation.date,explanation.time].filter(Boolean).join(' · '))+'</small>':'')+
       '</div></section>';
   }
-  const details=doc=>{
+  const details=(doc,editable)=>{
     const linked=related(doc);
     const modules=doc.modules.length
       ?'<div class="belleville-doc-subtable"><table><thead><tr>'+
@@ -68,7 +68,7 @@
       :'<p class="belleville-doc-muted">Brak części w tej operacji.</p>';
     return '<div class="belleville-doc-detail">'+
       '<div class="belleville-doc-detail-head"><strong>'+escape(number(doc))+'</strong>'+
-      '<span></span></div>'+
+      '<span class="bel-doc-edit-head">'+(doc.lastEdit?'Ostatnia edycja: '+escape([doc.lastEdit.worker,doc.lastEdit.date,doc.lastEdit.time].filter(Boolean).join(' · ')):'')+(editable&&!doc.test?'<button type="button" class="belleville-doc-action" data-bel-document-edit="'+escape(doc.id)+'" title="Edytuj dokument" aria-label="Edytuj '+escape(number(doc))+'">✎</button>':'')+'</span></div>'+
       '<div class="belleville-doc-top-grid">'+
         '<div class="belleville-doc-meta">'+
           '<div class="belleville-doc-field-carrier"><span>Przewoźnik</span><strong>'+escape(doc.carrier)+'</strong></div>'+
@@ -126,7 +126,7 @@
     const hint='Sortuj: '+label+' — '+(next==='asc'?'rosnąco':'malejąco');
     return '<th'+(active?' aria-sort="'+(sortDirection==='asc'?'ascending':'descending')+'"':'')+'><button type="button" class="bel-doc-sort'+(active?' is-active':'')+'" data-bel-doc-sort="'+key+'" title="'+escape(hint)+'" aria-label="'+escape(hint)+'"><span>'+escape(label)+'</span><svg class="office-column-sort-icon" viewBox="0 0 12 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path class="'+(active&&sortDirection==='asc'?'is-active':'')+'" d="M2.5 6 6 2.5 9.5 6"/><path class="'+(active&&sortDirection==='desc'?'is-active':'')+'" d="M2.5 10 6 13.5 9.5 10"/></svg></button></th>';
   }
-  function render(view,search,expanded){
+  function render(view,search,expanded,editable=false){
     const direction=view==='wz'?'WZ':'PZ';
     const documents=activeDocs().filter(d=>d.direction===direction);
     const list=documents
@@ -160,7 +160,7 @@
         '<td class="belleville-doc-print-cell"><button type="button" class="belleville-doc-action" '+
           'data-belleville-demo-direct-print="'+escape(doc.id)+'" aria-label="Drukuj '+escape(number(doc))+'">Drukuj</button></td></tr>'+
         (isExpanded?'<tr class="belleville-doc-expansion"><td colspan="'+
-          (doc.direction==='WZ'?'10':'9')+'">'+details(doc)+'</td></tr>':'');
+          (doc.direction==='WZ'?'10':'9')+'">' +details(doc,editable)+'</td></tr>':'');
     }).join('')||'<tr><td class="belleville-doc-no-results" colspan="'+(direction==='WZ'?'10':'9')+'">Brak dokumentów.</td></tr>';
     return {
       html:'<div class="belleville-doc-demo">'+
