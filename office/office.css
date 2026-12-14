@@ -9506,18 +9506,37 @@
 .doc-print-sheet .belleville-demo-print .doc-print-notes strong{
   margin:0 0 4px;
 }
-.doc-print-sheet .belleville-demo-print .doc-print-notes p{
-  margin:0 0 4px;
-  line-height:1.3;
-}
 .doc-print-sheet .belleville-demo-print .belleville-demo-print-write-lines{
-  margin-top:4px;
+  --bel-note-line-height:8mm;
+  margin-top:2px;
   height:auto;
   border-bottom:0;
 }
-.doc-print-sheet .belleville-demo-print .belleville-demo-print-write-lines div{
-  height:19px;
-  border-bottom:1px solid #d5dbe1;
+/* Real borders for handwriting rows; the typed note occupies the first
+   ruled row(s), with the same physical line pitch and space below it. */
+.doc-print-sheet .belleville-demo-print .belleville-demo-print-write-lines > div{
+  box-sizing:border-box;
+  height:var(--bel-note-line-height);
+  border-bottom:1px solid #c8cdd2;
+}
+.doc-print-sheet .belleville-demo-print .doc-print-notes .belleville-demo-print-note-text{
+  box-sizing:border-box;
+  margin:0;
+  padding:0;
+  min-height:var(--bel-note-line-height);
+  line-height:var(--bel-note-line-height);
+  font-size:11px;
+  color:#263340;
+  white-space:pre-wrap;
+  overflow-wrap:anywhere;
+  border-bottom:1px solid #c8cdd2;
+  background:repeating-linear-gradient(to bottom,transparent 0,transparent calc(var(--bel-note-line-height) - 1px),#c8cdd2 calc(var(--bel-note-line-height) - 1px),#c8cdd2 var(--bel-note-line-height));
+  -webkit-print-color-adjust:exact;
+  print-color-adjust:exact;
+}
+.doc-print-sheet .belleville-demo-print .belleville-demo-print-note-text > span{
+  position:relative;
+  top:2mm;
 }
 .doc-print-sheet .belleville-demo-print .doc-print-signatures{
   margin-top:53px;

@@ -244,10 +244,10 @@
         '</div>'+
         irregularities(doc,true)+
         '<div class="doc-print-bottom">'+
-          '<div class="doc-print-notes"><strong>Dodatkowe informacje</strong><p>'+
-            escape(doc.comment||'Brak dodatkowych informacji.')+'</p>'+
+          '<div class="doc-print-notes"><strong>Dodatkowe informacje</strong>'+
             '<div class="belleville-demo-print-write-lines">'+
-              '<div></div><div></div><div></div><div></div>'+
+              (String(doc.comment||'').trim()?'<p class="belleville-demo-print-note-text"><span>'+escape(doc.comment)+'</span></p>':'<div></div>')+
+              '<div></div><div></div><div></div>'+
             '</div></div>'+
           '<div class="doc-print-signatures">'+
             signature(incoming?'Przyjmujący — magazynier':'Wydający — magazynier',
