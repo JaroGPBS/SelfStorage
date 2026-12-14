@@ -1,10 +1,10 @@
-import { api } from './api.js?v=4';
+import { api } from './api.js?v=5';
 import { loadState, saveState, clearState } from './storage.js';
 import { startScanner, stopScanner } from './scanner.js?v=2';
 import { getDeviceId } from './device.js';
 import { tryPolishLogin, resumePolishSession, handlePolishSystemBack } from './pl-integration.js?v=49';
 
-const APP_VERSION = '1.47';
+const APP_VERSION = '1.48';
 // TEMPORARY: preview FR crew screens without completing first vehicle inventory.
 // D1 still verifies first inventory before stock-changing writes.
 // Set to false when restoring the mandatory first-inventory flow.
@@ -2286,6 +2286,7 @@ async function login() {
     $('pinInput').value = '';
     $('loginBtn').disabled = true;
     renderWarehouse();
+    if(adminLogin)window.gpbsRestoreBellevilleVisit?.();
 
     if (!adminLogin) {
       refreshTeamDataInBackground(team.id);
@@ -3037,6 +3038,7 @@ async function logout() {
   }
 
   await clearWorkerCookie();
+  window.gpbsForgetBellevilleView?.();
   resetState();
   $('warehouseCodeInput').value = '';
   showScreen('screenLogin');
@@ -3348,25 +3350,21 @@ async function init() {
         try {
           await refreshAdminStartData();
         } catch (error) {
-          state.startData = null;
-          persist();
-          showToast(
-            'Nie udało się pobrać aktualnych danych administratora. Spróbuj zalogować się ponownie.',
-            true
-          );
+          if([401,403].includes(error.status)){
+            // Explicit rejection only: keep the per-user visit draft and screen pointer
+            // so that a successful subsequent PIN login can resume it.
+            resetState();showScreen('screenLogin');showToast('Sesja wygasła lub brak dostępu. Zaloguj się ponownie.',true);return;
+          }
+          showToast('Nie udało się odświeżyć danych. Zachowano ostatnio zapisane dane i wizytę.',true);
         } finally {
           setLoading(false);
         }
       } else {
-        state.startData = null;
-        persist();
-        showToast(
-          'Konto administratora wymaga połączenia z internetem, aby pokazać aktualne dane.',
-          true
-        );
+        showToast('Brak internetu. Korzystasz z ostatnio zapisanych danych.',true);
       }
 
       renderWarehouse();
+      window.gpbsRestoreBellevilleVisit?.();
     } else {
       renderWarehouse();
       checkRestoredVehicleInventory();

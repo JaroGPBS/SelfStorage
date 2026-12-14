@@ -334,7 +334,7 @@ export async function onRequestGet({request,env}){
    if(new URL(request.url).searchParams.get('wzSerials')!=='1')return workerJson({ok:true,production:true});
    if(u.features?.wz===false)return fail('Brak uprawnień do wydania Belleville.',403);
    const stock=projectBelleville(await read(env.DB)).modules;
-   return workerJson({ok:true,production:true,serials:stock.map(m=>m.serial)});
+   return workerJson({ok:true,production:true,serials:stock.map(m=>m.serial),modules:stock.map(m=>({serial:m.serial,type:m.type,typeId:m.typeId||null}))});
   }
   let rows=await read(env.DB,u);
   const catalogue=await listModuleCatalog(env.DB);

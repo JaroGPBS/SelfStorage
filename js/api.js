@@ -42,7 +42,7 @@ async function request(action, payload = {}, timeoutMs = REQUEST_TIMEOUT_MS) {
     }
 
     if (!response.ok) {
-      throw new Error(data?.error || `Błąd HTTP ${response.status}`);
+      throw Object.assign(new Error(data?.error || `Błąd HTTP ${response.status}`),{status:response.status});
     }
 
     if (!data?.ok) {
