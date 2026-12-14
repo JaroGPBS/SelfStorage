@@ -137,7 +137,7 @@
   <script defer src="./belleville-mail.js?v=6"></script>
   <script defer src="./office-help.js?v=20"></script>
   <script defer src="./belleville-service-status.js?v=2"></script>
-  <script defer src="./office.js?v=286"></script>
+  <script defer src="./office.js?v=287"></script>
   <script defer src="./belleville-loading-plans.js?v=6"></script>
   <script defer src="./pl-routes-export.js?v=10"></script>
   <script defer src="./pl-routes.js?v=116"></script>
@@ -211,7 +211,7 @@
           <p class="welcome-wish">Miłego dnia!</p>
           <div class="office-footer-bottom">
             <button type="button" id="logout" class="office-logout-button" title="Wyloguj" aria-label="Wyloguj">WYLOGUJ</button>
-            <div id="officeVersion" class="office-release-version">v.2.29</div>
+            <div id="officeVersion" class="office-release-version">v.2.30</div>
           </div>
         </div>
       </div>
@@ -711,6 +711,7 @@
     <form id="belDocEditForm">
       <h2 id="belDocEditTitle">Edytuj dokument</h2>
       <div class="bel-doc-edit-fields">
+        <label style="grid-column:1/-1">Numer trasy<input name="route" maxlength="100" autocomplete="off"></label>
         <label>Przewoźnik<input name="carrier" maxlength="200"></label>
         <label>Kierowca<input name="driver" maxlength="150"></label>
         <label>Samochód<input name="truck" maxlength="80"></label>

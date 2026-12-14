@@ -453,7 +453,9 @@ export async function onRequestPost({request,env}){
    }
    const doc=stock.documents.find(d=>d.id===documentId);
    if(!doc||doc.test)return fail('Nie znaleziono dokumentu.',404);
-   const before=documentEditSnapshot(doc);
+   const includeRoute=Object.hasOwn(b.before||{},'route');
+   if(includeRoute!==Object.hasOwn(b.after||{},'route'))return fail('Nieprawidłowa korekta trasy.');
+   const before=documentEditSnapshot(doc,includeRoute);
    if((doc.editRevision||0)!==b.baseRevision||JSON.stringify(before)!==JSON.stringify(b.before))return fail('Dokument został zmieniony. Odśwież Office i ponów korektę.',409);
    const after=normalizeDocumentEdit(doc,b.after);
    if(JSON.stringify(before)===JSON.stringify(after))return output(stock,{state:'not_needed'});

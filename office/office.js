@@ -4978,7 +4978,7 @@ function drawBellevilleDemoDocuments(){
 }
 let belDocEditContext=null,belDocEditBusy=false;
 function belDocEditSnapshot(doc){
- return {...Object.fromEntries(['carrier','driver','truck','trailer','comment'].map(k=>[k,String(doc[k]??'')])),modules:doc.modules.map(m=>({serial:String(m.serial??''),status:String(m.status??'')}))};
+ return {...Object.fromEntries(['route','carrier','driver','truck','trailer','comment'].map(k=>[k,String(doc[k]??'')])),modules:doc.modules.map(m=>({serial:String(m.serial??''),status:String(m.status??'')}))};
 }
 function openBelDocumentEdit(id){
  if(!belTestOwner()||!isBellevilleDemoDocuments()||belDocEditBusy)return;
@@ -4987,7 +4987,7 @@ function openBelDocumentEdit(id){
  const before=belDocEditSnapshot(doc);
  belDocEditContext={user:state.user,id,revision:doc.editRevision||0,before,requestId:crypto.randomUUID()};
  $('belDocEditTitle').textContent='Edytuj '+(doc.number||doc.id);
- for(const k of ['carrier','driver','truck','trailer','comment'])$('belDocEditForm').elements.namedItem(k).value=before[k];
+ for(const k of ['route','carrier','driver','truck','trailer','comment'])$('belDocEditForm').elements.namedItem(k).value=before[k];
  const root=$('belDocEditModules');root.replaceChildren();
  doc.modules.forEach((m,i)=>{
   const row=document.createElement('div');row.className='bel-doc-edit-row';
@@ -5010,7 +5010,7 @@ $('belDocEditForm').addEventListener('submit',async event=>{
  event.preventDefault();
  const ctx=belDocEditContext,form=$('belDocEditForm'),dialog=$('belDocEditDialog');
  if(!ctx||ctx.user!==state.user||!belTestOwner()||!isBellevilleDemoDocuments()||belDocEditBusy||!dialog.open||!form.reportValidity())return;
- const after={...Object.fromEntries(['carrier','driver','truck','trailer','comment'].map(k=>[k,form.elements.namedItem(k).value])),modules:ctx.before.modules.map((m,i)=>({serial:form.querySelector('[data-edit-serial="'+i+'"]').value,status:form.querySelector('[data-edit-status="'+i+'"]').value}))};
+ const after={...Object.fromEntries(['route','carrier','driver','truck','trailer','comment'].map(k=>[k,form.elements.namedItem(k).value])),modules:ctx.before.modules.map((m,i)=>({serial:form.querySelector('[data-edit-serial="'+i+'"]').value,status:form.querySelector('[data-edit-status="'+i+'"]').value}))};
  const fingerprint=JSON.stringify(after);
  if(ctx.fingerprint&&ctx.fingerprint!==fingerprint)ctx.requestId=crypto.randomUUID();
  ctx.fingerprint=fingerprint;belDocEditBusy=true;
