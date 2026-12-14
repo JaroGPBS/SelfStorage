@@ -442,7 +442,7 @@ function renderBellevilleRows(){
  }
  const modules=belTab==='modules';
  bel('belScan').querySelector('span').textContent=modules?'Skanuj moduł':'Skanuj część';
- const header=bel('belListHead');header.classList.toggle('bel-modules-grid',modules);header.classList.toggle('bel-wz-modules',modules&&!receipt);header.replaceChildren(...(modules?(receipt?['Typ','Numer seryjny','Stan','']:['Typ','Numer seryjny','']):['Nazwa / indeks części','Ilość','','']).map(v=>node('span',v)));
+ const header=bel('belListHead');header.classList.toggle('bel-modules-grid',modules);header.classList.toggle('bel-wz-modules',modules&&!receipt);header.replaceChildren(...(modules?(receipt?['Typ','Numer seryjny','Stan','']:['Typ','Numer seryjny','']):['Nazwa / indeks części','Ilość','']).map(v=>node('span',v)));
  const rows=bel('belRows');rows.classList.toggle('bel-modules-grid',modules);rows.classList.toggle('bel-wz-modules',modules&&!receipt);rows.replaceChildren();
  if(!op[belTab].length)rows.append(node('p',modules?'Brak modułów. Dodaj pozycje.':'Brak części. Dodaj pozycje.','bel-empty'));
  for(const [i,row] of op[belTab].entries()){
@@ -453,7 +453,21 @@ function renderBellevilleRows(){
    const catalogue=loadState()?.startData?.moduleCatalogTypes||[],type=catalogue.find(t=>t.scannerLabel===row.type);
    line.append(node('span',type?.name||row.type),edit);if(receipt)line.append(node('span',row.status||'—',String(row.status||'').toLowerCase()));
   }
-  else line.append(node('span',row.name),node('span',String(row.qty)),node('span',''));
+  else {
+   const quantity=node('button',String(row.qty),'bel-part-quantity');quantity.type='button';
+   quantity.setAttribute('aria-label','Dodaj ilość: '+row.name+', obecnie '+row.qty+' szt. Dotknij dwukrotnie.');
+   quantity.title='Kliknij dwukrotnie, aby dodać ilość';
+   let previousTap=null;
+   const source={teamId:s.teamId,startedAt:s.startedAt,direction:belDirection,index:i,partId:row.partId||'',name:row.name};
+   quantity.addEventListener('click',event=>{
+    const now=performance.now();
+    // Keyboard activation is intentional; touch and mouse require two taps.
+    if(event.detail===0||(previousTap!==null&&now-previousTap<=500)){
+     previousTap=null;openBellevillePartIncrement(source);
+    }else previousTap=now;
+   });
+   line.append(node('span',row.name),quantity);
+  }
   const remove=node('button','×');remove.type='button';remove.setAttribute('aria-label','Usuń pozycję');remove.onclick=async()=>{
    if(!await belConfirm('Czy usunąć pozycję?'))return;
    const current=getBellevilleSession();if(!current)return;
@@ -604,9 +618,33 @@ function validTransportPartContext(context){
  return !!s&&!!context&&bellevilleView==='operation'&&belTab==='parts'&&belDirection===context.direction&&s.teamId===context.teamId&&s.startedAt===context.startedAt&&canBellevilleOperation(context.direction);
 }
 let transportPartContext=null;
+function findBellevillePartIncrement(parts,target){
+ const row=parts[target.index];
+ return row&&String(row.partId||'')===String(target.partId||'')&&row.name===target.name?row:null;
+}
+function bellePartIncrementTotal(current,added){
+ const total=current+added;
+ return Number.isSafeInteger(current)&&current>=1&&Number.isSafeInteger(added)&&added>=1&&Number.isSafeInteger(total)&&total<=100000?total:null;
+}
+function openBellevillePartIncrement(target){
+ if(bel('belEntryDialog').open||!validTransportPartContext(target))return;
+ const s=getBellevilleSession(),row=findBellevillePartIncrement(s.operations[target.direction].parts,target);
+ if(!row)return;
+ transportPartContext={...target,increment:true};
+ // No catalogue lookup: use the already selected draft row.
+ transportPartSelection={id:row.partId||'',nazwa:row.name};
+ bel('belEntryTitle').textContent=row.name;
+ bel('belEntrySelectedIndex').textContent='Obecnie: '+row.qty+' szt.';
+ bel('belEntrySearchStep').classList.add('hidden');
+ bel('belEntryQuantityStep').classList.remove('hidden');
+ bel('belEntryQtyLabel').textContent='Wpisz dodawaną ilość';
+ const qty=bel('belEntryQty');qty.disabled=false;qty.value='';
+ bel('belEntryDialog').showModal();qty.focus();
+}
 function showBellevillePartSearch(){
  transportPartSelection=null;
  bel('belEntryTitle').textContent='Dodaj część ręcznie';
+ bel('belEntryQtyLabel').textContent='Ilość (szt.)';
  bel('belEntrySearchStep').classList.remove('hidden');
  bel('belEntryQuantityStep').classList.add('hidden');
  bel('belEntryQty').disabled=true;
@@ -634,6 +672,7 @@ function renderBellevillePartMatches(){
 function selectBellevilleEntryPart(part){
  if(!validTransportPartContext(transportPartContext)||!part?.id)return;
  transportPartSelection=part;
+ bel('belEntryQtyLabel').textContent='Ilość (szt.)';
  bel('belEntryTitle').textContent=part.nazwa;
  bel('belEntrySelectedIndex').textContent=[part.indeks,part.sap&&part.sap!==part.indeks?'SAP '+part.sap:''].filter(Boolean).join(' · ');
  bel('belEntrySearchStep').classList.add('hidden');
@@ -655,6 +694,18 @@ function saveBellevilleEntry(event){
  if(!validTransportPartContext(transportPartContext)||!transportPartSelection)return;
  const s=getBellevilleSession(),op=s.operations[belDirection],selected=transportPartSelection,qty=Number(bel('belEntryQty').value);
  if(!Number.isSafeInteger(qty)||qty<1||qty>100000)return;
+ if(transportPartContext.increment){
+  const found=findBellevillePartIncrement(op.parts,transportPartContext);
+  if(!found){bel('belEntryDialog').close();renderBellevilleRows();belAlert('Pozycja została zmieniona. Spróbuj ponownie.');return;}
+  const total=bellePartIncrementTotal(found.qty,qty);
+  if(total===null){belAlert('Łączna ilość części przekracza dozwolony zakres.');return;}
+  found.qty=total;op.done=false;
+  if(saveBellevilleSession(s)){
+   transportPartSelection=null;transportPartContext=null;
+   bel('belEntryDialog').close();renderBellevilleRows();
+  }
+  return;
+ }
  const partId=selected.id,display=selected.nazwa;
  const found=op.parts.find(x=>x.partId===partId||!x.partId&&x.name.toUpperCase()===display.toUpperCase());
  if(found){if(found.qty+qty>100000){belAlert('Łączna ilość części przekracza dozwolony zakres.');return;}found.qty+=qty;found.partId=partId;found.name=display;}
