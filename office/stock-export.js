@@ -1,0 +1,174 @@
+/* GPBS Storage — stock export. All data comes from the current local snapshot.
+   Real XLSX (OOXML ZIP), no external dependencies and no extra D1 requests. */
+(function(){
+  'use strict';
+  const encoder=new TextEncoder();
+  const xml=v=>String(v??'').replace(/[&<>"']/g,ch=>({
+    '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'
+  }[ch])).replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]/g,'');
+  const xmlHeader='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
+  const ns='http://schemas.openxmlformats.org/spreadsheetml/2006/main';
+  const rel='http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+  const relRoot='http://schemas.openxmlformats.org/package/2006/relationships';
+  const colName=n=>{
+    let name='';
+    for(let i=n+1;i>0;i=Math.floor((i-1)/26))name=String.fromCharCode(65+(i-1)%26)+name;
+    return name;
+  };
+  // Catalogue order within each group; never conflate e.g. indoor CU and BLOQ.IT CU.
+  function orderedGroups(groups){
+    const rank=g=>{
+      const key=String(g.id||'').toLowerCase().replace(/[^a-z0-9]/g,'');
+      const name=String(g.name||'').toLowerCase().replace(/[^a-z0-9]/g,'');
+      const order=[['outdoor'],['indoor'],['bq','bloqit','blockit'],['newgen'],['bap']];
+      const index=order.findIndex(names=>names.includes(key)||names.includes(name));
+      return index<0?order.length:index;
+    };
+    return groups.slice().sort((a,b)=>rank(a)-rank(b));
+  }
+  function stockSheets(groups,status,{includeSerials=true}={}){
+    const selected=orderedGroups(groups).filter(g=>g.types.length);
+    const columns=selected.flatMap(g=>g.types);
+    if(!columns.length)throw Error('Nie wybrano typów modułów.');
+    const first=['Grupa'],second=['Typ'],merges=[];
+    for(const g of selected){
+      const start=first.length;
+      first.push(g.name,...Array(g.types.length-1).fill(null));
+      second.push(...g.types.map(t=>t.type));
+      if(g.types.length>1)merges.push(colName(start)+'1:'+colName(first.length-1)+'1');
+    }
+    const itemsFor=(t,s)=>t.items.filter(m=>String(m.status).toUpperCase()===s);
+    const counts=s=>columns.map(t=>itemsFor(t,s).length);
+    const sheets=[];
+    if(status==='sum'||status==='all'){
+      const ok=counts('OK'),nok=counts('NOK');
+      sheets.push({name:'Suma',rows:[first,second,['OK',...ok],['NOK',...nok],
+        ['Razem',...ok.map((n,i)=>n+nok[i])]],merges,headerRows:2,boldRows:5});
+    }
+    for(const s of status==='sum'||status==='all'?['OK','NOK']:[String(status).toUpperCase()]){
+      const serials=columns.map(t=>itemsFor(t,s).map(m=>String(m.serial??'')));
+      const rows=[first,second,['Ilość',...serials.map(a=>a.length)]];
+      if(includeSerials){
+        const max=Math.max(0,...serials.map(a=>a.length));
+        for(let i=0;i<max;i++)rows.push([i===0?'Numery seryjne':null,...serials.map(a=>a[i]??null)]);
+      }
+      sheets.push({name:s,rows,merges,headerRows:2,boldRows:3});
+    }
+    return sheets;
+  }
+  function sheetXml(sheet){
+    const {rows,merges=[],headerRows=1,boldRows=headerRows}=sheet;
+    const width=Math.max(1,...rows.map(row=>row.length));
+    const last=colName(width-1);
+    const cell=(value,r,c)=>{
+      if(value===null||value===undefined||value==='')return '';
+      const ref=colName(c)+(r+1);
+      const style=r<headerRows?1:r<boldRows?2:0;
+      const start='<c r="'+ref+'" s="'+style+'"';
+      return typeof value==='number'&&Number.isFinite(value)
+        ?start+'><v>'+value+'</v></c>'
+        :start+' t="inlineStr"><is><t xml:space="preserve">'+xml(value)+'</t></is></c>';
+    };
+    const widths=Array.from({length:width},(_,i)=>{
+      const longest=rows.reduce((n,row)=>Math.max(n,String(row[i]??'').length),0);
+      return '<col min="'+(i+1)+'" max="'+(i+1)+'" width="'+Math.min(60,Math.max(14,longest+3))+'" customWidth="1"/>';
+    }).join('');
+    return xmlHeader+'<worksheet xmlns="'+ns+'"><dimension ref="A1:'+last+rows.length+'"/>'+
+      '<sheetViews><sheetView workbookViewId="0"><pane ySplit="'+headerRows+'" topLeftCell="A'+(headerRows+1)+'" activePane="bottomLeft" state="frozen"/>'+
+      '<selection pane="bottomLeft" activeCell="A'+(headerRows+1)+'" sqref="A'+(headerRows+1)+'"/></sheetView></sheetViews>'+
+      '<sheetFormatPr defaultRowHeight="17"/><cols>'+widths+'</cols><sheetData>'+
+      rows.map((row,r)=>'<row r="'+(r+1)+'">'+row.map((v,c)=>cell(v,r,c)).join('')+'</row>').join('')+
+      '</sheetData>'+(merges.length?'<mergeCells count="'+merges.length+'">'+merges.map(ref=>'<mergeCell ref="'+ref+'"/>').join('')+'</mergeCells>':'')+'</worksheet>';
+  }
+  const styles=xmlHeader+'<styleSheet xmlns="'+ns+'">'+
+    '<fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts>'+
+    '<fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFE3E8EE"/><bgColor indexed="64"/></patternFill></fill></fills>'+
+    '<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>'+
+    '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'+
+    '<cellXfs count="3"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>'+
+    '<xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>'+
+    '<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/></cellXfs>'+
+    '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
+  function workbookBlob(sheets){
+    const entries=[
+      ['[Content_Types].xml',xmlHeader+'<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'+
+        '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>'+
+        '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'+
+        '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>'+
+        sheets.map((_,i)=>'<Override PartName="/xl/worksheets/sheet'+(i+1)+'.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>').join('')+'</Types>'],
+      ['_rels/.rels',xmlHeader+'<Relationships xmlns="'+relRoot+'"><Relationship Id="rId1" Type="'+rel+'/officeDocument" Target="xl/workbook.xml"/></Relationships>'],
+      ['xl/workbook.xml',xmlHeader+'<workbook xmlns="'+ns+'" xmlns:r="'+rel+'"><bookViews><workbookView/></bookViews><sheets>'+
+        sheets.map((s,i)=>'<sheet name="'+xml(s.name)+'" sheetId="'+(i+1)+'" r:id="rId'+(i+1)+'"/>').join('')+'</sheets></workbook>'],
+      ['xl/_rels/workbook.xml.rels',xmlHeader+'<Relationships xmlns="'+relRoot+'">'+
+        sheets.map((_,i)=>'<Relationship Id="rId'+(i+1)+'" Type="'+rel+'/worksheet" Target="worksheets/sheet'+(i+1)+'.xml"/>').join('')+
+        '<Relationship Id="rId'+(sheets.length+1)+'" Type="'+rel+'/styles" Target="styles.xml"/></Relationships>'],
+      ['xl/styles.xml',styles],
+      ...sheets.map((sheet,i)=>['xl/worksheets/sheet'+(i+1)+'.xml',sheetXml(sheet)])
+    ];
+    return zip(entries);
+  }
+  function crc32(bytes){
+    let crc=0xffffffff;
+    for(const b of bytes){
+      crc^=b;
+      for(let k=0;k<8;k++)crc=(crc>>>1)^((crc&1)?0xedb88320:0);
+    }
+    return (crc^0xffffffff)>>>0;
+  }
+  function zip(files){
+    const local=[],central=[];
+    let offset=0,centralBytes=0;
+    for(const [filename,content] of files){
+      const name=encoder.encode(filename),data=encoder.encode(content);
+      const checksum=crc32(data);
+      const localHeader=new Uint8Array(30+name.length);
+      const v=new DataView(localHeader.buffer);
+      v.setUint32(0,0x04034b50,true);
+      v.setUint16(4,20,true);
+      v.setUint16(6,0x0800,true); // UTF-8 filenames
+      v.setUint16(8,0,true); // STORE (no compressor, works offline)
+      v.setUint32(14,checksum,true);
+      v.setUint32(18,data.length,true);
+      v.setUint32(22,data.length,true);
+      v.setUint16(26,name.length,true);
+      localHeader.set(name,30);
+      local.push(localHeader,data);
+      const entry=new Uint8Array(46+name.length);
+      const c=new DataView(entry.buffer);
+      c.setUint32(0,0x02014b50,true);
+      c.setUint16(4,20,true);
+      c.setUint16(6,20,true);
+      c.setUint16(8,0x0800,true);
+      c.setUint16(10,0,true);
+      c.setUint32(16,checksum,true);
+      c.setUint32(20,data.length,true);
+      c.setUint32(24,data.length,true);
+      c.setUint16(28,name.length,true);
+      c.setUint32(42,offset,true);
+      entry.set(name,46);
+      central.push(entry);
+      centralBytes+=entry.length;
+      offset+=localHeader.length+data.length;
+    }
+    const end=new Uint8Array(22),v=new DataView(end.buffer);
+    v.setUint32(0,0x06054b50,true);
+    v.setUint16(8,files.length,true);
+    v.setUint16(10,files.length,true);
+    v.setUint32(12,centralBytes,true);
+    v.setUint32(16,offset,true);
+    return new Blob([...local,...central,end],{
+      type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+    });
+  }
+  function download(sheets,filename){
+    const url=URL.createObjectURL(workbookBlob(sheets));
+    let a;
+    try{
+      a=document.createElement('a');a.href=url;a.download=filename+'.xlsx';a.style.display='none';
+      document.body.append(a);a.click();
+    }finally{
+      a?.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
+    }
+  }
+  window.GPBSStockExport=Object.freeze({stockSheets,workbookBlob,download,orderedGroups});
+})();
