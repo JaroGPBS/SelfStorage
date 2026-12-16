@@ -2608,16 +2608,19 @@ function openBellevilleModuleExport(){
  hideBelleReceiptTip();
  if(!isBellevilleStock()||state.stockTab!=='modules')return;
  if(!belTestData?.moduleCatalogue){errorBanner('Najpierw pobierz aktualne stany magazynowe.');return;}
- const status=state.bellevilleModuleStatus;
- const groups=belleModuleGroups(belTestData.modules,belTestData.moduleCatalogue).map(g=>({...g,types:g.types.map((t,i)=>({...t,key:g.id+':'+i,items:t.items.filter(m=>status==='sum'||m.status===status.toUpperCase())}))}));
- belleExportSelection={groups,status,selectedGroups:new Set(),selectedTypes:new Set(),initializedGroups:new Set(),step:1};
+ const current=state.bellevilleModuleStatus;
+ const statuses=new Set(current==='ok'?['OK']:current==='nok'?['NOK']:['OK','NOK']);
+ // Both statuses are already in the loaded inventory; selection is entirely local.
+ const groups=belleModuleGroups(belTestData.modules,belTestData.moduleCatalogue).map(g=>({...g,types:g.types.map((t,i)=>({...t,key:g.id+':'+i}))}));
+ belleExportSelection={groups,statuses,selectedGroups:new Set(),selectedTypes:new Set(),initializedGroups:new Set(),step:1};
  $('modal').classList.remove('hidden');
  $('modal').querySelector('.modal-card').classList.add('bovis-export-dialog');
  drawBellevilleExportStep();
 }
 function belleExportTypes(model){return model.groups.filter(g=>model.selectedGroups.has(g.id)).flatMap(g=>g.types);}
+function belleExportItems(model,type){return type.items.filter(m=>model.statuses.has(String(m.status).toUpperCase()));}
 function belleExportRows(model){
- return model.groups.filter(g=>model.selectedGroups.has(g.id)).flatMap(g=>g.types.filter(t=>model.selectedTypes.has(t.key)).flatMap(t=>t.items.map(m=>[g.name,t.type,m.status,m.serial])));
+ return model.groups.filter(g=>model.selectedGroups.has(g.id)).flatMap(g=>g.types.filter(t=>model.selectedTypes.has(t.key)).flatMap(t=>belleExportItems(model,t).map(m=>[g.name,t.type,m.status,m.serial])));
 }
 function drawBellevilleExportStep(){
  const m=belleExportSelection;if(!m)return;
@@ -2625,18 +2628,22 @@ function drawBellevilleExportStep(){
  const label=(attr,key,title,checked)=>'<label><input type="checkbox" '+attr+'="'+esc(key)+'" '+(checked?'checked':'')+'><span>'+esc(title)+'</span></label>';
  const groupList=m.groups;
  const types=belleExportTypes(m);
+ const statusLabel=['OK','NOK'].filter(s=>m.statuses.has(s)).join(' / ');
  const content=step===1
- ?'<div class="fr-paris-export-section"><h3>1. Wybierz grupy modułów</h3><label class="fr-paris-export-all"><input type="checkbox" data-belle-export-all-groups '+(groupList.length&&groupList.every(g=>m.selectedGroups.has(g.id))?'checked':'')+'> Zaznacz wszystkie grupy</label><div class="fr-paris-export-type-grid">'+groupList.map(g=>label('data-belle-export-group',g.id,g.name,m.selectedGroups.has(g.id))).join('')+'</div></div>'
- :'<div class="fr-paris-export-section"><h3>2. Wybierz typy modułów</h3><label class="fr-paris-export-all"><input type="checkbox" data-belle-export-all-types '+(types.length&&types.every(t=>m.selectedTypes.has(t.key))?'checked':'')+'> Zaznacz wszystkie typy</label>'+groupList.filter(g=>m.selectedGroups.has(g.id)).map(g=>'<div class="belle-export-group"><h3>'+esc(g.name)+'</h3>'+(!g.types.length?'<p>Brak typów w katalogu.</p>':'<label class="fr-paris-export-all"><input type="checkbox" data-belle-export-group-types="'+esc(g.id)+'" '+(g.types.every(t=>m.selectedTypes.has(t.key))?'checked':'')+'> Wszystkie w grupie</label><div class="fr-paris-export-type-grid">'+g.types.map(t=>label('data-belle-export-type',t.key,t.type+' – '+t.items.length+' szt.',m.selectedTypes.has(t.key))).join('')+'</div>')+'</div>').join('')+'</div>';
- body.innerHTML='<div class="fr-paris-export-ui"><h2 id="modalTitle">Eksport modułów — Belleville '+esc(m.status==='sum'?'OK / NOK':m.status.toUpperCase())+'</h2>'+content+
- '<div class="fr-paris-export-actions">'+(step===1?'<button type="button" class="btn dark" data-belle-export-next '+(!m.selectedGroups.size?'disabled':'')+'>Dalej</button>':'<button type="button" class="btn outline" data-belle-export-back>Wróć</button><button type="button" class="btn dark" data-belle-export-download '+(!belleExportRows(m).length?'disabled':'')+'>Pobierz Excel (.xlsx)</button>')+'</div>'+(step===2?'<p class="fr-paris-export-result">Wybrano '+belleExportRows(m).length+' modułów.</p>':'')+'</div>';
+ ?'<div class="fr-paris-export-section"><h3>Stan modułów</h3><div class="fr-paris-export-type-grid">'+['OK','NOK'].map(s=>label('data-belle-export-status',s,s,m.statuses.has(s))).join('')+'</div></div>'+
+ '<div class="fr-paris-export-section"><h3>1. Wybierz grupy modułów</h3><label class="fr-paris-export-all"><input type="checkbox" data-belle-export-all-groups '+(groupList.length&&groupList.every(g=>m.selectedGroups.has(g.id))?'checked':'')+'> Zaznacz wszystkie grupy</label><div class="fr-paris-export-type-grid">'+groupList.map(g=>label('data-belle-export-group',g.id,g.name,m.selectedGroups.has(g.id))).join('')+'</div></div>'
+ :'<div class="fr-paris-export-section"><h3>2. Wybierz typy modułów</h3><label class="fr-paris-export-all"><input type="checkbox" data-belle-export-all-types '+(types.length&&types.every(t=>m.selectedTypes.has(t.key))?'checked':'')+'> Zaznacz wszystkie typy</label>'+groupList.filter(g=>m.selectedGroups.has(g.id)).map(g=>'<div class="belle-export-group"><h3>'+esc(g.name)+'</h3>'+(!g.types.length?'<p>Brak typów w katalogu.</p>':'<label class="fr-paris-export-all"><input type="checkbox" data-belle-export-group-types="'+esc(g.id)+'" '+(g.types.every(t=>m.selectedTypes.has(t.key))?'checked':'')+'> Wszystkie w grupie</label><div class="fr-paris-export-type-grid">'+g.types.map(t=>label('data-belle-export-type',t.key,t.type+' – '+belleExportItems(m,t).length+' szt.',m.selectedTypes.has(t.key))).join('')+'</div>')+'</div>').join('')+'</div>';
+ body.innerHTML='<div class="fr-paris-export-ui"><h2 id="modalTitle">Eksport modułów — Belleville '+esc(statusLabel)+'</h2>'+content+
+ '<div class="fr-paris-export-actions">'+(step===1?'<button type="button" class="btn dark" data-belle-export-next '+(!m.selectedGroups.size||!m.statuses.size?'disabled':'')+'>Dalej</button>':'<button type="button" class="btn outline" data-belle-export-back>Wróć</button><button type="button" class="btn dark" data-belle-export-download '+(!belleExportRows(m).length?'disabled':'')+'>Pobierz Excel (.xlsx)</button>')+'</div>'+(step===2?'<p class="fr-paris-export-result">Wybrano '+belleExportRows(m).length+' modułów.</p>':'')+'</div>';
 }
 function downloadBellevilleModuleXlsx(){
  const m=belleExportSelection;if(!m||m.step!==2||!belleExportRows(m).length||!isBellevilleStock())return;
  try{
   const groups=m.groups.filter(g=>m.selectedGroups.has(g.id)).map(g=>({...g,types:g.types.filter(t=>m.selectedTypes.has(t.key))}));
-  const sheets=window.GPBSStockExport.stockSheets(groups,m.status);
-  window.GPBSStockExport.download(sheets,'Belleville_moduly_'+m.status.toUpperCase()+'_'+new Date().toISOString().slice(0,10));
+  const status=m.statuses.size===2?'both':m.statuses.has('OK')?'ok':'nok';
+  const suffix=status==='both'?'OK_NOK':status.toUpperCase();
+  const sheets=window.GPBSStockExport.stockSheets(groups,status);
+  window.GPBSStockExport.download(sheets,'Belleville_moduly_'+suffix+'_'+new Date().toISOString().slice(0,10));
   closeModal();
  }catch{
   const body=$('modalBody');let msg=body.querySelector('.belle-export-error');
@@ -2647,7 +2654,8 @@ function downloadBellevilleModuleXlsx(){
 document.addEventListener('change',e=>{
  const m=belleExportSelection;if(!m||$('modal').classList.contains('hidden'))return;
  const b=e.target,set=(s,k)=>b.checked?s.add(k):s.delete(k);
- if(b.matches('[data-belle-export-all-groups]')){m.selectedGroups=new Set(b.checked?m.groups.map(g=>g.id):[]);}
+ if(b.matches('[data-belle-export-status]'))set(m.statuses,b.dataset.belleExportStatus);
+ else if(b.matches('[data-belle-export-all-groups]')){m.selectedGroups=new Set(b.checked?m.groups.map(g=>g.id):[]);}
  else if(b.matches('[data-belle-export-group]'))set(m.selectedGroups,b.dataset.belleExportGroup);
  else if(b.matches('[data-belle-export-all-types]')){for(const t of belleExportTypes(m))set(m.selectedTypes,t.key);}
  else if(b.matches('[data-belle-export-group-types]')){for(const t of m.groups.find(g=>g.id===b.dataset.belleExportGroupTypes)?.types||[])set(m.selectedTypes,t.key);}
@@ -2657,7 +2665,7 @@ document.addEventListener('change',e=>{
 });
 document.addEventListener('click',e=>{
  const m=belleExportSelection;if(!m)return;
- if(e.target.closest('[data-belle-export-next]')&&m.selectedGroups.size){m.step=2;for(const g of m.groups.filter(g=>m.selectedGroups.has(g.id)&&!m.initializedGroups.has(g.id))){for(const t of g.types)m.selectedTypes.add(t.key);m.initializedGroups.add(g.id);}drawBellevilleExportStep();}
+ if(e.target.closest('[data-belle-export-next]')&&m.selectedGroups.size&&m.statuses.size){m.step=2;for(const g of m.groups.filter(g=>m.selectedGroups.has(g.id)&&!m.initializedGroups.has(g.id))){for(const t of g.types)m.selectedTypes.add(t.key);m.initializedGroups.add(g.id);}drawBellevilleExportStep();}
  else if(e.target.closest('[data-belle-export-back]')){m.step=1;drawBellevilleExportStep();}
  else if(e.target.closest('[data-belle-export-download]'))downloadBellevilleModuleXlsx();
 });

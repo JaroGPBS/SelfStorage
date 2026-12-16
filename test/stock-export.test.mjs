@@ -109,3 +109,65 @@ test('wide catalogue uses valid column references beyond Z',async()=>{
   assert.match(entries['xl/worksheets/sheet1.xml'],/mergeCell ref="B1:AE1"/);
   assert.match(entries['xl/worksheets/sheet1.xml'],/<c r="AE3" s="12"><v>1<\/v><\/c>/);
 });
+
+test('explicit OK + NOK export contains exactly two independently filtered status sheets',async()=>{
+  const sheets=api.stockSheets(groups,'both');
+  assert.deepEqual(json(sheets.map(s=>s.name)),['OK','NOK']);
+  assert.deepEqual(json(sheets[0].rows[1]),['Typ','FM','RQ','CU','L']);
+  assert.deepEqual(json(sheets[1].rows[1]),['Typ','FM','CU','CU']);
+  const entries=zipEntries(Buffer.from(await api.workbookBlob(sheets).arrayBuffer()));
+  assert.match(entries['xl/workbook.xml'],/name="OK".*name="NOK"/);
+  assert.doesNotMatch(entries['xl/workbook.xml'],/name="Suma"/);
+  assert.match(entries['xl/worksheets/sheet1.xml'],/<c r="B3" s="12"><v>2<\/v><\/c>/);
+});
+
+test('both requested retains empty status tab without adding zero-stock columns',()=>{
+  const sheets=json(api.stockSheets([groups[0]],'both'));
+  assert.deepEqual(sheets.map(s=>s.name),['OK','NOK']);
+  assert.deepEqual(sheets[1].rows,[['Brak modułów NOK w wybranym zakresie.']]);
+  assert.throws(()=>api.stockSheets([groups[1]],'both'),/Brak modułów/);
+});
+
+test('Belleville status controls choose both from OK tab and retain group/type selection',()=>{
+  const source=readFileSync(new URL('../office/office.js',import.meta.url),'utf8');
+  const section=source.slice(source.indexOf('let belleExportSelection=null;'),source.indexOf('let belleReceiptTimer=null'));
+  const listeners={};
+  const body={innerHTML:''};
+  const modal={classList:{contains:()=>false,remove(){}},querySelector:()=>({classList:{add(){}}})};
+  const downloads=[];
+  const ctx=vm.createContext({
+    state:{bellevilleModuleStatus:'ok',stockTab:'modules'},
+    belTestData:{modules:[],moduleCatalogue:{}},belleModuleGroups:()=>groups,
+    hideBelleReceiptTip(){},isBellevilleStock:()=>true,errorBanner:()=>{throw Error('unexpected error')},
+    escapeHtml:String,$:id=>id==='modal'?modal:body,
+    document:{addEventListener:(event,fn)=>{listeners[event]=fn}},
+    closeModal(){},window:{GPBSStockExport:{stockSheets:api.stockSheets,download:(sheets,name)=>downloads.push({sheets,name})}}
+  });
+  vm.runInContext(section,ctx);
+  const open=()=>vm.runInContext('openBellevilleModuleExport()',ctx);
+  const change=(selector,dataset,checked)=>listeners.change({target:{matches:s=>s===selector,dataset,checked}});
+  const click=selector=>listeners.click({target:{closest:s=>s===selector?{}:null}});
+  open();
+  assert.match(body.innerHTML,/data-belle-export-status="OK" checked/);
+  assert.match(body.innerHTML,/data-belle-export-status="NOK" >/);
+  change('[data-belle-export-status]',{belleExportStatus:'NOK'},true);
+  change('[data-belle-export-group]',{belleExportGroup:'outdoor'},true);
+  click('[data-belle-export-next]');
+  assert.match(body.innerHTML,/FM – 3 szt\./);
+  assert.match(body.innerHTML,/Wybrano 4 modułów/);
+  change('[data-belle-export-type]',{belleExportType:'outdoor:2'},false);
+  click('[data-belle-export-download]');
+  assert.deepEqual(json(downloads[0].sheets.map(s=>s.name)),['OK','NOK']);
+  assert.match(downloads[0].name,/OK_NOK/);
+  assert.deepEqual(json(downloads[0].sheets[0].rows[1]),['Typ','FM']);
+  click('[data-belle-export-back]');
+  change('[data-belle-export-status]',{belleExportStatus:'OK'},false);
+  click('[data-belle-export-next]');
+  assert.match(body.innerHTML,/FM – 1 szt\./);
+  assert.match(body.innerHTML,/Wybrano 1 modułów/);
+  click('[data-belle-export-download]');
+  assert.deepEqual(json(downloads[1].sheets.map(s=>s.name)),['NOK']);
+  click('[data-belle-export-back]');
+  change('[data-belle-export-status]',{belleExportStatus:'NOK'},false);
+  assert.match(body.innerHTML,/data-belle-export-next disabled/);
+});

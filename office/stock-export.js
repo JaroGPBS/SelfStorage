@@ -46,8 +46,9 @@
       }
       return {first,second,merges,groupEnds,columns};
     }
-    const combined=status==='sum'||status==='all';
-    if(combined){
+    const both=status==='both';
+    const combined=both||status==='sum'||status==='all';
+    if(combined&&!both){
       const l=layout(['OK','NOK']);
       if(l){
         const ok=l.columns.map(t=>itemsFor(t,'OK').length),nok=l.columns.map(t=>itemsFor(t,'NOK').length);
@@ -57,7 +58,11 @@
     }
     for(const s of combined?['OK','NOK']:[String(status).toUpperCase()]){
       const l=layout([s]);
-      if(!l)continue;
+      if(!l){
+        // Explicit OK + NOK request still gets both tabs, but no zero-stock columns.
+        if(both)sheets.push({name:s,rows:[['Brak modułów '+s+' w wybranym zakresie.']]});
+        continue;
+      }
       const serials=l.columns.map(t=>itemsFor(t,s).map(m=>String(m.serial??'')));
       const rows=[l.first,l.second,['Ilość',...serials.map(a=>a.length)]];
       if(includeSerials){
@@ -66,7 +71,7 @@
       }
       sheets.push({name:s,rows,merges:l.merges,groupEnds:l.groupEnds,stock:true,headerRows:2,boldRows:3});
     }
-    if(!sheets.length)throw Error('Brak modułów o wybranym stanie.');
+    if(!sheets.some(s=>s.stock))throw Error('Brak modułów o wybranym stanie.');
     return sheets;
   }
   function sheetXml(sheet){
