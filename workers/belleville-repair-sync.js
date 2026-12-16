@@ -1,4 +1,4 @@
-import {warehouseMovements,validMovementRange,warehouseNokTotal,warehouseNokStock} from "../lib/belleville-report-movements.js";
+import {warehouseMovements,validMovementRange,warehouseNokTotal,warehouseNokStock,warehouseFullStock} from "../lib/belleville-report-movements.js";
 import {projectBelleville} from "../lib/belleville-ledger.js";
 import {WorkerEntrypoint} from 'cloudflare:workers';
 import {reconcileServiceRepairs,validRepair} from '../lib/belleville-repair-sync.js';
@@ -29,6 +29,20 @@ export class RepairStock extends WorkerEntrypoint{
   if(!this.env.DB)throw Error("Warehouse unavailable");
   const rows=(await this.env.DB.prepare('SELECT seq,owner,request_id,payload FROM belleville_operations ORDER BY seq').all()).results||[];
   return {modules:warehouseNokStock(projectBelleville(rows))};
+ }
+ async getStock(){
+  if(!this.env.DB)throw Error("Warehouse unavailable");
+  // Read only: avoid catalogue initialization/migrations and repair reconciliation.
+  // Read ledger and catalogue together; do not mutate inventory or use a cached ledger.
+  const [ledger,groups,types,prefixes,aliases]=await this.env.DB.batch([
+   this.env.DB.prepare('SELECT seq,owner,request_id,payload FROM belleville_operations ORDER BY seq'),
+   this.env.DB.prepare('SELECT id,name FROM module_catalog_groups ORDER BY sort_order,name'),
+   this.env.DB.prepare('SELECT t.id,t.group_id AS groupId,t.name,t.scanner_label AS scannerLabel,t.active,g.name AS groupName FROM module_catalog_types t JOIN module_catalog_groups g ON g.id=t.group_id ORDER BY g.sort_order,t.sort_order,t.name'),
+   this.env.DB.prepare('SELECT prefix,type_id AS typeId FROM module_catalog_prefix_assignments WHERE type_id<>\'\''),
+   this.env.DB.prepare('SELECT type_id AS typeId,label FROM module_catalog_type_aliases')
+  ]);
+  if(!ledger.results?.length||!groups.results?.length||!types.results?.length)throw Error("Warehouse stock unavailable");
+  return warehouseFullStock(projectBelleville(ledger.results),{groups:groups.results,types:types.results,prefixes:prefixes.results||[],aliases:aliases.results||[]},Date.now());
  }
  async applyRepair(ref){
   if(!validRepair(ref)||!this.env.DB)return {state:'pending'};

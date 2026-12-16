@@ -1,4 +1,4 @@
-import {warehouseMovements,warehouseNokTotal,warehouseNokStock} from "../lib/belleville-report-movements.js";
+import {warehouseMovements,warehouseNokTotal,warehouseNokStock,warehouseFullStock} from "../lib/belleville-report-movements.js";
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {projectBelleville} from '../lib/belleville-ledger.js';
@@ -121,4 +121,16 @@ test("NOK notification is triggered only for relevant operations; failure is rec
  assert.equal(calls,1);
  assert.deepEqual(await notifyServiceNok({},event),{state:"pending"});
  assert.deepEqual(await notifyServiceNok({FSERWIS_STATUS:{syncNok:async()=>{throw Error("offline");}}},event),{state:"pending"});
+});
+
+test("full stock includes both conditions, resolves catalogue identity and excludes issued modules",()=>{
+ const catalogue={groups:[{id:"outdoor",name:"OUTDOOR"},{id:"indoor",name:"INDOOR"}],
+ types:[{id:"outdoor:lq",groupId:"outdoor",name:"LQ",scannerLabel:"LQ",active:1,groupName:"OUTDOOR"},{id:"indoor:cu",groupId:"indoor",name:"CU",scannerLabel:"INDOOR CU",active:1,groupName:"INDOOR"}],prefixes:[],aliases:[]};
+ const projection=projectBelleville(opening());
+ const result=warehouseFullStock(projection,catalogue,base);
+ assert.equal(result.asOf,base);
+ assert.deepEqual(result.groups,catalogue.groups);
+ assert.deepEqual(result.modules.map(m=>[m.serial,m.typeId,m.status]),[[serial,"outdoor:lq","NOK"],[other,"outdoor:lq","OK"]]);
+ assert.equal(result.types.length,2);
+ assert.ok(result.modules.every(m=>!Object.hasOwn(m,"receiptDocumentId")));
 });
