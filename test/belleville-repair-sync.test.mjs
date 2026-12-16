@@ -133,4 +133,10 @@ test("full stock includes both conditions, resolves catalogue identity and exclu
  assert.deepEqual(result.modules.map(m=>[m.serial,m.typeId,m.status]),[[serial,"outdoor:lq","NOK"],[other,"outdoor:lq","OK"]]);
  assert.equal(result.types.length,2);
  assert.ok(result.modules.every(m=>!Object.hasOwn(m,"receiptDocumentId")));
+ const dispatch=ev(3,{kind:"VISIT",date:"2026-12-01",recordedAt:base+1000,operations:{
+  PZ:{modules:[],parts:[]},WZ:{modules:[mod(other,"OK")],parts:[]}}});
+ const repaired=ev(4,{kind:"MODULE_REPAIR_BATCH",recordedAt:closedAt,serials:[serial],repairRefs:[repair()]});
+ const current=warehouseFullStock(projectBelleville([...opening(),dispatch,repaired]),catalogue,closedAt);
+ assert.deepEqual(current.modules.map(m=>[m.serial,m.typeId,m.status]),[[serial,"outdoor:lq","OK"]]);
+ assert.equal(current.modules[0].nokSince,null);
 });
