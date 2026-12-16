@@ -1,4 +1,4 @@
-import {warehouseMovements,warehouseNokTotal,warehouseNokStock,warehouseFullStock} from "../lib/belleville-report-movements.js";
+import {warehouseMovements,warehouseNokTotal,warehouseNokStock,warehouseFullStock,stockThrough,closingTime} from "../lib/belleville-report-movements.js";
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {projectBelleville} from '../lib/belleville-ledger.js';
@@ -139,4 +139,19 @@ test("full stock includes both conditions, resolves catalogue identity and exclu
  const current=warehouseFullStock(projectBelleville([...opening(),dispatch,repaired]),catalogue,closedAt);
  assert.deepEqual(current.modules.map(m=>[m.serial,m.typeId,m.status]),[[serial,"outdoor:lq","OK"]]);
  assert.equal(current.modules[0].nokSince,null);
+});
+
+test("closing stock freezes both conditions before Paris midnight across DST",()=>{
+ const a=mod("26/NEW001"),b=mod("26/NEW002","OK");
+ for(const [to,end] of [["2020-12-13","22:59:59.999"],["2020-03-29","21:59:59.999"],["2020-10-25","22:59:59.999"]]){
+  const last=Date.parse(to+"T"+end+"Z");
+  assert.equal(closingTime(to,last+1),last);
+  assert.throws(()=>closingTime(to,last));
+  const visit=(seq,recordedAt,pz,wz)=>ev(seq,{kind:"VISIT",date:to,recordedAt,operations:{PZ:{modules:pz,parts:[]},WZ:{modules:wz,parts:[]}}});
+  const rows=[visit(1,last,[a,b],[]),visit(2,last+1,[],[b]),ev(3,{kind:"MODULE_REPAIR_BATCH",date:to,recordedAt:last+2,serials:[a.serial]})];
+  assert.deepEqual(stockThrough(rows,to).modules.map(m=>[m.serial,m.status]).sort(),[[a.serial,"NOK"],[b.serial,"OK"]]);
+  assert.equal(warehouseNokTotal(rows,to),1);
+  assert.equal(projectBelleville(rows).modules.length,1);
+ }
+ assert.throws(()=>closingTime("2026-02-31"));
 });

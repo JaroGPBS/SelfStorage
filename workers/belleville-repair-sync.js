@@ -1,4 +1,4 @@
-import {warehouseMovements,validMovementRange,warehouseNokTotal,warehouseNokStock,warehouseFullStock} from "../lib/belleville-report-movements.js";
+import {warehouseMovements,validMovementRange,warehouseNokTotal,warehouseNokStock,warehouseFullStock,stockThrough,closingTime} from "../lib/belleville-report-movements.js";
 import {projectBelleville} from "../lib/belleville-ledger.js";
 import {WorkerEntrypoint} from 'cloudflare:workers';
 import {reconcileServiceRepairs,validRepair} from '../lib/belleville-repair-sync.js';
@@ -30,7 +30,8 @@ export class RepairStock extends WorkerEntrypoint{
   const rows=(await this.env.DB.prepare('SELECT seq,owner,request_id,payload FROM belleville_operations ORDER BY seq').all()).results||[];
   return {modules:warehouseNokStock(projectBelleville(rows))};
  }
- async getStock(){
+ async getStock(through){
+  const cutoff=through===undefined?null:closingTime(through);
   if(!this.env.DB)throw Error("Warehouse unavailable");
   // Read only: avoid catalogue initialization/migrations and repair reconciliation.
   // Read ledger and catalogue together; do not mutate inventory or use a cached ledger.
@@ -42,7 +43,9 @@ export class RepairStock extends WorkerEntrypoint{
    this.env.DB.prepare('SELECT type_id AS typeId,label FROM module_catalog_type_aliases')
   ]);
   if(!ledger.results?.length||!groups.results?.length||!types.results?.length)throw Error("Warehouse stock unavailable");
-  return warehouseFullStock(projectBelleville(ledger.results),{groups:groups.results,types:types.results,prefixes:prefixes.results||[],aliases:aliases.results||[]},Date.now());
+  const projection=cutoff===null?projectBelleville(ledger.results):stockThrough(ledger.results,through);
+  const stock=warehouseFullStock(projection,{groups:groups.results,types:types.results,prefixes:prefixes.results||[],aliases:aliases.results||[]},cutoff??Date.now());
+  return cutoff===null?stock:{...stock,through};
  }
  async applyRepair(ref){
   if(!validRepair(ref)||!this.env.DB)return {state:'pending'};
