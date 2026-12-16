@@ -78,7 +78,9 @@
       const ref=colName(c)+(r+1);
       const base=stock?(r===0?3:r===1?4:r<boldRows?5:0):r<headerRows?1:r<boldRows?2:0;
       const border=groupBorders.has(c);
-      const style=base+(border?6:0);
+      // Only numeric quantities are centered; row labels and serial text keep their styles.
+      const quantity=stock&&r>=headerRows&&r<boldRows&&typeof value==='number'&&Number.isFinite(value);
+      const style=quantity?12+(border?1:0):base+(border?6:0);
       const start='<c r="'+ref+'" s="'+style+'"';
       // Include blank boundary cells so the line continues through empty S/N rows.
       if(value===null||value===undefined||value==='')return border?start+'/>':'';
@@ -114,7 +116,8 @@
     '<borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border>'+
       '<border><left/><right style="medium"><color rgb="FF000000"/></right><top/><bottom/><diagonal/></border></borders>'+
     '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'+
-    '<cellXfs count="12">'+formats.map(f=>xf(f,0)).join('')+formats.map(f=>xf(f,1)).join('')+'</cellXfs>'+
+    '<cellXfs count="14">'+formats.map(f=>xf(f,0)).join('')+formats.map(f=>xf(f,1)).join('')+
+      xf({font:4,fill:0,center:true},0)+xf({font:4,fill:0,center:true},1)+'</cellXfs>'+
     '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
   function workbookBlob(sheets){
     const entries=[

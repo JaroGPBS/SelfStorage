@@ -83,8 +83,14 @@ test('real XLSX workbook with numeric counts, inline text serials, merges and no
   assert.ok(entries['[Content_Types].xml']);
   assert.ok(entries['xl/styles.xml']);
   assert.match(entries['xl/workbook.xml'],/name="Suma".*name="OK".*name="NOK"/);
-  assert.match(entries['xl/worksheets/sheet1.xml'],/<c r="B3" s="5"><v>2<\/v><\/c>/);
+  assert.match(entries['xl/worksheets/sheet1.xml'],/<c r="B3" s="12"><v>2<\/v><\/c>/);
   assert.match(entries['xl/worksheets/sheet1.xml'],/mergeCell ref="B1:C1"/);
+  // Center numeric quantities only, including the group-edge variant.
+  assert.match(entries['xl/worksheets/sheet1.xml'],/<c r="C3" s="13"><v>1<\/v><\/c>/);
+  assert.match(entries['xl/worksheets/sheet1.xml'],/<c r="A3" s="5" t="inlineStr">/);
+  assert.match(entries['xl/worksheets/sheet2.xml'],/<c r="B4" s="0" t="inlineStr">/);
+  assert.match(entries['xl/styles.xml'],/<cellXfs count="14">/);
+  assert.match(entries['xl/styles.xml'],/<xf numFmtId="0" fontId="4" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"\/><\/xf>/);
   // Group border on the blank merged edge and blank serial positions.
   assert.match(entries['xl/worksheets/sheet1.xml'],/<c r="C1" s="9"\/>/);
   assert.match(entries['xl/worksheets/sheet2.xml'],/<c r="C5" s="6"\/>/);
@@ -101,5 +107,5 @@ test('wide catalogue uses valid column references beyond Z',async()=>{
   const blob=api.workbookBlob(api.stockSheets(many,'ok'));
   const entries=zipEntries(Buffer.from(await blob.arrayBuffer()));
   assert.match(entries['xl/worksheets/sheet1.xml'],/mergeCell ref="B1:AE1"/);
-  assert.match(entries['xl/worksheets/sheet1.xml'],/<c r="AE3" s="5"><v>1<\/v><\/c>/);
+  assert.match(entries['xl/worksheets/sheet1.xml'],/<c r="AE3" s="12"><v>1<\/v><\/c>/);
 });
