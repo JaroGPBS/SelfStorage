@@ -16,32 +16,44 @@ const groups=[
   {id:'indoor',name:'INDOOR',types:[{type:'CU',items:[item('00017','OK'),item('=X&<','NOK')]}]},
   {id:'outdoor',name:'OUTDOOR',types:[
     {type:'FM',items:[item('26/100','OK'),item('26/101','OK'),item('26/102','NOK')]},
-    {type:'LQ',items:[]}
+    {type:'LQ',items:[]},
+    {type:'RQ',items:[item('RQ-01','OK')]}
   ]}
 ];
 
-test('SUMA contains one column per type, groups in requested order, exact counts and separate status sheets',()=>{
+test('SUMA drops zero totals; OK and NOK drop zero quantities per sheet',()=>{
   const [sum,ok,nok]=json(api.stockSheets(groups,'sum'));
   assert.deepEqual(sum.rows,[
-    ['Grupa','OUTDOOR',null,'INDOOR','BLOQ.IT','NEW GEN','BAP'],
-    ['Typ','FM','LQ','CU','CU','DUO L','L'],
-    ['OK',2,0,1,0,0,1],['NOK',1,0,1,1,0,0],['Razem',3,0,2,1,0,1]
+    ['Grupa','OUTDOOR',null,'INDOOR','BLOQ.IT','BAP'],
+    ['Typ','FM','RQ','CU','CU','L'],
+    ['OK',2,1,1,0,1],['NOK',1,0,1,1,0],['Razem',3,1,2,1,1]
   ]);
   assert.deepEqual(sum.merges,['B1:C1']);
+  assert.deepEqual(sum.groupEnds,[2,3,4]);
   assert.deepEqual(ok.rows.slice(3),[
-    ['Numery seryjne','26/100',null,'00017',null,null,'BAP-01'],
-    [null,'26/101',null,null,null,null,null]
+    ['Numery seryjne','26/100','RQ-01','00017','BAP-01'],
+    [null,'26/101',null,null,null]
   ]);
-  assert.deepEqual(nok.rows.slice(3),[['Numery seryjne','26/102',null,'=X&<','BQ-01',null,null]]);
+  assert.deepEqual(ok.groupEnds,[2,3]);
+  assert.deepEqual(nok.rows.slice(3),[['Numery seryjne','26/102','=X&<','BQ-01']]);
+  assert.deepEqual(nok.groupEnds,[1,2]);
 });
 
-test('selected group and zero-stock types retained; single status only',()=>{
+test('one group only, zero-stock types excluded, no separator after the last group',()=>{
   const [ok]=json(api.stockSheets([groups[4]],'ok'));
   assert.equal(ok.name,'OK');
-  assert.deepEqual(ok.rows[1],['Typ','FM','LQ']);
-  assert.deepEqual(ok.rows[2],['Ilość',2,0]);
+  assert.deepEqual(ok.rows[1],['Typ','FM','RQ']);
+  assert.deepEqual(ok.rows[2],['Ilość',2,1]);
+  assert.deepEqual(ok.groupEnds,[]);
   assert.equal(api.stockSheets([groups[4]],'nok').length,1);
-  assert.throws(()=>api.stockSheets([],'sum'),/Nie wybrano/);
+});
+
+test('empty status sheets are skipped; all-empty selection rejected',()=>{
+  const onlyOk=json(api.stockSheets([groups[0]],'sum'));
+  assert.deepEqual(onlyOk.map(s=>s.name),['Suma','OK']);
+  assert.throws(()=>api.stockSheets([groups[0]],'nok'),/Brak modułów/);
+  assert.throws(()=>api.stockSheets([groups[1]],'sum'),/Brak modułów/);
+  assert.throws(()=>api.stockSheets([],'sum'),/Brak modułów/);
 });
 
 test('optional serial field can be omitted from example export',()=>{
@@ -71,16 +83,23 @@ test('real XLSX workbook with numeric counts, inline text serials, merges and no
   assert.ok(entries['[Content_Types].xml']);
   assert.ok(entries['xl/styles.xml']);
   assert.match(entries['xl/workbook.xml'],/name="Suma".*name="OK".*name="NOK"/);
-  assert.match(entries['xl/worksheets/sheet1.xml'],/<c r="B3" s="2"><v>2<\/v><\/c>/);
+  assert.match(entries['xl/worksheets/sheet1.xml'],/<c r="B3" s="5"><v>2<\/v><\/c>/);
   assert.match(entries['xl/worksheets/sheet1.xml'],/mergeCell ref="B1:C1"/);
+  // Group border on the blank merged edge and blank serial positions.
+  assert.match(entries['xl/worksheets/sheet1.xml'],/<c r="C1" s="9"\/>/);
+  assert.match(entries['xl/worksheets/sheet2.xml'],/<c r="C5" s="6"\/>/);
+  assert.match(entries['xl/worksheets/sheet2.xml'],/<c r="D5" s="6"\/>/);
+  assert.doesNotMatch(entries['xl/worksheets/sheet1.xml'],/>LQ<|>NEW GEN</);
+  assert.match(entries['xl/styles.xml'],/<sz val="16"\/>.*<sz val="14"\/>.*<sz val="12"\/>/);
+  assert.match(entries['xl/styles.xml'],/<right style="medium"><color rgb="FF000000"\/>/);
   assert.match(entries['xl/worksheets/sheet2.xml'],/t="inlineStr"><is><t xml:space="preserve">00017<\/t>/);
   assert.match(entries['xl/worksheets/sheet3.xml'],/t="inlineStr"><is><t xml:space="preserve">=X&amp;&lt;<\/t>/);
   assert.doesNotMatch(entries['xl/worksheets/sheet3.xml'],/<f[ >]/);
 });
 test('wide catalogue uses valid column references beyond Z',async()=>{
-  const many=[{id:'other',name:'Inne',types:Array.from({length:30},(_,i)=>({type:'T'+i,items:[]}))}];
+  const many=[{id:'other',name:'Inne',types:Array.from({length:30},(_,i)=>({type:'T'+i,items:[item('SN'+i,'OK')]}))}];
   const blob=api.workbookBlob(api.stockSheets(many,'ok'));
   const entries=zipEntries(Buffer.from(await blob.arrayBuffer()));
   assert.match(entries['xl/worksheets/sheet1.xml'],/mergeCell ref="B1:AE1"/);
-  assert.match(entries['xl/worksheets/sheet1.xml'],/<c r="AE3" s="2"><v>0<\/v><\/c>/);
+  assert.match(entries['xl/worksheets/sheet1.xml'],/<c r="AE3" s="5"><v>1<\/v><\/c>/);
 });

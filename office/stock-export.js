@@ -27,67 +27,94 @@
     return groups.slice().sort((a,b)=>rank(a)-rank(b));
   }
   function stockSheets(groups,status,{includeSerials=true}={}){
-    const selected=orderedGroups(groups).filter(g=>g.types.length);
-    const columns=selected.flatMap(g=>g.types);
-    if(!columns.length)throw Error('Nie wybrano typów modułów.');
-    const first=['Grupa'],second=['Typ'],merges=[];
-    for(const g of selected){
-      const start=first.length;
-      first.push(g.name,...Array(g.types.length-1).fill(null));
-      second.push(...g.types.map(t=>t.type));
-      if(g.types.length>1)merges.push(colName(start)+'1:'+colName(first.length-1)+'1');
-    }
+    const ordered=orderedGroups(groups);
     const itemsFor=(t,s)=>t.items.filter(m=>String(m.status).toUpperCase()===s);
-    const counts=s=>columns.map(t=>itemsFor(t,s).length);
     const sheets=[];
-    if(status==='sum'||status==='all'){
-      const ok=counts('OK'),nok=counts('NOK');
-      sheets.push({name:'Suma',rows:[first,second,['OK',...ok],['NOK',...nok],
-        ['Razem',...ok.map((n,i)=>n+nok[i])]],merges,headerRows:2,boldRows:5});
+    // Omit empty types (and therefore empty groups) separately for each sheet.
+    function layout(statuses){
+      const selected=ordered.map(g=>({...g,types:g.types.filter(t=>statuses.some(s=>itemsFor(t,s).length))}))
+        .filter(g=>g.types.length);
+      const columns=selected.flatMap(g=>g.types);
+      if(!columns.length)return null;
+      const first=['Grupa'],second=['Typ'],merges=[],groupEnds=[];
+      for(const [i,g] of selected.entries()){
+        const start=first.length;
+        first.push(g.name,...Array(g.types.length-1).fill(null));
+        second.push(...g.types.map(t=>t.type));
+        if(g.types.length>1)merges.push(colName(start)+'1:'+colName(first.length-1)+'1');
+        if(i<selected.length-1)groupEnds.push(first.length-1);
+      }
+      return {first,second,merges,groupEnds,columns};
     }
-    for(const s of status==='sum'||status==='all'?['OK','NOK']:[String(status).toUpperCase()]){
-      const serials=columns.map(t=>itemsFor(t,s).map(m=>String(m.serial??'')));
-      const rows=[first,second,['Ilość',...serials.map(a=>a.length)]];
+    const combined=status==='sum'||status==='all';
+    if(combined){
+      const l=layout(['OK','NOK']);
+      if(l){
+        const ok=l.columns.map(t=>itemsFor(t,'OK').length),nok=l.columns.map(t=>itemsFor(t,'NOK').length);
+        sheets.push({name:'Suma',rows:[l.first,l.second,['OK',...ok],['NOK',...nok],
+          ['Razem',...ok.map((n,i)=>n+nok[i])]],merges:l.merges,groupEnds:l.groupEnds,stock:true,headerRows:2,boldRows:5});
+      }
+    }
+    for(const s of combined?['OK','NOK']:[String(status).toUpperCase()]){
+      const l=layout([s]);
+      if(!l)continue;
+      const serials=l.columns.map(t=>itemsFor(t,s).map(m=>String(m.serial??'')));
+      const rows=[l.first,l.second,['Ilość',...serials.map(a=>a.length)]];
       if(includeSerials){
         const max=Math.max(0,...serials.map(a=>a.length));
         for(let i=0;i<max;i++)rows.push([i===0?'Numery seryjne':null,...serials.map(a=>a[i]??null)]);
       }
-      sheets.push({name:s,rows,merges,headerRows:2,boldRows:3});
+      sheets.push({name:s,rows,merges:l.merges,groupEnds:l.groupEnds,stock:true,headerRows:2,boldRows:3});
     }
+    if(!sheets.length)throw Error('Brak modułów o wybranym stanie.');
     return sheets;
   }
   function sheetXml(sheet){
-    const {rows,merges=[],headerRows=1,boldRows=headerRows}=sheet;
+    const {rows,merges=[],groupEnds=[],stock=false,headerRows=1,boldRows=headerRows}=sheet;
+    const groupBorders=new Set(groupEnds);
     const width=Math.max(1,...rows.map(row=>row.length));
     const last=colName(width-1);
     const cell=(value,r,c)=>{
-      if(value===null||value===undefined||value==='')return '';
       const ref=colName(c)+(r+1);
-      const style=r<headerRows?1:r<boldRows?2:0;
+      const base=stock?(r===0?3:r===1?4:r<boldRows?5:0):r<headerRows?1:r<boldRows?2:0;
+      const border=groupBorders.has(c);
+      const style=base+(border?6:0);
       const start='<c r="'+ref+'" s="'+style+'"';
+      // Include blank boundary cells so the line continues through empty S/N rows.
+      if(value===null||value===undefined||value==='')return border?start+'/>':'';
       return typeof value==='number'&&Number.isFinite(value)
         ?start+'><v>'+value+'</v></c>'
         :start+' t="inlineStr"><is><t xml:space="preserve">'+xml(value)+'</t></is></c>';
     };
     const widths=Array.from({length:width},(_,i)=>{
-      const longest=rows.reduce((n,row)=>Math.max(n,String(row[i]??'').length),0);
-      return '<col min="'+(i+1)+'" max="'+(i+1)+'" width="'+Math.min(60,Math.max(14,longest+3))+'" customWidth="1"/>';
+      const longest=rows.reduce((n,row,r)=>Math.max(n,String(row[i]??'').length*(stock?(r===0?16/11:r===1?14/11:r<boldRows?12/11:1):1)),0);
+      return '<col min="'+(i+1)+'" max="'+(i+1)+'" width="'+Math.min(60,Math.max(14,Math.ceil(longest+3)))+'" customWidth="1"/>';
     }).join('');
     return xmlHeader+'<worksheet xmlns="'+ns+'"><dimension ref="A1:'+last+rows.length+'"/>'+
       '<sheetViews><sheetView workbookViewId="0"><pane ySplit="'+headerRows+'" topLeftCell="A'+(headerRows+1)+'" activePane="bottomLeft" state="frozen"/>'+
       '<selection pane="bottomLeft" activeCell="A'+(headerRows+1)+'" sqref="A'+(headerRows+1)+'"/></sheetView></sheetViews>'+
       '<sheetFormatPr defaultRowHeight="17"/><cols>'+widths+'</cols><sheetData>'+
-      rows.map((row,r)=>'<row r="'+(r+1)+'">'+row.map((v,c)=>cell(v,r,c)).join('')+'</row>').join('')+
+      rows.map((row,r)=>{
+        const height=stock?(r===0?25:r===1?22:r<boldRows?19:null):null;
+        return '<row r="'+(r+1)+'"'+(height?' ht="'+height+'" customHeight="1"':'')+'>'+row.map((v,c)=>cell(v,r,c)).join('')+'</row>';
+      }).join('')+
       '</sheetData>'+(merges.length?'<mergeCells count="'+merges.length+'">'+merges.map(ref=>'<mergeCell ref="'+ref+'"/>').join('')+'</mergeCells>':'')+'</worksheet>';
   }
+  // Style pairs: identical fonts/fills with and without a black group divider.
+  const formats=[
+    {font:0,fill:0},{font:1,fill:2,center:true},{font:1,fill:0},
+    {font:2,fill:2,center:true},{font:3,fill:2,center:true},{font:4,fill:0}
+  ];
+  const xf=(format,border)=>'<xf numFmtId="0" fontId="'+format.font+'" fillId="'+format.fill+'" borderId="'+border+'" xfId="0"'+
+    (format.font?' applyFont="1"':'')+(format.fill?' applyFill="1"':'')+(border?' applyBorder="1"':'')+
+    (format.center?' applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>':'/>');
   const styles=xmlHeader+'<styleSheet xmlns="'+ns+'">'+
-    '<fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts>'+
+    '<fonts count="5">'+[11,11,16,14,12].map((size,i)=>'<font>'+(i?'<b/>':'')+'<sz val="'+size+'"/><name val="Calibri"/></font>').join('')+'</fonts>'+
     '<fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFE3E8EE"/><bgColor indexed="64"/></patternFill></fill></fills>'+
-    '<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>'+
+    '<borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border>'+
+      '<border><left/><right style="medium"><color rgb="FF000000"/></right><top/><bottom/><diagonal/></border></borders>'+
     '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'+
-    '<cellXfs count="3"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>'+
-    '<xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>'+
-    '<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/></cellXfs>'+
+    '<cellXfs count="12">'+formats.map(f=>xf(f,0)).join('')+formats.map(f=>xf(f,1)).join('')+'</cellXfs>'+
     '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
   function workbookBlob(sheets){
     const entries=[

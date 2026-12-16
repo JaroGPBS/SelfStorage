@@ -433,7 +433,7 @@ window.GPBSOfficeHelp={
         "title": "Eksport i ręczne dodawanie",
         "items": [
           "Kliknij „Eksport”, wybierz jedną lub kilka grup (możesz zaznaczyć wszystkie), kliknij „Dalej”, a następnie wybierz typy modułów. Na drugim etapie widoczna jest liczba sztuk oraz licznik wybranych modułów.",
-          "„Pobierz Excel (.xlsx)” zapisuje typy modułów poziomo, w grupach zgodnych z katalogiem. W widoku SUMA arkusz Suma pokazuje ilości OK, NOK i Razem, a arkusze OK i NOK zawierają numery seryjne pod odpowiednimi typami.",
+          "„Pobierz Excel (.xlsx)” zapisuje typy modułów poziomo, w grupach zgodnych z katalogiem. W widoku SUMA arkusz Suma pokazuje ilości OK, NOK i Razem, a arkusze OK i NOK zawierają numery seryjne pod odpowiednimi typami. Typy o zerowym stanie w danym arkuszu są pomijane.",
           "Administrator JJ może użyć przycisku „+”, aby ręcznie dodać moduł: numer seryjny, typ z katalogu oraz status OK lub NOK. Zapis dotyczy ewidencji magazynowej i nie tworzy PZ. Dodany moduł będzie oznaczony gwiazdką na liście numerów seryjnych."
         ]
       },
@@ -476,7 +476,7 @@ window.GPBSOfficeHelp={
       {
         "title": "Eksport",
         "items": [
-          "Kliknij „Eksport”, wybierz grupy, następnie typy, i pobierz plik Excel (.xlsx). Każdy typ modułu OK ma własną kolumnę z ilością oraz numerami seryjnymi.",
+          "Kliknij „Eksport”, wybierz grupy, następnie typy, i pobierz plik Excel (.xlsx). Każdy typ modułu OK o dodatnim stanie ma własną kolumnę z ilością oraz numerami seryjnymi.",
           "Zakres eksportu określasz w oknie eksportu; bieżące wyszukiwanie i filtr grupy na ekranie nie ograniczają automatycznie pliku."
         ]
       },
@@ -515,7 +515,7 @@ window.GPBSOfficeHelp={
       {
         "title": "Eksport",
         "items": [
-          "Wybierz „Eksport”, grupy, następnie typy modułów i pobierz plik Excel (.xlsx). Każdy wybrany typ modułu NOK ma własną kolumnę z ilością oraz numerami seryjnymi.",
+          "Wybierz „Eksport”, grupy, następnie typy modułów i pobierz plik Excel (.xlsx). Każdy wybrany typ modułu NOK o dodatnim stanie ma własną kolumnę z ilością oraz numerami seryjnymi.",
           "W oknie eksportu samodzielnie wybierasz zakres. Wyszukiwanie i wybrana na ekranie grupa nie ograniczają automatycznie pliku."
         ]
       },
