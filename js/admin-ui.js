@@ -467,8 +467,8 @@ function renderBellevilleRows(){
   if(modules){
    const edit=node('button',null,'bel-transport-serial');edit.type='button';edit.setAttribute('aria-label','Edytuj moduł '+row.serial);
    fillTransportSerial(edit,row.serial);edit.onclick=()=>openTransportModule(false,row.serial);
-   const catalogue=loadState()?.startData?.moduleCatalogTypes||[],type=catalogue.find(t=>t.scannerLabel===row.type);
-   line.append(node('span',type?.name||row.type),edit);if(receipt)line.append(node('span',row.status||'—',String(row.status||'').toLowerCase()));
+   const catalogue=loadState()?.startData?.moduleCatalogTypes;
+   line.append(node('span',moduleDisplayName(row.type,catalogue)),edit);if(receipt)line.append(node('span',row.status||'—',String(row.status||'').toLowerCase()));
   }
   else {
    const quantity=node('button',String(row.qty),'bel-part-quantity');quantity.type='button';
@@ -514,9 +514,14 @@ function fillTransportSerial(root,value){
  if(d.emphasis)root.append(node('strong',d.emphasis));
  if(d.suffix)root.append(document.createTextNode(d.suffix));
 }
+// The unique scanner key is an internal form value, including in offline
+// drafts. Show the Admin name everywhere, including when WZ adds a stock option.
+function moduleDisplayName(key,catalogue,fallback){
+ return catalogue?.find(t=>t.scannerLabel===key)?.name||fallback||key;
+}
 function transportModuleOptions(serial,existing=''){
  const matches=moduleInvMatches(serial),catalogue=loadState()?.startData?.moduleCatalogTypes||[];
- const all=[...catalogue.map(t=>({moduleType:t.scannerLabel,typeName:t.name,groupName:t.groupName})),...moduleInvPrefixes(),...(!catalogue.length?MODULE_INV_TYPES.map(t=>({moduleType:t})):[])];
+ const all=[...catalogue.map(t=>({moduleType:t.scannerLabel,typeName:t.name,groupName:t.groupName})),...moduleInvPrefixes()];
  const rows=matches.length?matches:all;
  const result=[...new Map(rows.filter(p=>p.moduleType).map(p=>[p.moduleType,p])).values()];
  if(existing&&!result.some(p=>p.moduleType===existing))result.push({moduleType:existing});
@@ -540,7 +545,7 @@ function refreshTransportModuleTypes(preserve=true){
  const stockType=stored?(catalogue.find(t=>t.id===stored.typeId)?.scannerLabel||catalogue.find(t=>t.scannerLabel===stored.type)?.scannerLabel||result.find(t=>t.moduleType===stored.type)?.moduleType||''):'';
  if(stockType&&!result.some(p=>p.moduleType===stockType))result=[{moduleType:stockType},...result];
  select.replaceChildren(new Option('Typ',''));
- for(const p of result)select.append(new Option(p.moduleType,p.moduleType));
+ for(const p of result)select.append(new Option(moduleDisplayName(p.moduleType,catalogue,p.typeName),p.moduleType));
  const explicitlySelected=transportModuleEdit?.manualType===previous;
  const unchangedExisting=transportModuleEdit?.originalSerial===serial&&previous;
  select.value=previous&&result.some(p=>p.moduleType===previous)&&(explicitlySelected||unchangedExisting)?previous:stockType||(matches.length&&result.length===1?result[0].moduleType:'');
@@ -557,7 +562,7 @@ function openTransportModule(scan=true,existingSerial=null){
  clearTransportOcrChoices();
  bel('belModuleSerial').value=existing?.serial||'';
  bel('belModuleType').replaceChildren(new Option('Wybierz typ modułu',''));
- if(existing)bel('belModuleType').append(new Option(existing.type,existing.type));
+ if(existing)bel('belModuleType').append(new Option(moduleDisplayName(existing.type,loadState()?.startData?.moduleCatalogTypes),existing.type));
  bel('belModuleType').value=existing?.type||'';
  bel('belModuleScanStatus').textContent='';
  bel('belModuleCapture').disabled=false;
@@ -1051,7 +1056,6 @@ async function confirmSupply(){
 
 
 const MODULE_INV_PREFIX='gpbs-belleville-live-module-inventory-v1:';
-const MODULE_INV_TYPES=['FM','LQ','RQ','XS','ODL','ODR','CU','DUO','HICU','HIDUO','HI UNO','CU RJ45','HICU RJ45','BQ CU','BQ DUO','BQ CU OUT','BQ DUO OUT','NEW GEN CU','NEW GEN DUO L','NEW GEN DUO R'];
 let invEdit=null;
 function moduleInvOwner(){return String(loadState()?.team?.id||'');}
 function moduleInvKey(){return MODULE_INV_PREFIX+encodeURIComponent(moduleInvOwner());}
@@ -1096,7 +1100,6 @@ function openModuleInvChoices(serial,status,matches){
  for(const p of matches){
   const button=node('button',null,'btn gpbs-menu-btn bel-inv-choice');button.type='button';
   button.append(node('strong',p.typeName||p.moduleType));
-  if(p.groupName)button.append(node('small',p.groupName));
   button.onclick=()=>{
    const current=getModuleInventory();
    if(bellevilleView!=='moduleInventory'||current?.owner!==d.owner||current?.startedAt!==d.startedAt){dialog.close();return;}
@@ -1114,6 +1117,7 @@ function renderModuleInventory(){
  }
  const scan=bel('belInvScan');scan.dataset.status=d.status||'';scan.querySelector('span').textContent=d.status?'Skanuj moduł '+d.status:'Skanuj moduł';scan.disabled=!d.status||!!moduleInvRefresh;
  const root=bel('belInvRows');root.replaceChildren();
+ const catalogue=loadState()?.startData?.moduleCatalogTypes;
  const visible=d.rows.filter(r=>r.status===d.status);
  if(!visible.length)root.append(node('p',d.status?'Brak zeskanowanych modułów '+d.status+'.':'Wybierz OK lub NOK.','bel-empty'));
  for(const r of [...visible].reverse()){
@@ -1124,7 +1128,7 @@ function renderModuleInventory(){
    if(!await belConfirm('Czy usunąć pozycję?'))return;
    const current=getModuleInventory();if(!current)return;current.rows=current.rows.filter(x=>x.serial!==r.serial);if(saveModuleInventory(current))renderModuleInventory();
   };
-  line.append(node('span',r.type),edit,node('span',r.status,r.status.toLowerCase()),remove);root.append(line);
+  line.append(node('span',moduleDisplayName(r.type,catalogue)),edit,node('span',r.status,r.status.toLowerCase()),remove);root.append(line);
  }
 }
 function selectModuleInvStatus(status){
@@ -1137,8 +1141,8 @@ function openModuleInvEntry(serial='',existing=null){
  bel('belInvSerial').value=serial;
  const types=bel('belInvType');types.replaceChildren(new Option('Wybierz typ',''));
  const catalogue=loadState()?.startData?.moduleCatalogTypes;
-  const options=[...new Set([...(Array.isArray(catalogue)&&catalogue.length?catalogue.map(t=>t.scannerLabel):MODULE_INV_TYPES),...moduleInvPrefixes().map(p=>String(p.moduleType||'').trim().toUpperCase()),existing?.type].filter(Boolean))];
- for(const type of options)types.append(new Option(type,type));
+ const options=[...new Set([...(catalogue||[]).map(t=>t.scannerLabel),...moduleInvPrefixes().map(p=>String(p.moduleType||'').trim().toUpperCase()),existing?.type].filter(Boolean))];
+ for(const type of options)types.append(new Option(moduleDisplayName(type,catalogue),type));
  types.value=existing?.type||moduleInvType(serial)||'';
  bel('belInvState').value=existing?.status||d.status||'';
  bel('belInvEntryDialog').showModal();(serial?types:bel('belInvSerial')).focus();

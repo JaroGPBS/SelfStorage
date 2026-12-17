@@ -3,7 +3,7 @@ import {verifyWorkerSession,workerAuthReady,workerJson} from '../../lib/pl-worke
 import {verifyRememberSession} from '../../lib/pl-office-remember.js';
 import {projectBelleville,ledgerKey,eventWarnings,documentSap} from '../../lib/belleville-ledger.js';
 import {documentEditSnapshot,normalizeDocumentEdit} from '../../lib/belleville-document-edit.js';
-import {listModuleCatalog,resolveCatalogueModule} from '../../lib/module-catalog.js';
+import {listModuleCatalog,resolveCatalogueModule,officeCatalogueView,catalogueModuleView,priorModuleTypeIds} from '../../lib/module-catalog.js';
 import {checkBellevilleSerial} from '../../js/belleville-serial-match.js';
 import {readBellevilleServiceStatuses,notifyServiceNok} from '../../lib/belleville-service-status.js';
 import {reconcileServiceRepairs} from '../../lib/belleville-repair-sync.js';
@@ -28,7 +28,8 @@ function mod(m,autoStatus=false){
  return {serial,type,status:autoStatus?null:status};
 }
 function modules(v,catalogue,autoStatus=false){
- const list=array(v).map(raw=>{const m=mod(raw,autoStatus),t=resolveCatalogueModule(catalogue,m);return t?{...m,typeId:t.id}:m;});
+ const {scanned}=catalogueModuleView(catalogue);
+ const list=array(v).map(raw=>scanned(mod(raw,autoStatus)));
  if(new Set(list.map(m=>m.serial)).size!==list.length)throw Error('Powtórzony numer seryjny.');
  return list;
 }
@@ -346,14 +347,14 @@ export async function onRequestGet({request,env}){
   let rows=await read(env.DB,u);
   if(daily){
    const synced=await reconcileServiceStock(env,rows);
-   return workerJson({ok:true,...dailyReport(synced.rows),repairSyncPending:synced.info?.repairSyncPending||0,repairSyncAvailable:synced.info?.available!==false});
+   return workerJson({ok:true,...dailyReport(synced.rows,undefined,await listModuleCatalog(env.DB)),repairSyncPending:synced.info?.repairSyncPending||0,repairSyncAvailable:synced.info?.available!==false});
   }
   const catalogue=await listModuleCatalog(env.DB);
   let projection,serviceStatuses;
   if(new URL(request.url).searchParams.get('serviceStatuses')==='1'){
    const synced=await reconcileServiceStock(env,rows);rows=synced.rows;projection=synced.projection;serviceStatuses=synced.info;
   }else projection=projectBelleville(rows);
-  return workerJson({ok:true,production:true,serviceStatuses,openingModulesAvailable:owner(u)&&rows.length===0,openingPartsAvailable:owner(u)&&openingPartsAllowed(rows),historyPzAvailable:owner(u)&&historyPzAllowed(rows),historyWzAvailable:owner(u)&&historyWzAllowed(rows),historyZeAvailable:owner(u)&&historyZeAllowed(rows),...projection,moduleCatalogue:{groups:catalogue.groups,types:catalogue.types},modules:projection.modules.map(m=>{const t=resolveCatalogueModule(catalogue,m);return {...m,catalogueTypeId:t?.id||null};})});
+  return workerJson({ok:true,production:true,serviceStatuses,openingModulesAvailable:owner(u)&&rows.length===0,openingPartsAvailable:owner(u)&&openingPartsAllowed(rows),historyPzAvailable:owner(u)&&historyPzAllowed(rows),historyWzAvailable:owner(u)&&historyWzAllowed(rows),historyZeAvailable:owner(u)&&historyZeAllowed(rows),...officeCatalogueView(projection,catalogue)});
  }catch(e){return fail('Nie udało się odczytać danych Belleville.',503);}
 }
 export async function onRequestPost({request,env}){
@@ -455,7 +456,8 @@ export async function onRequestPost({request,env}){
    if(!/^(?:PZ|WZ)-\d{4,}$/.test(documentId)||!/^[-a-zA-Z0-9]{16,80}$/.test(requestId)||!Number.isSafeInteger(b.baseRevision)||b.baseRevision<0)return fail('Nieprawidłowa korekta dokumentu.');
    const rows=await read(env.DB),last=rows.at(-1)?.seq||0,stock=projectBelleville(rows),id='DOCUMENT_EDIT:'+requestId;
    const fingerprint=JSON.stringify([documentId,b.baseRevision,b.before,b.after]);
-   const output=(projection,serviceNokSync)=>workerJson({ok:true,production:true,...projection,serviceNokSync});
+   const catalogue=await listModuleCatalog(env.DB);
+   const output=(projection,serviceNokSync)=>workerJson({ok:true,production:true,...officeCatalogueView(projection,catalogue),serviceNokSync});
    const replay=rows.find(r=>r.owner===u.id&&r.request_id===id);
    if(replay){
     const e=JSON.parse(replay.payload);
@@ -480,7 +482,7 @@ export async function onRequestPost({request,env}){
    if(!/^(?:PZ|WZ)-\d{4,}$/.test(documentId)||!Number.isSafeInteger(b.baseRevision)||b.baseRevision<0)return fail('Nieprawidłowe usunięcie dokumentu.');
    const rows=await read(env.DB),last=rows.at(-1)?.seq||0,stock=projectBelleville(rows),id='DOCUMENT_CANCEL:'+documentId;
    const catalogue=await listModuleCatalog(env.DB);
-   const reply=async(projection,e)=>workerJson({ok:true,production:true,...projection,serviceNokSync:await notifyServiceNok(env,e),moduleCatalogue:{groups:catalogue.groups,types:catalogue.types},modules:projection.modules.map(m=>({...m,catalogueTypeId:resolveCatalogueModule(catalogue,m)?.id||null}))});
+   const reply=async(projection,e)=>workerJson({ok:true,production:true,...officeCatalogueView(projection,catalogue),serviceNokSync:await notifyServiceNok(env,e)});
    const replay=rows.find(r=>r.owner===u.id&&r.request_id===id);
    if(replay){
     const e=JSON.parse(replay.payload);
@@ -526,7 +528,7 @@ export async function onRequestPost({request,env}){
    const id='MODULE_CORRECTION:'+requestId;
    const comment=action==='ADD'?'':str(b.comment,2000);
    const fingerprint=JSON.stringify([action,b.before??null,b.after??null,...(comment?[comment]:[])]);
-   const output=async (projection,e)=>workerJson({ok:true,production:true,...projection,serviceNokSync:await notifyServiceNok(env,e),serviceStatuses:await readBellevilleServiceStatuses(env,projection.modules),moduleCatalogue:{groups:catalogue.groups,types:catalogue.types},modules:projection.modules.map(m=>({...m,catalogueTypeId:resolveCatalogueModule(catalogue,m)?.id||null}))});
+   const output=async (projection,e)=>workerJson({ok:true,production:true,...officeCatalogueView(projection,catalogue),serviceNokSync:await notifyServiceNok(env,e),serviceStatuses:await readBellevilleServiceStatuses(env,projection.modules)});
    const replay=rows.find(r=>r.owner===u.id&&r.request_id===id);
    if(replay)return JSON.parse(replay.payload).fingerprint===fingerprint?output(stock,JSON.parse(replay.payload)):fail('Ten identyfikator korekty został już użyty.',409);
    let before=null,after=null;
@@ -538,7 +540,7 @@ export async function onRequestPost({request,env}){
    if(action!=='DELETE'){
     const typeId=str(b.after?.typeId,120,true),type=catalogue.types.find(t=>t.id===typeId);
     if(!type||(!Number(type.active)&&resolveCatalogueModule(catalogue,before||{})?.id!==typeId))return fail('Wybierz aktywny typ modułu.');
-    after={...mod({serial:b.after?.serial,type:type.scannerLabel,status:b.after?.status}),typeId};
+    after={...mod({serial:b.after?.serial,type:type.name,status:b.after?.status}),typeId};
     if(stock.modules.some(m=>m.serial===after.serial&&m.serial!==before?.serial))return fail('Ten numer seryjny już istnieje na stanie.',409);
    }
    const e={...await meta(env.DB,u),kind:'MODULE_CORRECTION',action,before,after,comment,fingerprint};
@@ -570,7 +572,6 @@ export async function onRequestPost({request,env}){
   if(!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(stamp))return fail('Brak identyfikatora wersji roboczej.');
   const id=b.kind+':'+stamp;
   const catalogue=await listModuleCatalog(env.DB);
-  const resolveModule=m=>resolveCatalogueModule(catalogue,m);
   const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(b.draft)));
   const fingerprint=Array.from(new Uint8Array(bytes),n=>n.toString(16).padStart(2,'0')).join('');
   let rows=await read(env.DB,u);
@@ -602,7 +603,7 @@ export async function onRequestPost({request,env}){
      }
     }
    }
-   e.priorTypeIds=Object.fromEntries(stock.filter(m=>!m.typeId&&(!relevant||relevant.has(m.serial))).flatMap(m=>{const t=resolveModule(m);return t?[[m.serial,t.id]]:[];}));
+   e.priorTypeIds=priorModuleTypeIds(catalogue,stock,relevant);
   }
   // Validate the entire event against the current isolated snapshot before a single atomic append.
   const last=rows.at(-1)?.seq||0;
