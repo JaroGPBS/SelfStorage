@@ -10679,3 +10679,31 @@ button.office-column-sort.is-icon-only{display:inline-flex;width:16px;max-width:
 .app.view-fr-empty .bel-doc-comment-pencil{min-width:28px;min-height:24px;padding:2px 6px;font-size:15px;line-height:1}
 .app.view-fr-empty .bel-doc-delete{margin-left:auto;color:#a12626;border-color:#dfa5a5}
 .app.view-fr-empty .bel-doc-delete:hover{background:#fff0f0;border-color:#a12626}
+
+/* Today's Belleville movements — compact report builder. */
+.office-daily-report-link{margin-top:7px;white-space:nowrap}
+.daily-report{padding:16px;display:grid;gap:12px}
+.daily-head,.daily-bottom{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.daily-head strong{font-size:19px;display:block;font-variant-numeric:tabular-nums}
+.daily-head span{font-size:12px;color:var(--muted)}
+.daily-actions{display:flex;gap:6px;flex-wrap:wrap}
+.daily-section{border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.daily-section h3{padding:9px 12px;background:#f6f7f9;font-size:14px;letter-spacing:0}
+.daily-section h3 label{display:flex;align-items:center;gap:8px;cursor:pointer}
+.daily-section input[type=checkbox]{accent-color:var(--red);width:16px;height:16px;vertical-align:middle;flex:none}
+.daily-count{margin-left:auto;font-size:13px;font-weight:650;color:var(--muted)}
+.daily-table-wrap{overflow-x:auto}
+.daily-report .daily-table th,.daily-report .daily-table td{padding:7px 10px;white-space:nowrap}
+.daily-report .daily-table th:first-child,.daily-report .daily-table td:first-child{width:36px;text-align:center;padding-left:9px;padding-right:4px}
+.daily-qty{text-align:center;font-variant-numeric:tabular-nums;font-weight:650}
+.daily-none{padding:9px 13px;color:var(--muted);font-size:12px}
+.daily-ok{color:#168654}.daily-nok{color:#bd3943}
+.daily-compose{border:1px solid var(--line);border-radius:8px;padding:12px;display:grid;gap:8px}
+.daily-compose>label{font-weight:700;font-size:12px}
+.daily-recipient{display:flex;gap:8px;flex-wrap:wrap}
+.daily-recipient input{flex:1;min-width:180px;border:1px solid var(--line);border-radius:7px;padding:8px 10px}
+.daily-setting-status,.daily-selected{font-size:12px;color:var(--muted)}
+.daily-setting-status:empty{display:none}
+.daily-warning{color:#a52530;background:#fff3f4;border-radius:6px;padding:8px 12px;font-size:12px}
+
+.table-card:has(.daily-report) .table-footer{display:none}

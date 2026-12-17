@@ -7,6 +7,7 @@ import {listModuleCatalog,resolveCatalogueModule} from '../../lib/module-catalog
 import {checkBellevilleSerial} from '../../js/belleville-serial-match.js';
 import {readBellevilleServiceStatuses,notifyServiceNok} from '../../lib/belleville-service-status.js';
 import {reconcileServiceRepairs} from '../../lib/belleville-repair-sync.js';
+import {dailyReport} from '../../lib/belleville-daily-report.js';
 const fail=(message,status=400)=>workerJson({ok:false,error:message},status);
 const owner=u=>u?.role==='ADMIN'&&String(u.nickname||'').trim().toUpperCase()==='JJ'&&u.markets?.FR===true;
 async function allowed(db,u){
@@ -333,6 +334,8 @@ export async function onRequestGet({request,env}){
   const u=await verifyWorkerSession(request,env)||await verifyRememberSession(request,env);
   const mobile=new URL(request.url).searchParams.get('mobile')==='1';
   if(!await allowed(env.DB,u)||!(mobile?u.apps?.mobile:u.apps?.office))return fail('Brak dostępu do danych Belleville.',403);
+  const daily=new URL(request.url).searchParams.get('dailyMovements')==='1';
+  if(daily&&(mobile||!owner(u)))return fail('Brak dostępu do raportu dziennego.',403);
   await ensure(env.DB);
   if(mobile){
    if(new URL(request.url).searchParams.get('wzSerials')!=='1')return workerJson({ok:true,production:true});
@@ -341,6 +344,10 @@ export async function onRequestGet({request,env}){
    return workerJson({ok:true,production:true,serials:stock.map(m=>m.serial),modules:stock.map(m=>({serial:m.serial,type:m.type,typeId:m.typeId||null}))});
   }
   let rows=await read(env.DB,u);
+  if(daily){
+   const synced=await reconcileServiceStock(env,rows);
+   return workerJson({ok:true,...dailyReport(synced.rows),repairSyncPending:synced.info?.repairSyncPending||0,repairSyncAvailable:synced.info?.available!==false});
+  }
   const catalogue=await listModuleCatalog(env.DB);
   let projection,serviceStatuses;
   if(new URL(request.url).searchParams.get('serviceStatuses')==='1'){

@@ -471,7 +471,7 @@ function realWarehouse(id){return state.warehouses.find(w=>w.id===id);}
 window.GPBSOfficeStickyContext=()=>{
  const user=state.user;
  if(!user?.id||state.view==='home')return {userId:user?.id||'',market:''};
- const market=['plMarketHome','plRoutes'].includes(state.view)?'PL':state.view==='aggregate'?state.aggregateMarket:state.view==='frMarketHome'||state.view==='bovisOverview'||state.preview?'FR':realWarehouse(state.warehouse)?.country_code;
+ const market=['plMarketHome','plRoutes'].includes(state.view)?'PL':state.view==='aggregate'?state.aggregateMarket:state.view==='frMarketHome'||state.view==='frDailyMovements'||state.view==='bovisOverview'||state.preview?'FR':realWarehouse(state.warehouse)?.country_code;
  return {userId:user.id,market:user.markets?.[market]?market:''};
 };
 window.openLinkedRoutePz=(warehouseId,sessionId)=>{
@@ -1194,6 +1194,7 @@ function renderMenu(){
       items+
       (showAggregate?aggregateButton()+vehicleButton('FR'):'')+
       (showOperations?marketOperations(country):'')+
+      (country==='FR'&&canPreviewFrance?'<button type="button" class="subnav-btn office-operation-link office-daily-report-link" data-view="frDailyMovements"><span class="office-operation-icon" aria-hidden="true">'+officeMenuIcon('inventories')+'</span><span>Ruchy magazynowe dziś</span></button>':'')+
       (country==='PL'&&pl.length?'<div class="office-pl-country-actions">'+vehicleButton('PL')+'</div>':'')+'</div></div>';
   };
   // Do not reveal the Poland section to FR-only users. The server already
@@ -1616,7 +1617,7 @@ function setHead(title,kicker,desc){
     realWarehouse(state.warehouse)?.country_code==='PL';
   $('vehicleDemoBanner').classList.toggle('hidden',!fictionalFleet);
   $('vehicleTopExportHost').classList.toggle('hidden',!vehicleView&&!isBovisOverview);
-  $('officeTableCard').querySelector('.table-toolbar').classList.toggle('hidden',vehicleView||isBellevilleCarriers()||isBellevilleLabelsDemo());
+  $('officeTableCard').querySelector('.table-toolbar').classList.toggle('hidden',state.view==='frDailyMovements'||vehicleView||isBellevilleCarriers()||isBellevilleLabelsDemo());
   if(vehicleView)$('vehicleTopExportHost').append($('export'));
   else $('tableToolbarTools').append($('export'));
   $('receiptToolbarInfo').classList.toggle('hidden',!compactView||vehicleView);
@@ -1767,6 +1768,15 @@ function setModuleCategory(category){
   $('search').value='';
   syncStockTabUI();
   drawModules();
+}
+function showFrDailyMovements(){
+ if(!state.user?.markets?.FR||!window.GPBSBellevilleMail?.allowed())return;
+ resetInlinePart();++state.requestId;
+ state.view='frDailyMovements';state.preview=null;state.frExpanded=null;state.boxesExpanded=false;state.bovisExpanded=false;state.bovisParisProcess=null;
+ state.warehouseMenus.FR=true;state.warehouseMenus.PL=false;state.search='';state.expanded=null;state.focusDocument=null;
+ $('sidebar').classList.remove('open');$('officePreview').classList.add('hidden');
+ setHead('Ruchy magazynowe dziś','GPBS STORAGE / FRANCJA','Magazyn Belleville');
+ $('warehouseCrumb').classList.add('hidden');renderMenu();render();
 }
 function selectView(view,warehouse,focusDocument=null,balanceInvestigation=null){
   state.balanceInvestigation=balanceInvestigation;
@@ -5191,6 +5201,18 @@ async function render({silent=false}={}){
   hideBelleReceiptTip();
   if(!(belTestAccess()&&belTestScreen()))clearBellevilleTestNotices();
   if(state.view==='home'||state.view==='plMarketHome'||state.view==='plRoutes')return;
+  if(state.view==='frDailyMovements'){
+    const ticket=++state.requestId,user=state.user;
+    setLoading();
+    const current=()=>ticket===state.requestId&&state.user===user&&state.view==='frDailyMovements';
+    try{
+      const response=await fetch('/api/fr-belleville-operations?dailyMovements=1',{credentials:'same-origin',cache:'no-store'});
+      const report=await response.json();if(!current())return;
+      if(!response.ok||!report.ok)throw Object.assign(Error(report.error||'Nie udało się pobrać ruchów.'),{status:response.status});
+      window.GPBSBellevilleDaily.render($('tableArea'),report,current);markSynced();
+    }catch(ex){if(!current())return;errorBanner(ex.message||'Raport jest niedostępny.');$('tableArea').innerHTML='<div class="empty">Nie udało się pobrać raportu.</div>';if(ex.status===401)showLogin('Sesja wygasła. Zaloguj się ponownie.');}
+    return;
+  }
   if(isBovisStock()&&state.bovisParisProcess){drawBovisParisProcess();return;}
   if(state.view==='bovisOverview'){
     errorBanner('');drawBovisOverview();return;
@@ -5439,7 +5461,7 @@ async function render({silent=false}={}){
   }
 }
 function filterCurrent(){
-  if(state.view==='home')return;
+  if(state.view==='home'||state.view==='frDailyMovements')return;
   if(isBovisStock()&&state.bovisParisProcess){drawBovisParisProcess();return;}
   if(state.view==='frMovements'){drawFrBoxMovements();return;}
   if(state.view==='vehicles'){drawVehicles();return;}
@@ -6053,6 +6075,7 @@ document.addEventListener('click',async e=>{
     }
     return;
   }
+  if(e.target.closest('[data-view="frDailyMovements"]')){showFrDailyMovements();return;}
   const aggregate=e.target.closest('[data-aggregate-market]');
   if(aggregate&&aggregate.dataset.aggregateMarket==='FR'){
     state.frExpanded=null;state.boxesExpanded=false;state.bovisExpanded=false;

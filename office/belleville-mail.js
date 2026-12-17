@@ -39,6 +39,19 @@ function open(type,id,doc,revision){
  dialog().showModal();buttons();status('Wpisz adres testowy lub docelowy. Wiadomość wyślesz ręcznie w Outlooku.');
  if(!test&&!order)void loadRecipients(context,version);
 }
+function openDaily(report,recipients=''){
+ if(!allowed()||busy)return;
+ reset();
+ const publicNumber='Ruchy_magazynowe_Belleville_'+report.date;
+ context={type:'DAILY',id:publicNumber,publicNumber,report,test:false};
+ $('documentMailHeading').textContent='Generuj e-mail · Ruchy magazynowe dziś';
+ $('documentMailSender').textContent='Konto wybrane w Outlooku';
+ $('documentMailRecipients').value=recipients;
+ $('documentMailSubject').value='GPBS Belleville – ruchy magazynowe '+report.date;
+ $('documentMailBody').value='Dzień dobry,\n\nw załączniku przesyłam raport ruchów magazynowych za '+report.date+'.';
+ $('documentMailAttachment').textContent=attachmentName(context);
+ dialog().showModal();buttons();status('Wiadomość wyślesz ręcznie w Outlooku.');
+}
 function openOrder(parts){
  const doc={id:'Zamowienie_Belleville',direction:'ORDER',modules:[],parts:parts.map(p=>({sap:p.sap,name:p.name,qty:p.qty}))};
  open('ORDER',doc.id,doc);
@@ -101,6 +114,7 @@ function emlBlob(recipients,subject,body,pdfBytes,name,logoBytes){
  return new Blob([lines.join('\r\n')],{type:'message/rfc822'});
 }
 async function pdfFor(c){
+ if(c.type==='DAILY')return window.GPBSBellevilleDaily.pdf(c.report);
  if(c.type!=='CMR')return documentPdf(c.doc);
  const url='/api/cmr-belleville-document?documentId='+encodeURIComponent(c.id);
  const r=await fetch(url+'&view=pdf',{credentials:'same-origin',cache:'no-store'});
@@ -255,5 +269,5 @@ function close(){if(!busy)reset();}
 $('documentMailForm').addEventListener('submit',save);
 $('documentMailClose').addEventListener('click',close);
 dialog().addEventListener('cancel',e=>{e.preventDefault();close();});
-window.GPBSBellevilleMail={setAccount,allowed,open,openOrder,disconnect:()=>Promise.resolve()};
+window.GPBSBellevilleMail={setAccount,allowed,open,openOrder,openDaily,disconnect:()=>Promise.resolve()};
 })();
