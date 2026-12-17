@@ -937,3 +937,7 @@ body:has(#screenBelleville.active #belPartInventoryWork:not(.hidden)) .app-main{
 /* Owner JJ has no crew caption or personal registration badge. */
 #screenWarehouse .warehouse-login-copy.owner-admin-login .eyebrow{display:none!important}
 #screenWarehouse #teamName.owner-admin-name,#screenVisit #visitTeam.owner-admin-name{color:#f5d252}
+
+/* Optional transport comment, separate from the scanning/action row. */
+#screenBelleville #belVisitCommentOpen{flex-shrink:0;min-height:36px;margin:0 4px;padding:5px 8px;font-size:13px;width:auto}
+#screenBelleville #belVisitCommentText{width:100%;min-height:110px;box-sizing:border-box;resize:vertical;font:inherit;line-height:1.4;padding:10px;background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:8px}

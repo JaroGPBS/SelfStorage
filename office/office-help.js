@@ -296,7 +296,7 @@ window.GPBSOfficeHelp={
           "Możesz szukać według numeru WZ, tygodnia, trasy, daty w formacie RRRR-MM-DD, godziny, przewoźnika, kierowcy, tablicy rejestracyjnej, pracownika, typu lub numeru seryjnego modułu, indeksu SAP, nazwy części, komentarza i informacji o rozbieżnościach.",
           "Wyszukiwarka pokazuje cały pasujący dokument, nawet gdy wpisany numer seryjny lub część dotyczy tylko jednej pozycji.",
           "Kliknij „Szczegóły”, aby rozwinąć dokument; „Zwiń” zamyka jego podgląd. Jednocześnie rozwinięty jest jeden dokument.",
-          "W szczegółach widać przewoźnika, kierowcę, pracownika wydającego, pojazd, naczepę, datę i dodatkowe informacje.",
+          "W szczegółach widać przewoźnika, kierowcę, pracownika wydającego, pojazd, naczepę, datę i dodatkowe informacje. Administrator JJ może edytować komentarz piórem w kafelku oraz usunąć bieżącą WZ po potwierdzeniu. Jej rzeczywisty ruch jest cofany, o ile nie ma późniejszych operacji.",
           "Moduły są pogrupowane według typu i statusu, a każda grupa zawiera liczbę sztuk i numery seryjne. Status pochodzi z zapisu wydania, a nie z aktualnego stanu magazynowego. Status NIEUSTALONY może wystąpić, gdy modułu nie było w ewidencji.",
           "Części są wyświetlane osobno: indeks SAP, nazwa i liczba wydanych sztuk. Jeśli podczas tej samej wizyty zapisano również przyjęcie, przycisk „Zobacz powiązaną PZ” pozwala przejść do odpowiedniego dokumentu przyjęcia."
         ]
@@ -371,7 +371,7 @@ window.GPBSOfficeHelp={
           "Wyszukiwarka obejmuje numer dokumentu, tydzień, trasę, datę w formacie RRRR-MM-DD, godzinę, przewoźnika, kierowcę, tablice rejestracyjne, pracownika, typ i numer seryjny modułu, status, SAP, nazwę części oraz komentarze i rozbieżności.",
           "Jeżeli wpisany numer seryjny lub nazwa części pasuje do jednej pozycji, wyświetlany jest cały dokument zawierający tę pozycję. Wyczyść wyszukiwarkę, aby wrócić do pełnej listy.",
           "Kliknij „Szczegóły”, aby rozwinąć dokument; „Zwiń” zamyka podgląd. Jednocześnie można rozwinąć jeden dokument.",
-          "W szczegółach widać przewoźnika, kierowcę, osobę przyjmującą, samochód, przyczepę lub naczepę, datę oraz dodatkowe informacje.",
+          "W szczegółach widać przewoźnika, kierowcę, osobę przyjmującą, samochód, przyczepę lub naczepę, datę oraz dodatkowe informacje. Administrator JJ może edytować komentarz piórem w kafelku oraz usunąć bieżącą PZ po potwierdzeniu. Jej rzeczywisty ruch jest cofany, o ile nie ma późniejszych operacji.",
           "Jeżeli podczas tej samej wizyty zapisano również wydanie, przycisk „Zobacz powiązaną WZ” otwiera odpowiedni dokument wydania."
         ]
       },

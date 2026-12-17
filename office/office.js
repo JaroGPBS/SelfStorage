@@ -4973,20 +4973,21 @@ function drawBellevilleDemoDocuments(){
     ?'Znaleziono '+result.shown+' z '+result.total+' dokumentów.':'';
   $('vehicleTopScroll').classList.add('hidden');
 }
-let belDocEditContext=null,belDocEditBusy=false;
+let belDocEditContext=null,belDocEditBusy=false,belDocCancelBusy=false;
 function belDocEditSnapshot(doc){
  return {...Object.fromEntries(['route','carrier','driver','truck','trailer','comment'].map(k=>[k,String(doc[k]??'')])),modules:doc.modules.map(m=>({serial:String(m.serial??''),status:String(m.status??'')}))};
 }
-function openBelDocumentEdit(id){
- if(!belTestOwner()||!isBellevilleDemoDocuments()||belDocEditBusy)return;
+function openBelDocumentEdit(id,commentOnly=false){
+ if(!belTestOwner()||!isBellevilleDemoDocuments()||belDocEditBusy||belDocCancelBusy)return;
  const doc=window.GPBSBellevilleDocsDemo.find(id);
  if(!doc||doc.test||doc.direction!==state.view.toUpperCase())return;
  const before=belDocEditSnapshot(doc);
- belDocEditContext={user:state.user,id,revision:doc.editRevision||0,before,requestId:crypto.randomUUID()};
- $('belDocEditTitle').textContent='Edytuj '+(doc.number||doc.id);
+ belDocEditContext={user:state.user,id,revision:doc.editRevision||0,before,requestId:crypto.randomUUID(),commentOnly};
+ $('belDocEditDialog').classList.toggle('bel-comment-only',commentOnly);
+ $('belDocEditTitle').textContent=(commentOnly?'Dodatkowe informacje — ':'Edytuj ')+(doc.number||doc.id);
  for(const k of ['route','carrier','driver','truck','trailer','comment'])$('belDocEditForm').elements.namedItem(k).value=before[k];
  const root=$('belDocEditModules');root.replaceChildren();
- doc.modules.forEach((m,i)=>{
+ if(!commentOnly)doc.modules.forEach((m,i)=>{
   const row=document.createElement('div');row.className='bel-doc-edit-row';
   const type=document.createElement('span');type.textContent=m.type;
   const serial=document.createElement('input');serial.type='text';serial.required=true;serial.maxLength=100;serial.value=before.modules[i].serial;serial.spellcheck=false;serial.autocomplete='off';serial.setAttribute('aria-label','Numer seryjny '+(i+1));serial.dataset.editSerial=String(i);serial.readOnly=!!doc.historical;
@@ -5007,7 +5008,7 @@ $('belDocEditForm').addEventListener('submit',async event=>{
  event.preventDefault();
  const ctx=belDocEditContext,form=$('belDocEditForm'),dialog=$('belDocEditDialog');
  if(!ctx||ctx.user!==state.user||!belTestOwner()||!isBellevilleDemoDocuments()||belDocEditBusy||!dialog.open||!form.reportValidity())return;
- const after={...Object.fromEntries(['route','carrier','driver','truck','trailer','comment'].map(k=>[k,form.elements.namedItem(k).value])),modules:ctx.before.modules.map((m,i)=>({serial:form.querySelector('[data-edit-serial="'+i+'"]').value,status:form.querySelector('[data-edit-status="'+i+'"]').value}))};
+ const after=ctx.commentOnly?{...ctx.before,comment:form.elements.namedItem('comment').value}:{...Object.fromEntries(['route','carrier','driver','truck','trailer','comment'].map(k=>[k,form.elements.namedItem(k).value])),modules:ctx.before.modules.map((m,i)=>({serial:form.querySelector('[data-edit-serial="'+i+'"]').value,status:form.querySelector('[data-edit-status="'+i+'"]').value}))};
  const fingerprint=JSON.stringify(after);
  if(ctx.fingerprint&&ctx.fingerprint!==fingerprint)ctx.requestId=crypto.randomUUID();
  ctx.fingerprint=fingerprint;belDocEditBusy=true;
@@ -5018,7 +5019,14 @@ $('belDocEditForm').addEventListener('submit',async event=>{
   const data=await res.json().catch(()=>({}));
   if(!res.ok||!data.ok||!Array.isArray(data.documents))throw Error(data.error||'Nie udało się zapisać dokumentu.');
   if(state.user!==ctx.user)return;
-  ++belTestSeq;belTestData={...belTestData,...data};belTestError='';
+  ++belTestSeq;
+  const previousTypes=new Map((belTestData?.modules||[]).map(m=>[m.serial,m]));
+  if(Array.isArray(data.modules))data.modules=data.modules.map(m=>{
+   const old=previousTypes.get(m.serial);
+   const id=m.catalogueTypeId??(old&&old.type===m.type&&old.typeId===m.typeId?old.catalogueTypeId:null)??m.typeId??null;
+   return {...m,catalogueTypeId:id};
+  });
+  belTestData={...belTestData,...data};belTestError='';
   window.GPBSBellevilleDocsDemo.setTestDocuments(data.documents);
   window.GPBSBellevilleTeamSupplyDemo?.setTestVisits(data.visits);
   dialog.close();
@@ -5027,6 +5035,29 @@ $('belDocEditForm').addEventListener('submit',async event=>{
  }catch(error){if(state.user===ctx.user&&dialog.open)$('belDocEditError').textContent=error.message||'Nie udało się zapisać dokumentu.';}
  finally{belDocEditBusy=false;controls.forEach((el,i)=>el.disabled=disabled[i]);}
 });
+async function cancelBelDocument(id){
+ if(!belTestOwner()||!isBellevilleDemoDocuments()||belDocEditBusy||belDocCancelBusy)return;
+ const doc=window.GPBSBellevilleDocsDemo.find(id),user=state.user;
+ if(!doc||doc.test||doc.historical||doc.direction!==state.view.toUpperCase())return;
+ belDocCancelBusy=true;
+ try{
+  const warning='Usunąć '+(doc.number||doc.id)+'? Dokument zniknie z listy, a jego rzeczywisty ruch magazynowy zostanie cofnięty. Numer nie zostanie ponownie użyty.'+
+   (doc.loadingPlanId&&doc.direction==='WZ'?'\nZużyta lista załadunkowa nie zostanie przywrócona.':'')+
+   '\nWcześniejsze wydruki i wysłane dokumenty nie zostaną wycofane.';
+  if(!await window.GPBSDialogs.confirm(warning,'Usunięcie dokumentu'))return;
+  if(state.user!==user||!belTestOwner()||!isBellevilleDemoDocuments()||state.view.toUpperCase()!==doc.direction)return;
+  const response=await fetch('/api/fr-belleville-operations',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify({kind:'DOCUMENT_CANCEL',documentId:id,baseRevision:doc.editRevision||0})});
+  const data=await response.json().catch(()=>({}));
+  if(!response.ok||!data.ok||!Array.isArray(data.documents))throw Error(data.error||'Nie udało się usunąć dokumentu.');
+  if(state.user!==user)return;
+  ++belTestSeq;belTestData={...belTestData,...data};belTestError='';
+  window.GPBSBellevilleDocsDemo.setTestDocuments(data.documents);
+  window.GPBSBellevilleTeamSupplyDemo?.setTestVisits(data.visits);
+  if(isBellevilleDemoDocuments()){state.expanded=null;drawBellevilleDemoDocuments();}
+  showBelleCopyNotice(data.serviceNokSync?.state==='pending'?'Dokument usunięty. Synchronizacja serwisu oczekuje.':'Dokument usunięty');
+ }catch(error){if(state.user===user)await window.GPBSDialogs.alert(error.message||'Nie udało się usunąć dokumentu.','Usunięcie dokumentu');}
+ finally{belDocCancelBusy=false;}
+}
 function openBellevilleDemoDocumentPrint(id){
   if(!isBellevilleDemoDocuments())return false;
   const sheet=window.GPBSBellevilleDocsDemo.printHtml(id);
@@ -5615,6 +5646,10 @@ document.addEventListener('click',async e=>{
     }
     return;
   }
+  const documentComment=e.target.closest('[data-bel-document-comment]');
+  if(documentComment&&isBellevilleDemoDocuments()){openBelDocumentEdit(documentComment.dataset.belDocumentComment,true);return;}
+  const documentCancel=e.target.closest('[data-bel-document-cancel]');
+  if(documentCancel&&isBellevilleDemoDocuments()){void cancelBelDocument(documentCancel.dataset.belDocumentCancel);return;}
   const documentEdit=e.target.closest('[data-bel-document-edit]');
   if(documentEdit&&isBellevilleDemoDocuments()){openBelDocumentEdit(documentEdit.dataset.belDocumentEdit);return;}
   const demoToggle=e.target.closest('[data-belleville-demo-toggle]');

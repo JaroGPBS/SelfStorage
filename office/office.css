@@ -10674,3 +10674,8 @@ button.office-column-sort.is-icon-only{display:inline-flex;width:16px;max-width:
 .belle-service-rest{font-size:10px;font-weight:500}
 .belle-service-legend{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;font-size:11px;padding:8px 4px;line-height:1.4}
 .belle-service-legend>span{display:inline-flex;align-items:center;gap:4px}
+
+.app.view-fr-empty .belleville-doc-comment-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.app.view-fr-empty .bel-doc-comment-pencil{min-width:28px;min-height:24px;padding:2px 6px;font-size:15px;line-height:1}
+.app.view-fr-empty .bel-doc-delete{margin-left:auto;color:#a12626;border-color:#dfa5a5}
+.app.view-fr-empty .bel-doc-delete:hover{background:#fff0f0;border-color:#a12626}

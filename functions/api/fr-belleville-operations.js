@@ -92,7 +92,10 @@ async function normalize(db,user,kind,d,catalogue){
   for(const dir of ['PZ','WZ']){
    const op=d.operations?.[dir],ms=modules(op?.modules,catalogue,dir==='WZ'),ps=array(op?.parts).map(resolve);
    if((ms.length||ps.length)&&features[dir.toLowerCase()]===false)throw Error('Brak uprawnień '+dir);
-   operations[dir]={modules:ms,parts:ps};
+   const comment=str(op?.comment,10000);
+   if(comment&&!owner(user))throw Error('Brak uprawnień do komentarza PZ/WZ.');
+   if(comment&&!ms.length&&!ps.length)throw Error('Komentarz '+dir+' wymaga przynajmniej jednej pozycji.');
+   operations[dir]={modules:ms,parts:ps,comment};
   }
   if(!Object.values(operations).some(x=>x.modules.length||x.parts.length))throw Error('Brak pozycji do zapisania.');
   return {...m,kind,route:str(d.route,100,true),plate:str(d.plate,80,true),carrier:str(d.carrier,200),driver:str(d.driver,150),trailer:str(d.trailer,80),loadingPlanId:str(d.loadingPlanId,100),operations};
@@ -355,8 +358,8 @@ export async function onRequestPost({request,env}){
   const b=JSON.parse(raw);
   if(!b||typeof b!=='object')return fail('Nieprawidłowe dane.');
   if(b.kind==='RESET')return fail('Czyszczenie danych produkcyjnych jest niedozwolone.',403);
-  const u=await verifyWorkerSession(request,env)||(['DOCUMENT_EDIT','COMMENT','LABELS','MODULE_CORRECTION','PART_CORRECTION','OPENING_MODULES','OPENING_MODULES_PREVIEW','OPENING_PARTS','OPENING_PARTS_PREVIEW','HISTORY_PZ','HISTORY_PZ_PREVIEW','HISTORY_WZ','HISTORY_WZ_PREVIEW','HISTORY_ZE','HISTORY_ZE_PREVIEW'].includes(b.kind)?await verifyRememberSession(request,env):null);
-  if(!await allowed(env.DB,u)||!(['DOCUMENT_EDIT','COMMENT','MODULE_CORRECTION','PART_CORRECTION','OPENING_MODULES','OPENING_MODULES_PREVIEW','OPENING_PARTS','OPENING_PARTS_PREVIEW','HISTORY_PZ','HISTORY_PZ_PREVIEW','HISTORY_WZ','HISTORY_WZ_PREVIEW','HISTORY_ZE','HISTORY_ZE_PREVIEW'].includes(b.kind)?owner(u)&&u.apps?.office:b.kind==='LABELS'?u.apps?.office:u.apps?.mobile))return fail('Brak uprawnień do operacji Belleville.',403);
+  const u=await verifyWorkerSession(request,env)||(['DOCUMENT_EDIT','DOCUMENT_CANCEL','COMMENT','LABELS','MODULE_CORRECTION','PART_CORRECTION','OPENING_MODULES','OPENING_MODULES_PREVIEW','OPENING_PARTS','OPENING_PARTS_PREVIEW','HISTORY_PZ','HISTORY_PZ_PREVIEW','HISTORY_WZ','HISTORY_WZ_PREVIEW','HISTORY_ZE','HISTORY_ZE_PREVIEW'].includes(b.kind)?await verifyRememberSession(request,env):null);
+  if(!await allowed(env.DB,u)||!(['DOCUMENT_EDIT','DOCUMENT_CANCEL','COMMENT','MODULE_CORRECTION','PART_CORRECTION','OPENING_MODULES','OPENING_MODULES_PREVIEW','OPENING_PARTS','OPENING_PARTS_PREVIEW','HISTORY_PZ','HISTORY_PZ_PREVIEW','HISTORY_WZ','HISTORY_WZ_PREVIEW','HISTORY_ZE','HISTORY_ZE_PREVIEW'].includes(b.kind)?owner(u)&&u.apps?.office:b.kind==='LABELS'?u.apps?.office:u.apps?.mobile))return fail('Brak uprawnień do operacji Belleville.',403);
   await ensure(env.DB);
   if(['HISTORY_ZE_PREVIEW','HISTORY_ZE'].includes(b.kind)){
    const rows=await read(env.DB);
@@ -464,6 +467,29 @@ export async function onRequestPost({request,env}){
    const result=await env.DB.prepare('INSERT OR IGNORE INTO belleville_operations(owner,request_id,payload) SELECT ?,?,? WHERE (SELECT COALESCE(MAX(seq),0) FROM belleville_operations)=?').bind(u.id,id,JSON.stringify(e),last).run();
    if(!result.meta?.changes)return fail('Ewidencja zmieniła się. Odśwież Office i ponów korektę.',409);
    return output(projection,await notifyServiceNok(env,e));
+  }
+  if(b.kind==='DOCUMENT_CANCEL'){
+   const documentId=str(b.documentId,80,true);
+   if(!/^(?:PZ|WZ)-\d{4,}$/.test(documentId)||!Number.isSafeInteger(b.baseRevision)||b.baseRevision<0)return fail('Nieprawidłowe usunięcie dokumentu.');
+   const rows=await read(env.DB),last=rows.at(-1)?.seq||0,stock=projectBelleville(rows),id='DOCUMENT_CANCEL:'+documentId;
+   const catalogue=await listModuleCatalog(env.DB);
+   const reply=async(projection,e)=>workerJson({ok:true,production:true,...projection,serviceNokSync:await notifyServiceNok(env,e),moduleCatalogue:{groups:catalogue.groups,types:catalogue.types},modules:projection.modules.map(m=>({...m,catalogueTypeId:resolveCatalogueModule(catalogue,m)?.id||null}))});
+   const replay=rows.find(r=>r.owner===u.id&&r.request_id===id);
+   if(replay){
+    const e=JSON.parse(replay.payload);
+    return e.baseRevision===b.baseRevision?reply(stock,e):fail('Dokument został już usunięty.',409);
+   }
+   const doc=stock.documents.find(d=>d.id===documentId);
+   if(!doc||doc.test)return fail('Nie znaleziono dokumentu.',404);
+   if(doc.historical)return fail('Nie można usunąć dokumentu historycznego.',409);
+   if((doc.editRevision||0)!==b.baseRevision)return fail('Dokument został zmieniony. Odśwież Office i ponów usunięcie.',409);
+   const e={...await meta(env.DB,u),kind:'DOCUMENT_CANCEL',documentId,direction:doc.direction,baseRevision:b.baseRevision};
+   let projection;try{projection=projectBelleville([...rows,{seq:last+1,payload:e}]);}catch(error){return fail(error.message||'Nie można bezpiecznie cofnąć dokumentu.',409);}
+   const oldNok=new Set(stock.modules.filter(m=>m.status==='NOK').map(m=>m.serial)),newNok=new Set(projection.modules.filter(m=>m.status==='NOK').map(m=>m.serial));
+   e.syncNok=oldNok.size!==newNok.size||[...oldNok].some(serial=>!newNok.has(serial));
+   const result=await env.DB.prepare('INSERT OR IGNORE INTO belleville_operations(owner,request_id,payload) SELECT ?,?,? WHERE (SELECT COALESCE(MAX(seq),0) FROM belleville_operations)=?').bind(u.id,id,JSON.stringify(e),last).run();
+   if(!result.meta?.changes)return fail('Ewidencja zmieniła się. Odśwież Office i ponów usunięcie.',409);
+   return reply(projection,e);
   }
   if(b.kind==='PART_CORRECTION'){
    const partId=str(b.partId,120,true),requestId=str(b.requestId,80,true),comment=str(b.comment,2000);

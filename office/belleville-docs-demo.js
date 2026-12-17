@@ -78,7 +78,8 @@
           '<div class="belleville-doc-vehicle belleville-doc-field-trailer"><span>Przyczepa / naczepa</span><strong>'+escape(doc.trailer)+'</strong></div>'+
           '<div class="belleville-doc-field-date"><span>Data</span><strong>'+formatDate(doc)+'</strong></div>'+
         '</div>'+
-        '<div class="belleville-doc-comment"><strong>Dodatkowe informacje</strong><p>'+
+        '<div class="belleville-doc-comment"><div class="belleville-doc-comment-head"><strong>Dodatkowe informacje</strong>'+
+          (editable&&!doc.test?'<button type="button" class="belleville-doc-action bel-doc-comment-pencil" data-bel-document-comment="'+escape(doc.id)+'" title="Edytuj komentarz" aria-label="Edytuj dodatkowe informacje '+escape(number(doc))+'">✎</button>':'')+'</div><p>'+
           escape(doc.comment||'Brak dodatkowych informacji.')+'</p></div>'+
       '</div>'+
       '<section class="belleville-doc-section"><h3>Moduły — '+doc.modules.length+' szt.</h3>'+
@@ -91,6 +92,7 @@
           escape(linked.id)+'">Zobacz powiązaną '+linked.direction+' · '+escape(number(linked))+'</button>':'')+
         '<button type="button" class="belleville-doc-action" data-belleville-demo-print="'+
           escape(doc.id)+'">Podgląd wydruku '+doc.direction+'</button>'+
+        (editable&&!doc.test&&!doc.historical?'<button type="button" class="belleville-doc-action bel-doc-delete" data-bel-document-cancel="'+escape(doc.id)+'">Usuń '+doc.direction+'</button>':'')+
 
       '</div></div>';
   };

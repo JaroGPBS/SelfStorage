@@ -430,9 +430,26 @@ function enterBellevilleOperation(direction){
  if(direction==='WZ'){void loadBellevillePlan();loadBellevilleWzSerials(getBellevilleSession());}
  if(navigator.onLine&&typeof window.gpbsRefreshModulePrefixes==='function')void window.gpbsRefreshModulePrefixes().then(()=>{if(bel('belModuleScanDialog').open&&transportModuleStep==='review')refreshTransportModuleTypes();}).catch(error=>console.warn('Nie udało się odświeżyć katalogu modułów.',error));
 }
+let belCommentContext=null;
+function canBellevilleComment(){return isInventoryOwner()&&canBellevilleOperation(belDirection);}
+function openBellevilleComment(){
+ const s=getBellevilleSession();if(!s||bellevilleView!=='operation'||!canBellevilleComment()||belTestSaving)return;
+ belCommentContext={teamId:s.teamId,startedAt:s.startedAt,direction:belDirection};
+ bel('belVisitCommentTitle').textContent=belDirection==='PZ'?'Komentarz do przyjęcia':'Komentarz do wydania';
+ bel('belVisitCommentText').value=s.operations[belDirection].comment||'';
+ bel('belVisitCommentDialog').showModal();
+}
+function saveBellevilleComment(event){
+ event.preventDefault();const s=getBellevilleSession(),ctx=belCommentContext;
+ if(!s||!ctx||s.teamId!==ctx.teamId||s.startedAt!==ctx.startedAt||belDirection!==ctx.direction||bellevilleView!=='operation'||!canBellevilleComment()||belTestSaving)return;
+ s.operations[ctx.direction].comment=bel('belVisitCommentText').value.trim();
+ if(saveBellevilleSession(s)){bel('belVisitCommentDialog').close();renderBellevilleRows();}
+}
 function renderBellevilleRows(){
  const s=getBellevilleSession();if(!s)return;
  const op=s.operations[belDirection],receipt=belDirection==='PZ';
+ const commentButton=bel('belVisitCommentOpen');commentButton.classList.toggle('hidden',!canBellevilleComment());
+ commentButton.textContent=String(op.comment||'').trim()?'✎ Edytuj komentarz':'+ Dodaj komentarz';
  bel('belFinishLabel').textContent=receipt?'Zakończ przyjęcie':'Zakończ wydanie';
  bel('bellevilleOperationRoute').textContent=s.route;
  bel('belPlanOpen').classList.toggle('hidden',receipt);
@@ -805,6 +822,10 @@ function continueBellevilleOther(){
 }
 async function confirmBellevilleFinish(){
  const draft=getBellevilleSession();if(!draft||belTestSaving)return;
+ for(const dir of ['PZ','WZ']){
+  const op=draft.operations[dir];
+  if(String(op.comment||'').trim()&&!op.modules.length&&!op.parts.length){bel('belFinishDialog').close();enterBellevilleOperation(dir);belAlert('Komentarz '+dir+' nie ma pozycji. Dodaj moduł lub część albo usuń komentarz.');return;}
+ }
  if(draft.loadingPlanId&&draft.loadingPlanId===belPlan?.id){
   const remaining=planProgress().filter(x=>x.remaining>0);
   if(remaining.length&&!await belMessage('Pozostało do wydania:\n'+remaining.map(x=>x.displayName+' – '+x.remaining+' szt.').join('\n'),true,{yes:'Potwierdzam – zakończ wydanie',no:'Wróć do wydawania'})){bel('belFinishDialog').close();enterBellevilleOperation('WZ');return;}
@@ -1448,6 +1469,9 @@ document.addEventListener('DOMContentLoaded', () => {
   bel('belEntryPart').addEventListener('keydown',e=>{if(e.key==='Enter')e.preventDefault();});
   bel('belEntryDialog').addEventListener('close',()=>{if(!bel('belEntryDialog').open){transportPartSelection=null;transportPartContext=null;}});
   bel('belEntryForm').addEventListener('submit',saveBellevilleEntry);
+  bel('belVisitCommentOpen').addEventListener('click',openBellevilleComment);
+  bel('belVisitCommentForm').addEventListener('submit',saveBellevilleComment);
+  bel('belVisitCommentDialog').addEventListener('close',()=>{if(!bel('belVisitCommentDialog').open)belCommentContext=null;});
   bel('belOperationFinish').addEventListener('click',finishBellevilleOperation);
   bel('belOther').addEventListener('click',continueBellevilleOther);
   bel('belFinalConfirm').addEventListener('click',confirmBellevilleFinish);

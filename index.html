@@ -14,7 +14,7 @@
   <link rel="apple-touch-icon" href="./icons/app-icon-192.png?v=8">
   <link rel="stylesheet" href="./css/app.css?v=8">
   <link rel="stylesheet" href="./css/warehouse.css?v=23">
-  <link rel="stylesheet" href="./css/theme-gpbs.css?v=47">
+  <link rel="stylesheet" href="./css/theme-gpbs.css?v=48">
   <style>
     .toast {
       top: 40%;
@@ -162,12 +162,12 @@
     #gpbsPolandWorkspace[hidden] { display: none !important; }
   </style>
   <script defer src="./js/gpbs-dialogs.js?v=1"></script>
-  <script type="module" src="./js/app.js?v=168"></script>
+  <script type="module" src="./js/app.js?v=169"></script>
   <script type="module" src="./js/offline.js"></script>
   <script type="module" src="./js/operation-flow.js?v=3"></script>
   <script type="module" src="./js/manual-part.js?v=2"></script>
   <script type="module" src="./js/auth.js?v=3"></script>
-  <script type="module" src="./js/admin-ui.js?v=64"></script>
+  <script type="module" src="./js/admin-ui.js?v=65"></script>
 </head>
 <body>
   <div class="app-shell">
@@ -379,6 +379,7 @@
           </div>
           <div id="belListHead" class="bel-list-head"></div>
           <div id="belRows" class="bel-rows" aria-live="polite"></div>
+          <button id="belVisitCommentOpen" class="btn btn-secondary hidden" type="button">+ Dodaj komentarz</button>
           <div class="bel-bottom"><button id="belManual" class="btn btn-secondary" type="button">Ręcznie</button><button id="belScan" class="btn gpbs-menu-btn" type="button"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5M7 9h10M7 12h10M7 15h7"/></svg><span>Skanuj moduł</span></button></div>
         </div>
         <form id="belSupplyForm" class="belleville-transport-form hidden">
@@ -480,6 +481,12 @@
               <input id="belEntryQty" class="quantity-input" type="number" inputmode="numeric" min="1" max="100000" step="1" required disabled autocomplete="off" enterkeyhint="done">
               <button class="btn gpbs-menu-btn" type="submit">Dodaj</button>
             </div>
+          </form>
+        </dialog>
+        <dialog id="belVisitCommentDialog" class="bel-dialog" aria-labelledby="belVisitCommentTitle">
+          <form id="belVisitCommentForm"><h3 id="belVisitCommentTitle">Komentarz</h3>
+            <textarea id="belVisitCommentText" class="text-input" rows="5" maxlength="10000" aria-label="Komentarz" placeholder="Dodatkowe informacje"></textarea>
+            <button type="submit" class="btn gpbs-menu-btn">Zapisz</button><button type="button" class="btn btn-ghost" data-bel-close="belVisitCommentDialog">Anuluj</button>
           </form>
         </dialog>
         <dialog id="belFinishDialog" class="bel-dialog">
