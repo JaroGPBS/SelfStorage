@@ -87,7 +87,7 @@ async function pdf(report){
  const {lib,fontkit,fontBytes}=await window.GPBSBellevilleCmrPdfDemo.pdfResources();
  const document=await lib.PDFDocument.create();document.registerFontkit(fontkit);
  const reg=await document.embedFont(fontBytes[0],{subset:true}),bold=await document.embedFont(fontBytes[1],{subset:true});
- const ink=lib.rgb(.1,.13,.17),gray=lib.rgb(.36,.39,.43),line=lib.rgb(.83,.85,.88),red=lib.rgb(.71,.14,.19),headerFill=lib.rgb(.95,.96,.97);
+ const ink=lib.rgb(.1,.13,.17),gray=lib.rgb(.36,.39,.43),line=lib.rgb(.79,.82,.86),red=lib.rgb(.71,.14,.19),headerFill=lib.rgb(.96,.97,.98),titleFill=lib.rgb(.87,.90,.93);
  const left=30,right=565,width=535,bottom=37,pad=5,rowSize=9.5,lineHeight=11.5,rowPadding=4;
  let page,y,continuation=null;
  const text=(v,x,at,size=10,font=reg,color=ink)=>page.drawText(String(v),{x,y:at,size,font,color});
@@ -112,84 +112,100 @@ async function pdf(report){
   y-=8;page.drawLine({start:{x:left,y},end:{x:right,y},color:line,thickness:.8});y-=17;
   if(continuation){
    const c=continuation;continuation=null;
-   paragraph(c.title+' (cd.)',11,bold);
-   tableHead(c.headers,c.widths);continuation=c;
+   tableTitle(c.title+' (cd.)',c.blockWidth);
+   if(c.headers)tableHead(c.headers,c.widths,c.headerSize);
+   continuation=c;
   }
  }
  function space(h){if(y-h<bottom)newPage();}
  function paragraph(value,size=10,font=reg,color=ink){
   for(const row of wrap(value,font,size,width)){space(size+3);text(row,left,y,size,font,color);y-=size+3;}
  }
- function heading(value){space(23);paragraph(value,14,bold);y-=2;}
  function rowLines(values,widths,font,size){
   return values.map((v,i)=>wrap(v,font,size,widths[i]-2*pad));
  }
- function rowHeight(values,widths,font=reg,size=rowSize){
-  return Math.max(...rowLines(values,widths,font,size).map(a=>a.length))*lineHeight+rowPadding;
+ function rowHeight(values,widths,font=reg,size=rowSize,leading=lineHeight,padding=rowPadding){
+  return Math.max(...rowLines(values,widths,font,size).map(a=>a.length))*leading+padding;
  }
- function tableRow(values,widths,{header=false,size=rowSize}={}){
-  const font=header?bold:reg,lines=rowLines(values,widths,font,size);
+ function tableRow(values,widths,{header=false,title=false,size=title?14:rowSize}={}){
+  const font=header||title?bold:reg,lines=rowLines(values,widths,font,size);
+  const leading=title?17:lineHeight,padding=title?7:rowPadding,baseline=title?16:10;
+  const fill=title?titleFill:header?headerFill:null;
   let offset=0,max=Math.max(...lines.map(a=>a.length));
+  // Avoid splitting normal multi-line cells between pages when they fit on a
+  // fresh continuation page; exceptionally long cells can still paginate.
+  const wholeHeight=max*leading+padding;
+  if(wholeHeight<=700&&y-bottom<wholeHeight)newPage();
   while(offset<max){
-   if(y-bottom<lineHeight+rowPadding)newPage();
-   const count=Math.min(max-offset,Math.floor((y-bottom-rowPadding)/lineHeight)),height=count*lineHeight+rowPadding;
+   if(y-bottom<leading+padding)newPage();
+   const count=Math.min(max-offset,Math.floor((y-bottom-padding)/leading)),height=count*leading+padding;
    let x=left;
    for(let i=0;i<values.length;i++){
-    page.drawRectangle({x,y:y-height,width:widths[i],height,borderWidth:.4,borderColor:line,...(header?{color:headerFill}:{})});
-    for(let j=0;j<count;j++)if(lines[i][offset+j])text(lines[i][offset+j],x+pad,y-10-j*lineHeight,size,font);
+    page.drawRectangle({x,y:y-height,width:widths[i],height,borderWidth:.4,borderColor:line,...(fill?{color:fill}:{})});
+    for(let j=0;j<count;j++)if(lines[i][offset+j])text(lines[i][offset+j],x+pad,y-baseline-j*leading,size,font);
     x+=widths[i];
    }
    y-=height;offset+=count;
   }
  }
  const tableHead=(values,widths,size=9)=>tableRow(values,widths,{header:true,size});
- // Keep the module table at the left margin, growing only for genuinely long
- // type/serial values. Typical serials remain a single selectable text run.
- function moduleWidths(items,statusWidth){
+ // A title is a merged cell spanning the entire table, not a separate paragraph.
+ const tableTitle=(value,blockWidth)=>tableRow([value],[blockWidth],{title:true});
+ const titleHeight=(value,blockWidth)=>rowHeight([value],[blockWidth],bold,14,17,7);
+ // Same compact column starts on every document. The last cell extends to
+ // the right-hand edge of the metadata table, forming one rectangular table
+ // without moving the status text away from the adjacent serial number.
+ function moduleWidths(items,statusWidth,fullWidth=false){
   const typeWidth=Math.min(150,Math.max(108,...items.map(m=>reg.widthOfTextAtSize(val(m.type),rowSize)+2*pad)));
   const serialWidth=Math.min(width-typeWidth-statusWidth,Math.max(145,...items.map(m=>reg.widthOfTextAtSize(val(m.serial),rowSize)+2*pad)));
-  return [typeWidth,serialWidth,statusWidth];
+  return [typeWidth,serialWidth,fullWidth?width-typeWidth-serialWidth:statusWidth];
  }
  newPage();
- paragraph('RAPORT RUCHÓW MAGAZYNOWYCH',16,bold);
+ text('RAPORT RUCHÓW MAGAZYNOWYCH',left,y,16,bold);
+ y-=12;
  const pz=report.documents.filter(d=>d.direction==='PZ'),wz=report.documents.filter(d=>d.direction==='WZ'),fixed=report.statusChanges.filter(c=>c.from==='NOK'&&c.to==='OK'),damaged=report.statusChanges.filter(c=>c.from==='OK'&&c.to==='NOK');
- const summary=[[pz,'PZ'],[wz,'WZ'],[fixed,'NOK → OK'],[damaged,'OK → NOK']].filter(([rows])=>rows.length).map(([rows,name])=>name+': '+rows.length);
- paragraph(summary.join('  |  '),10,bold);y-=6;
  for(const [docs,title] of [[pz,'PRZYJĘCIE ZEWNĘTRZNE'],[wz,'WYDANIE ZEWNĘTRZNE']]){
   for(const d of docs){
    const label=title+' — '+d.number;
-   const metaHeaders=['Przewoźnik','Kierowca','Samochód','Przyczepa/naczepa',d.direction==='PZ'?'Przyjął':'Wydał','Data','Trasa'];
-   const metaWidths=[85,90,64,80,78,65,73];
+   const metaHeaders=['Przewoźnik','Kierowca','Samochód','Naczepa / przycz.',d.direction==='PZ'?'Przyjął':'Wydał','Data','Trasa'];
+   const metaWidths=[85,90,64,80,87,65,64];
    const meta=[d.carrier,d.driver,d.truck,d.trailer,d.worker,dateText(d.date),d.route];
-   const widths=moduleWidths(d.modules,54),headers=['Typ maszyny','Numer seryjny','Status'];
+   const widths=moduleWidths(d.modules,54,true),headers=['Typ maszyny','Numer seryjny','Status'];
    const first=d.modules[0];
-   // Keep the document heading, single metadata table and first module together
-   // whenever they fit; long lists continue with their own repeated headings.
-   space(22+rowHeight(metaHeaders,metaWidths,bold,8.5)+rowHeight(meta,metaWidths)+5+(first?rowHeight(headers,widths,bold,9)+rowHeight([first.type,first.serial,first.status],widths):14));
-   heading(label);
+   space(titleHeight(label,width)+rowHeight(metaHeaders,metaWidths,bold,8.5)+rowHeight(meta,metaWidths)+(first?rowHeight(headers,widths,bold,9)+rowHeight([first.type,first.serial,first.status],widths):rowHeight(['Brak modułów.'],[width],reg,9)));
+   tableTitle(label,width);
    tableHead(metaHeaders,metaWidths,8.5);
+   continuation={title:label,blockWidth:width,headers:metaHeaders,widths:metaWidths,headerSize:8.5};
    tableRow(meta,metaWidths);
-   y-=4;
+   continuation=null;
    if(first){
+    // No gap: the module header immediately follows the transport data.
+    continuation={title:label,blockWidth:width};
     space(rowHeight(headers,widths,bold,9)+rowHeight([first.type,first.serial,first.status],widths));
+    continuation=null;
     tableHead(headers,widths);
-    continuation={title:label,headers,widths};
+    continuation={title:label,blockWidth:width,headers,widths};
     for(const m of d.modules)tableRow([m.type,m.serial,m.status],widths);
     continuation=null;
-   }else paragraph('Brak modułów.',9);
-   if(d.comment){space(23);y-=3;paragraph('Komentarz: '+d.comment,9);}
-   y-=11;
+   }else tableRow(['Brak modułów.'],[width],{size:9});
+   if(d.comment){
+    continuation={title:label,blockWidth:width};
+    tableRow(['Komentarz: '+d.comment],[width],{size:9});
+    continuation=null;
+   }
+   y-=12;
   }
  }
  for(const [changes,title] of [[fixed,'ZMIANY STATUSU: NOK → OK'],[damaged,'ZMIANY STATUSU: OK → NOK']]){
   if(!changes.length)continue;
   const widths=moduleWidths(changes,84),headers=['Typ maszyny','Numer seryjny','Zmiana statusu'];
-  space(22+rowHeight(headers,widths,bold,9)+rowHeight([changes[0].type,changes[0].serial,changes[0].from+' → '+changes[0].to],widths));
-  heading(title+' — '+changes.length);
+  const blockWidth=widths.reduce((sum,w)=>sum+w,0),label=title+' — '+changes.length;
+  space(titleHeight(label,blockWidth)+rowHeight(headers,widths,bold,9)+rowHeight([changes[0].type,changes[0].serial,changes[0].from+' → '+changes[0].to],widths));
+  tableTitle(label,blockWidth);
   tableHead(headers,widths);
-  continuation={title,headers,widths};
+  continuation={title:label,blockWidth,headers,widths};
   for(const c of changes)tableRow([c.type,c.serial,c.from+' → '+c.to],widths);
-  continuation=null;y-=11;
+  continuation=null;y-=12;
  }
  document.getPages().forEach((p,i)=>p.drawText((i+1)+' / '+document.getPageCount(),{x:535,y:21,size:8,font:reg,color:gray}));
  return document.save();
