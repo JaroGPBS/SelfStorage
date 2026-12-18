@@ -54,6 +54,29 @@ test('PDF generator includes only selected groups; paginates without drawing out
  const report=dailyReport([...rows(),visit(3,op([m('26/300')],[],'Zażółć gęślą jaźń'),op([m('26/200')]))],date);
  const d=report.documents[0];d.modules=Array.from({length:130},(_,i)=>m('26/TEST'+i));
  await context.window.GPBSBellevilleDaily.pdf({date,documents:[d],statusChanges:[]});
- assert.ok(pages.length>1);assert.ok(drawn.includes('26/TEST129'));assert.ok(drawn.includes('Zażółć gęślą jaźń'));
- assert.ok(drawn.includes('Adam Kowalski'));assert.ok(!drawn.some(x=>x.includes('WYDANIA')||x.includes('Części')||x.includes('ZMIANY STATUSU')));
+ assert.ok(pages.length>1);assert.ok(drawn.includes('26/TEST129'));assert.ok(drawn.includes('Komentarz: Zażółć gęślą jaźń'));
+ assert.ok(drawn.includes('Adam Kowalski'));assert.ok(!drawn.some(x=>x.includes('WYDANIE')||x.includes('Części')||x.includes('ZMIANY STATUSU')));
+});
+
+test('compact daily PDF: both document metadata rows, left-aligned serial table and no hour or week',async()=>{
+ const drawn=[],pages=[];
+ const font={widthOfTextAtSize:(s,size)=>s.length*size*.48};
+ const page=()=>({drawText:(s,o)=>{drawn.push({s,...o});assert.ok(o.x>=0&&o.y>=20&&o.y<=842&&o.x+font.widthOfTextAtSize(s,o.size)<=596);},drawLine:()=>{},drawRectangle:o=>{assert.ok(o.y>=0&&o.x+o.width<=596);}});
+ const lib={rgb:()=>({}),PDFDocument:{create:async()=>({registerFontkit(){},embedFont:async()=>font,addPage:()=>{const p=page();pages.push(p);return p;},getPages:()=>pages,getPageCount:()=>pages.length,save:async()=>new Uint8Array([37,80,68,70])})}};
+ const context={window:{GPBSBellevilleCmrPdfDemo:{pdfResources:async()=>({lib,fontkit:{},fontBytes:[[],[]]})}}};
+ vm.runInNewContext(readFileSync(new URL('../office/belleville-daily-report.js',import.meta.url),'utf8'),context);
+ const report=dailyReport([...rows(),visit(3,op([m('26/300','NOK')],[],'Zażółć'),op([m('26/200')])),ev(4,{kind:'MODULE_REPAIR_BATCH',serials:['26/100']})],date);
+ await context.window.GPBSBellevilleDaily.pdf(report);
+ assert.equal(pages.length,1);
+ const txt=drawn.map(v=>v.s);
+ assert.ok(txt.includes('PRZYJĘCIE ZEWNĘTRZNE — PZ-0001'));assert.ok(txt.includes('WYDANIE ZEWNĘTRZNE — WZ-0001'));
+ assert.ok(txt.includes('NOK → OK'));assert.ok(txt.includes('17.12.2026'));
+ assert.ok(!txt.some(v=>/godzina|tydzień|09:00/i.test(v)));
+ const firstAt=s=>drawn.find(v=>v.s===s);
+ const meta=['Transport','Adam Kowalski','AB123','CD456','Jan Żółć','FR-123'].map(firstAt);
+ assert.ok(meta.every(v=>v&&v.y===meta[0].y),'metadata values share one row');
+ const serial=firstAt('26/300'),type=firstAt('LQ'),status=drawn.find(v=>v.s==='NOK'&&v.y===serial.y);
+ assert.ok(type.x===35&&type.y===serial.y&&status.y===serial.y);
+ assert.ok(serial.x-type.x<=150&&status.x-serial.x<=170&&status.x<350,'module columns are compact, anchored left');
+ assert.ok(txt.includes('Komentarz: Zażółć'));
 });

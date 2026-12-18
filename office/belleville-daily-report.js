@@ -88,7 +88,8 @@ async function pdf(report){
  const document=await lib.PDFDocument.create();document.registerFontkit(fontkit);
  const reg=await document.embedFont(fontBytes[0],{subset:true}),bold=await document.embedFont(fontBytes[1],{subset:true});
  const ink=lib.rgb(.1,.13,.17),gray=lib.rgb(.36,.39,.43),line=lib.rgb(.83,.85,.88),red=lib.rgb(.71,.14,.19),headerFill=lib.rgb(.95,.96,.97);
- const left=42,right=553,width=511;let page,y,continuation=null;
+ const left=30,right=565,width=535,bottom=37,pad=5,rowSize=9.5,lineHeight=11.5,rowPadding=4;
+ let page,y,continuation=null;
  const text=(v,x,at,size=10,font=reg,color=ink)=>page.drawText(String(v),{x,y:at,size,font,color});
  function wrap(value,font,size,max){
   const out=[];
@@ -105,64 +106,92 @@ async function pdf(report){
   return out;
  }
  function newPage(){
-  page=document.addPage([595.28,841.89]);y=806;
+  page=document.addPage([595.28,841.89]);y=812;
   text('GPBS STORAGE / BELLEVILLE',left,y,10,bold,red);
   const stamp=dateText(report.date);text(stamp,right-bold.widthOfTextAtSize(stamp,10),y,10,bold,gray);
-  y-=10;page.drawLine({start:{x:left,y},end:{x:right,y},color:line,thickness:.8});y-=24;
-  if(continuation){const c=continuation;continuation=null;paragraph(c.title+' (cd.)',11,bold);tableHead(c.headers,c.widths);continuation=c;}
+  y-=8;page.drawLine({start:{x:left,y},end:{x:right,y},color:line,thickness:.8});y-=17;
+  if(continuation){
+   const c=continuation;continuation=null;
+   paragraph(c.title+' (cd.)',11,bold);
+   tableHead(c.headers,c.widths);continuation=c;
+  }
  }
- function space(h){if(y-h<45)newPage();}
+ function space(h){if(y-h<bottom)newPage();}
  function paragraph(value,size=10,font=reg,color=ink){
-  for(const row of wrap(value,font,size,width)){space(size+5);text(row,left,y,size,font,color);y-=size+5;}
+  for(const row of wrap(value,font,size,width)){space(size+3);text(row,left,y,size,font,color);y-=size+3;}
  }
- function heading(value){space(35);y-=7;paragraph(value,13,bold);y-=3;}
- function tableRow(values,widths,fonts=values.map(()=>reg),header=false){
-  const size=9,lines=values.map((v,i)=>wrap(v,fonts[i],size,widths[i]-12));
+ function heading(value){space(23);paragraph(value,14,bold);y-=2;}
+ function rowLines(values,widths,font,size){
+  return values.map((v,i)=>wrap(v,font,size,widths[i]-2*pad));
+ }
+ function rowHeight(values,widths,font=reg,size=rowSize){
+  return Math.max(...rowLines(values,widths,font,size).map(a=>a.length))*lineHeight+rowPadding;
+ }
+ function tableRow(values,widths,{header=false,size=rowSize}={}){
+  const font=header?bold:reg,lines=rowLines(values,widths,font,size);
   let offset=0,max=Math.max(...lines.map(a=>a.length));
   while(offset<max){
-   if(y<75)newPage();
-   const count=Math.min(max-offset,Math.max(1,Math.floor((y-53)/12))),height=count*12+8;
-   space(height);let x=left;
+   if(y-bottom<lineHeight+rowPadding)newPage();
+   const count=Math.min(max-offset,Math.floor((y-bottom-rowPadding)/lineHeight)),height=count*lineHeight+rowPadding;
+   let x=left;
    for(let i=0;i<values.length;i++){
-    page.drawRectangle({x,y:y-height+4,width:widths[i],height,borderWidth:.5,borderColor:line,...(header?{color:headerFill}:{})});
-    for(let j=0;j<count;j++)if(lines[i][offset+j])text(lines[i][offset+j],x+6,y-8-j*12,size,fonts[i]);
+    page.drawRectangle({x,y:y-height,width:widths[i],height,borderWidth:.4,borderColor:line,...(header?{color:headerFill}:{})});
+    for(let j=0;j<count;j++)if(lines[i][offset+j])text(lines[i][offset+j],x+pad,y-10-j*lineHeight,size,font);
     x+=widths[i];
    }
    y-=height;offset+=count;
   }
  }
- const tableHead=(values,widths)=>tableRow(values,widths,values.map(()=>bold),true);
+ const tableHead=(values,widths,size=9)=>tableRow(values,widths,{header:true,size});
+ // Keep the module table at the left margin, growing only for genuinely long
+ // type/serial values. Typical serials remain a single selectable text run.
+ function moduleWidths(items,statusWidth){
+  const typeWidth=Math.min(150,Math.max(108,...items.map(m=>reg.widthOfTextAtSize(val(m.type),rowSize)+2*pad)));
+  const serialWidth=Math.min(width-typeWidth-statusWidth,Math.max(145,...items.map(m=>reg.widthOfTextAtSize(val(m.serial),rowSize)+2*pad)));
+  return [typeWidth,serialWidth,statusWidth];
+ }
  newPage();
- paragraph('RAPORT RUCHÓW MAGAZYNOWYCH',18,bold);paragraph('Data: '+dateText(report.date),11);
+ paragraph('RAPORT RUCHÓW MAGAZYNOWYCH',16,bold);
  const pz=report.documents.filter(d=>d.direction==='PZ'),wz=report.documents.filter(d=>d.direction==='WZ'),fixed=report.statusChanges.filter(c=>c.from==='NOK'&&c.to==='OK'),damaged=report.statusChanges.filter(c=>c.from==='OK'&&c.to==='NOK');
  const summary=[[pz,'PZ'],[wz,'WZ'],[fixed,'NOK → OK'],[damaged,'OK → NOK']].filter(([rows])=>rows.length).map(([rows,name])=>name+': '+rows.length);
- paragraph(summary.join('  |  '),11,bold);
- for(const [docs,title] of [[pz,'PRZYJĘCIA (PZ)'],[wz,'WYDANIA (WZ)']]){
-  if(!docs.length)continue;
-  space(135);heading(title+' — '+docs.length+' dok.');
+ paragraph(summary.join('  |  '),10,bold);y-=6;
+ for(const [docs,title] of [[pz,'PRZYJĘCIE ZEWNĘTRZNE'],[wz,'WYDANIE ZEWNĘTRZNE']]){
   for(const d of docs){
-   space(125);heading(d.number+'  ·  '+d.modules.length+' mod.');
-   const fields=[['Trasa',d.route,'Data / godzina',[dateText(d.date),d.time].filter(Boolean).join(' ')],['Kierowca',d.driver,d.direction==='PZ'?'Przyjął':'Wydał',d.worker],['Przewoźnik',d.carrier,'Samochód',d.truck],['Przyczepa / naczepa',d.trailer,'Tydzień',d.week]];
-   for(const row of fields)tableRow(row,[96,158,92,165],[bold,reg,bold,reg]);
-   if(d.modules.length){
-    y-=6;const widths=[170,261,80],headers=['Typ modułu','Numer seryjny','Status'];space(50);tableHead(headers,widths);
-    continuation={title:d.number,headers,widths};
+   const label=title+' — '+d.number;
+   const metaHeaders=['Przewoźnik','Kierowca','Samochód','Przyczepa/naczepa',d.direction==='PZ'?'Przyjął':'Wydał','Data','Trasa'];
+   const metaWidths=[85,90,64,80,78,65,73];
+   const meta=[d.carrier,d.driver,d.truck,d.trailer,d.worker,dateText(d.date),d.route];
+   const widths=moduleWidths(d.modules,54),headers=['Typ maszyny','Numer seryjny','Status'];
+   const first=d.modules[0];
+   // Keep the document heading, single metadata table and first module together
+   // whenever they fit; long lists continue with their own repeated headings.
+   space(22+rowHeight(metaHeaders,metaWidths,bold,8.5)+rowHeight(meta,metaWidths)+5+(first?rowHeight(headers,widths,bold,9)+rowHeight([first.type,first.serial,first.status],widths):14));
+   heading(label);
+   tableHead(metaHeaders,metaWidths,8.5);
+   tableRow(meta,metaWidths);
+   y-=4;
+   if(first){
+    space(rowHeight(headers,widths,bold,9)+rowHeight([first.type,first.serial,first.status],widths));
+    tableHead(headers,widths);
+    continuation={title:label,headers,widths};
     for(const m of d.modules)tableRow([m.type,m.serial,m.status],widths);
     continuation=null;
-   }else{y-=6;paragraph('Brak modułów.');}
-   if(d.comment){space(30);y-=5;paragraph('Komentarz',10,bold);paragraph(d.comment);}
-   y-=8;
+   }else paragraph('Brak modułów.',9);
+   if(d.comment){space(23);y-=3;paragraph('Komentarz: '+d.comment,9);}
+   y-=11;
   }
  }
  for(const [changes,title] of [[fixed,'ZMIANY STATUSU: NOK → OK'],[damaged,'ZMIANY STATUSU: OK → NOK']]){
   if(!changes.length)continue;
-  space(80);heading(title+' — '+changes.length);
-  const widths=[150,172,111,78],headers=['Typ modułu','Numer seryjny','Zmiana statusu','Godzina'];tableHead(headers,widths);
+  const widths=moduleWidths(changes,84),headers=['Typ maszyny','Numer seryjny','Zmiana statusu'];
+  space(22+rowHeight(headers,widths,bold,9)+rowHeight([changes[0].type,changes[0].serial,changes[0].from+' → '+changes[0].to],widths));
+  heading(title+' — '+changes.length);
+  tableHead(headers,widths);
   continuation={title,headers,widths};
-  for(const c of changes)tableRow([c.type,c.serial,c.from+' → '+c.to,c.time],widths);
-  continuation=null;
+  for(const c of changes)tableRow([c.type,c.serial,c.from+' → '+c.to],widths);
+  continuation=null;y-=11;
  }
- document.getPages().forEach((p,i)=>p.drawText((i+1)+' / '+document.getPageCount(),{x:535,y:25,size:8,font:reg,color:gray}));
+ document.getPages().forEach((p,i)=>p.drawText((i+1)+' / '+document.getPageCount(),{x:535,y:21,size:8,font:reg,color:gray}));
  return document.save();
 }
 window.GPBSBellevilleDaily={render,pdf};
