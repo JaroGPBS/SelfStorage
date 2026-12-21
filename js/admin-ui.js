@@ -445,9 +445,29 @@ function saveBellevilleComment(event){
  s.operations[ctx.direction].comment=bel('belVisitCommentText').value.trim();
  if(saveBellevilleSession(s)){bel('belVisitCommentDialog').close();renderBellevilleRows();}
 }
+const receiptToday=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Paris',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+function renderReceiptDate(s){
+ const field=bel('belReceiptField'),input=bel('belReceiptDate');
+ const show=belDirection==='PZ'&&normalizeRoleLabel(loadState()?.team?.rola)==='ADMIN'&&canBellevilleOperation('PZ');
+ field.classList.toggle('hidden',!show);input.disabled=!show;
+ if(show){input.max=receiptToday();input.value=s.operations.PZ.receiptDate||input.max;}
+}
+function changeReceiptDate(){
+ const s=getBellevilleSession(),input=bel('belReceiptDate');
+ if(!s||belDirection!=='PZ'||normalizeRoleLabel(loadState()?.team?.rola)!=='ADMIN'||belTestSaving)return;
+ input.max=receiptToday();
+ if(!input.checkValidity()){renderReceiptDate(s);belAlert('Wybierz prawidłową datę przyjęcia, najpóźniej dzisiaj.');return;}
+ s.operations.PZ.receiptDate=input.value;
+ if(!saveBellevilleSession(s))renderReceiptDate(getBellevilleSession());
+}
+function receiptSummary(s){
+ const p=s.operations.PZ;
+ return p.receiptDate&&(p.modules.length||p.parts.length)?'Data przyjęcia: '+p.receiptDate.split('-').reverse().join('.'):'';
+}
 function renderBellevilleRows(){
  const s=getBellevilleSession();if(!s)return;
  const op=s.operations[belDirection],receipt=belDirection==='PZ';
+ renderReceiptDate(s);
  const commentButton=bel('belVisitCommentOpen');commentButton.classList.toggle('hidden',!canBellevilleComment());
  commentButton.textContent=String(op.comment||'').trim()?'✎ Edytuj komentarz':'+ Dodaj komentarz';
  bel('belFinishLabel').textContent=receipt?'Zakończ przyjęcie':'Zakończ wydanie';
@@ -757,8 +777,8 @@ function finishBellevilleOperation(){
  const s=getBellevilleSession();if(!s||!canBellevilleOperation(belDirection))return;
  const receipt=belDirection==='PZ',op=s.operations[belDirection],other=receipt?'WZ':'PZ';
  bel('belFinishTitle').textContent=receipt?'Zakończenie przyjęcia':'Zakończenie wydania';
- bel('belFinishSummary').textContent='';
- bel('belFinishSummary').classList.add('hidden');
+ bel('belFinishSummary').textContent=receiptSummary(s);
+ bel('belFinishSummary').classList.toggle('hidden',!receiptSummary(s));
  const offer=canBellevilleOperation(other)&&!s.operations[other].done;
  bel('belFinishQuestion').textContent=offer?(receipt?'Czy będziesz jeszcze wydawał moduły lub części na tę trasę?':'Czy będziesz jeszcze przyjmować moduły lub części z tej trasy?'):'Zakończyć wizytę?';
  bel('belOther').classList.toggle('hidden',!offer);bel('belOther').textContent=receipt?'Przejdź do wydania':'Przejdź do przyjęcia';
@@ -815,7 +835,7 @@ function finishBellevilleSession(){
  const s=getBellevilleSession();if(!s)return;
  bel('belFinishTitle').textContent='Zakończenie wizyty';
  bel('belFinishSummary').classList.remove('hidden');
- bel('belFinishSummary').textContent='Przyjęcie: '+s.operations.PZ.modules.length+' mod. / '+s.operations.PZ.parts.length+' poz. • Wydanie: '+s.operations.WZ.modules.length+' mod. / '+s.operations.WZ.parts.length+' poz.';
+ bel('belFinishSummary').textContent=(receiptSummary(s)?receiptSummary(s)+' • ':'')+'Przyjęcie: '+s.operations.PZ.modules.length+' mod. / '+s.operations.PZ.parts.length+' poz. • Wydanie: '+s.operations.WZ.modules.length+' mod. / '+s.operations.WZ.parts.length+' poz.';
  bel('belFinishQuestion').textContent='Czy zakończyć tę wizytę?';
  bel('belOther').classList.add('hidden');bel('belFinishExplain').textContent='Dane zostaną zapisane w Office, a stany magazynowe zaktualizowane.';
  bel('belFinishDialog').dataset.from='visit';bel('belFinishDialog').showModal();
@@ -1476,6 +1496,7 @@ document.addEventListener('DOMContentLoaded', () => {
   bel('belVisitCommentOpen').addEventListener('click',openBellevilleComment);
   bel('belVisitCommentForm').addEventListener('submit',saveBellevilleComment);
   bel('belVisitCommentDialog').addEventListener('close',()=>{if(!bel('belVisitCommentDialog').open)belCommentContext=null;});
+  bel('belReceiptDate').addEventListener('change',changeReceiptDate);
   bel('belOperationFinish').addEventListener('click',finishBellevilleOperation);
   bel('belOther').addEventListener('click',continueBellevilleOther);
   bel('belFinalConfirm').addEventListener('click',confirmBellevilleFinish);

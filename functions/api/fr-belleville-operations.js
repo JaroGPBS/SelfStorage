@@ -61,14 +61,16 @@ async function read(db){
 function fullWorkerName(profile){
  return [profile?.first_name,profile?.last_name].map(v=>String(v||'').trim()).filter(Boolean).join(' ');
 }
+function receiptWeek(date){
+ const d=new Date(date+'T00:00:00Z');d.setUTCDate(d.getUTCDate()+4-(d.getUTCDay()||7));
+ return Math.ceil(((d-Date.UTC(d.getUTCFullYear(),0,1))/86400000+1)/7);
+}
 async function meta(db,user){
  const profile=await db.prepare('SELECT first_name,last_name FROM user_private_profiles WHERE user_id=?').bind(user.id).first();
  const name=fullWorkerName(profile);
  const now=new Date(),date=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Paris',year:'numeric',month:'2-digit',day:'2-digit'}).format(now);
  const time=new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/Paris',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(now);
- const d=new Date(date+'T00:00:00Z');d.setUTCDate(d.getUTCDate()+4-(d.getUTCDay()||7));
- const week=Math.ceil(((d-Date.UTC(d.getUTCFullYear(),0,1))/86400000+1)/7);
- return {date,time,week,recordedAt:now.getTime(),worker:name||user.nickname||'—',workerNameRecorded:Boolean(name)};
+ return {date,time,week:receiptWeek(date),recordedAt:now.getTime(),worker:name||user.nickname||'—',workerNameRecorded:Boolean(name)};
 }
 async function partResolver(db,allowZero=false){
  const rows=(await db.prepare('SELECT id,name,part_number,sap_number FROM parts').all()).results||[];
@@ -98,6 +100,14 @@ async function normalize(db,user,kind,d,catalogue){
    if(comment&&!owner(user))throw Error('Brak uprawnień do komentarza PZ/WZ.');
    if(comment&&!ms.length&&!ps.length)throw Error('Komentarz '+dir+' wymaga przynajmniej jednej pozycji.');
    operations[dir]={modules:ms,parts:ps,comment};
+   if(op?.receiptDate!==undefined){
+    if(dir!=='PZ'||user.role!=='ADMIN')throw Error('Tylko administrator może zmienić datę PZ.');
+    const date=op.receiptDate;
+    if(typeof date!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(date)||date<'1970-01-01'||date>m.date||
+       !Number.isFinite(Date.parse(date))||new Date(date).toISOString().slice(0,10)!==date)
+     throw Error('Nieprawidłowa lub przyszła data przyjęcia.');
+    if(date<m.date&&(ms.length||ps.length))Object.assign(operations.PZ,{receiptDate:date,receiptWeek:receiptWeek(date)});
+   }
   }
   if(!Object.values(operations).some(x=>x.modules.length||x.parts.length))throw Error('Brak pozycji do zapisania.');
   return {...m,kind,route:str(d.route,100,true),plate:str(d.plate,80,true),carrier:str(d.carrier,200),driver:str(d.driver,150),trailer:str(d.trailer,80),loadingPlanId:str(d.loadingPlanId,100),operations};
