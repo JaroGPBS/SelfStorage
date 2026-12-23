@@ -112,6 +112,8 @@ export async function onRequestGet({request,env}){
       let locationPlan;
       try{locationPlan=readCheckedLocationPlan(route.locationPlanJson,lines);}
       catch{return send('Niezgodność danych trasy '+route.routeNumber+'. Nie można jej potwierdzić. Skontaktuj się z biurem.',409,'ROUTE_DATA_INCONSISTENT');}
+      if(locationPlan?.pickups)locationPlan.pickups=locationPlan.pickups.map(
+        ({position,received,at,comment})=>({position,received,at,comment}));
       const crewComments=await getPlRouteCrewNotes(env.DB,id);
       const pickup=await plRouteTableExists(env.DB,'pl_route_pickups')
         ?await env.DB.prepare('SELECT confirmed_at AS confirmedAt FROM pl_route_pickups WHERE route_id=?')
@@ -197,6 +199,12 @@ export async function onRequestPost({request,env}){
       await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(body))))
       ).map(x=>x.toString(16).padStart(2,'0')).join('')}:null;
     if(Number(route.revision)!==revision){
+      if(!reportAction&&submission&&route.locationPlanJson){
+        const prior=JSON.parse(route.locationPlanJson).pickups?.find(p=>
+          p.actorId===auth.user.id&&p.submission?.id===operationId&&p.submission.hash===submission.hash);
+        if(prior)return workerJson({ok:true,id,status:route.status,operationId,
+          partial:route.status==='AWAITING_CONFIRMATION',discrepancy:Number(route.discrepancyCount)>0});
+      }
       // A lost response must not turn a committed operation into an unsent one.
       // Receipts live in the existing immutable pickup/report snapshot; no extra writes.
       const table=reportAction?'pl_route_reports':'pl_route_pickups';
@@ -218,32 +226,69 @@ export async function onRequestPost({request,env}){
     if(reportAction&&!canFinishOnRouteDate(route.routeDate))
       return send('Nie można zakończyć trasy przed datą wydania części: '+route.routeDate+'.',409,'ROUTE_DATE_NOT_REACHED');
     const current=await fetchLines(env.DB,id);
-    if(!current.length||current.length!==values.size||
-      current.some(x=>!values.has(x.position)))
+    if(!current.length||((reportAction||!route.locationPlanJson)&&
+      (current.length!==values.size||current.some(x=>!values.has(x.position)))))
       return send('Lista części została zmieniona. Otwórz ją ponownie.',409,'ROUTE_CHANGED');
     if(!reportAction){
-      try{readCheckedLocationPlan(route.locationPlanJson,current);}
+      let plan;
+      try{plan=readCheckedLocationPlan(route.locationPlanJson,current);}
       catch{return send('Niezgodność planu lokalizacji i listy części. Skontaktuj się z biurem.',409,'ROUTE_DATA_INCONSISTENT');}
       if(route.status!=='AWAITING_CONFIRMATION'||
         current.some(x=>x.confirmedQuantity!=null||x.returnedQuantity!=null))
         return send('Odbiór tej trasy został już potwierdzony.',409,'ROUTE_CHANGED');
+      const token=crypto.randomUUID();
+      let pickupComment=comment;
+      if(plan){
+        const groups=plan.locations.filter(g=>g.parts.length);
+        const group=groups.find(g=>Number(g.position)===body.locationPosition);
+        plan.pickups??=[];
+        if(!group||plan.pickups.some(p=>p.position===body.locationPosition)||
+          values.size!==group.parts.length||group.parts.some(p=>!values.has(Number(p.linePosition))))
+          return send('Wybierz jedną niepotwierdzoną lokalizację i sprawdź jej części.',409,'ROUTE_CHANGED');
+        plan.pickups.push({position:body.locationPosition,at:new Date().toISOString(),
+          actorId:auth.user.id,actor:auth.symbol,submission,comment,received:Object.fromEntries(values)});
+        // An aggregate part can occur at several stops. Leave settlement lines untouched until the last receipt.
+        values.clear();
+        const notes=[];
+        for(const receipt of plan.pickups){
+          const stop=groups.find(g=>Number(g.position)===receipt.position);
+          if(receipt.comment)notes.push((receipt.position?stop.locationCode||'Lokalizacja '+receipt.position:'Części dodatkowe')+': '+receipt.comment);
+          for(const part of stop.parts){
+            const pos=Number(part.linePosition),total=(values.get(pos)||0)+receipt.received[pos];
+            if(!int(total))return send('Suma odebranych części przekracza limit.',400);
+            values.set(pos,total);
+          }
+        }
+        pickupComment=notes.join('\n');
+        if(plan.pickups.length<groups.length){
+          const result=await env.DB.prepare(
+            "UPDATE pl_routes SET location_plan_json=?,edit_revision=edit_revision+1,edit_token=? "+
+            "WHERE id=? AND UPPER(TRIM(crew_symbol))=? AND status='AWAITING_CONFIRMATION' AND edit_revision=? "+
+            "AND NOT EXISTS (SELECT 1 FROM pl_route_lines l WHERE l.route_id=pl_routes.id "+
+            "AND (l.confirmed_quantity IS NOT NULL OR l.returned_quantity IS NOT NULL))"
+          ).bind(JSON.stringify(plan),token,id,auth.symbol,revision).run();
+          if(result.meta?.changes!==1)return send('Odśwież trasę.',409,'ROUTE_CHANGED');
+          const receipt=plan.pickups.at(-1);
+          return workerJson({ok:true,id,status:route.status,partial:true,operationId,
+            receipt:{position:receipt.position,at:receipt.at,received:receipt.received,comment}});
+        }
+      }else if(body.locationPosition!==undefined)return send('Zmieniono plan trasy.',409,'ROUTE_CHANGED');
       const discrepancy=current.some(x=>values.get(x.position)!==Number(x.quantity));
       const status=discrepancy?'REVIEW_REQUIRED':'CONFIRMED';
-      const token=crypto.randomUUID();
       const snapshot=current.map(x=>({
         position:x.position,partName:x.partName,partCode:x.partCode,
         issued:Number(x.quantity),received:values.get(x.position)
       }));
       if(submission)snapshot[0]._submission=submission;
       await ensurePickupTable(env.DB);
-      if(comment)await ensurePlCrewRouteSchema(env.DB);
+      if(pickupComment)await ensurePlCrewRouteSchema(env.DB);
       const steps=[env.DB.prepare(
-        'UPDATE pl_routes SET status=?,edit_revision=edit_revision+1,edit_token=? '+
+        'UPDATE pl_routes SET '+(plan?'location_plan_json=?,':'')+'status=?,edit_revision=edit_revision+1,edit_token=? '+
         'WHERE id=? AND UPPER(TRIM(crew_symbol))=? '+
         "AND status='AWAITING_CONFIRMATION' AND edit_revision=? "+
         'AND NOT EXISTS(SELECT 1 FROM pl_route_lines l WHERE l.route_id=pl_routes.id '+
         'AND (l.confirmed_quantity IS NOT NULL OR l.returned_quantity IS NOT NULL))'
-      ).bind(status,token,id,auth.symbol,revision)];
+      ).bind(...(plan?[JSON.stringify(plan)]:[]),status,token,id,auth.symbol,revision)];
       for(const x of snapshot){
         steps.push(env.DB.prepare(
           'UPDATE pl_route_lines SET confirmed_quantity=? WHERE route_id=? '+
@@ -254,10 +299,10 @@ export async function onRequestPost({request,env}){
         'INSERT INTO pl_route_pickups(route_id,actor_id,details_json) '+
         'SELECT ?,?,? WHERE EXISTS ('+condition+')'
       ).bind(id,auth.user.id,JSON.stringify(snapshot),id,auth.symbol,status,revision+1,token));
-      if(comment)steps.push(env.DB.prepare(
+      if(pickupComment)steps.push(env.DB.prepare(
         "INSERT INTO pl_route_crew_notes(route_id,stage,actor_id,comment) "+
         "SELECT ?,'PICKUP',?,? WHERE EXISTS ("+condition+")"
-      ).bind(id,auth.user.id,comment,id,auth.symbol,status,revision+1,token));
+      ).bind(id,auth.user.id,pickupComment,id,auth.symbol,status,revision+1,token));
       const result=await env.DB.batch(steps);
       if(Number(result[0]?.meta?.changes||0)!==1)
         return send('Trasa została zmieniona przed zapisem. Sprawdź aktualne dane.',409,'ROUTE_CHANGED');

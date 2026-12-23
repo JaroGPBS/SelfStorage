@@ -62,7 +62,7 @@
     const existing=pendingFor(body.id);
     if(existing)return existing;
     const entry={userId:String(user.id),route:data.route,body:{...body,operationId:crypto.randomUUID()},
-      draftKey,parts:data.lines.map(x=>({position:x.position,name:x.partName||x.partCode||'Część'}))};
+      pickupLabel:data.pickupLabel,draftKey,parts:data.lines.map(x=>({position:x.position,name:x.partName||x.partCode||'Część'}))};
     const key=outboxPrefix()+body.id;
     localStorage.setItem(key,JSON.stringify(entry));
     if(pendingFor(body.id)?.body.operationId!==entry.body.operationId)
@@ -92,6 +92,7 @@
     title.textContent='Trasa '+entry.route.routeNumber;
     routeMeta.textContent=dateLabel(entry.route.routeDate)+' · Oczekuje na wysłanie';
     summary.replaceChildren();comments.replaceChildren();
+    if(entry.pickupLabel)summary.append(el('strong','',entry.pickupLabel));
     const names=new Map(entry.parts.map(x=>[x.position,x.name]));
     for(const line of entry.body.lines){
       const row=el('div','crew-route-summary-row');
@@ -109,6 +110,7 @@
   async function sendSavedSubmission(entry){
     if(busy||!user||String(user.id)!==entry.userId)return;
     const account=user;
+    const before=current;
     busy=true;showPending(entry,'Wysyłanie danych…');
     try{
       const result=await request('POST',path,entry.body);
@@ -116,6 +118,17 @@
         throw Error('Serwer nie potwierdził tej operacji.');
       if(user?.id!==account.id)return;
       forgetSubmission(entry);
+      if(result.partial){
+        busy=false;
+        if(before?.route.id===entry.body.id&&result.receipt&&before.route.revision===entry.body.revision){
+          current=before;
+          current.route.revision++;
+          (current.locationPlan.pickups??=[]).push(result.receipt);
+          routeMeta.textContent=dateLabel(current.route.routeDate)+' · '+statusLabel(current.route);
+          error();renderTile();showPickup(current);
+        }else await openDetail(entry.body.id,'action');
+        return;
+      }
       const route=entry.route;
       if(entry.body.action==='confirmPickup'){
         const existing=active.find(r=>r.id===route.id);
@@ -130,6 +143,15 @@
     }catch(e){
       if(user?.id===account.id){
         busy=false;showPending(entry,pendingMessage(e));renderTile();
+        if(entry.body.action==='confirmPickup'&&e.code==='ROUTE_CHANGED'){
+          const reopen=el('button','btn btn-outline','Otwórz aktualną trasę');
+          reopen.type='button';
+          reopen.onclick=async()=>{
+            if(busy||!window.confirm('Odrzucić niewysłane ilości i pobrać aktualny stan odbiorów?'))return;
+            forgetSubmission(entry);renderTile();await openDetail(entry.body.id,'action');
+          };
+          comments.append(reopen);
+        }
       }
     }finally{
       busy=false;
@@ -353,38 +375,46 @@
     wrapper.append(minus,number,plus,input);update(initial);
     return wrapper;
   }
-  function pickupLocationPreview(data){
-    const groups=data.locationPlan?.locations;
-    if(!Array.isArray(groups)||!groups.length)return null;
-    const byPosition=new Map((data.lines||[]).map(line=>[Number(line.position),line]));
-    const preview=el('details','crew-pickup-location-preview');
-    preview.append(el('summary','','Podgląd części według lokalizacji'));
-    const body=el('div','crew-pickup-location-list');
-    const sorted=[...groups].sort((a,b)=>(Number(a.position)||Infinity)-(Number(b.position)||Infinity));
-    for(const group of sorted){
-      const section=el('section','crew-pickup-location');
-      section.append(el('strong','',Number(group.position)===0?'Części dodatkowe':group.locationCode||('Lokalizacja '+group.position)));
-      for(const part of Array.isArray(group.parts)?group.parts:[]){
-        const line=byPosition.get(Number(part.linePosition));
-        const row=el('div','crew-pickup-location-part');
-        row.append(el('span','',line?.partName||line?.partCode||('Pozycja '+part.linePosition)),el('b','',part.quantity));
-        section.append(row);
-      }
-      body.append(section);
-    }
-    preview.append(body);return preview;
-  }
-  function showPickup(data,{preserved=new Map(),comment='',notice=''}={}){
+  function showPickup(data,{group=null,preserved=new Map(),comment='',notice=''}={}){
     routeScreen.classList.remove('is-report');routeMeta.hidden=false;
-    pickupLines.replaceChildren();
-    pickupComment.value=comment;
-    if(notice){
-      const info=el('div','crew-pickup-update-notice',notice);
-      info.setAttribute('role','status');pickupLines.append(info);
+    pickupLines.replaceChildren();pickupComment.value=comment;
+    pickupForm.hidden=false;reportForm.hidden=true;readOnly.hidden=true;
+    const groups=(data.locationPlan?.locations||[]).filter(g=>g.parts.length)
+      .sort((a,b)=>(Number(a.position)||Infinity)-(Number(b.position)||Infinity));
+    const choosing=groups.length>0&&!group;
+    pickupButton.hidden=pickupButton.disabled=pickupComment.hidden=choosing;
+    for(const label of pickupComment.labels||[])label.hidden=choosing;
+    const labelOf=g=>Number(g.position)===0?'Części dodatkowe':'Lokalizacja '+g.position+' · '+g.locationCode;
+    data.pickupLabel=group?labelOf(group):undefined;
+    data.locationPosition=group?Number(group.position):undefined;
+    data.pickupLines=[];
+    if(choosing){
+      const receipts=new Map((data.locationPlan.pickups||[]).map(r=>[r.position,r]));
+      pickupLines.append(el('strong','crew-location-progress','Potwierdzono '+receipts.size+' z '+groups.length+' etapów'));
+      for(const stop of groups){
+        const done=receipts.get(Number(stop.position));
+        const button=el('button','crew-location-head');
+        button.append(el('span','crew-location-mark'+(done?' done':''),done?'✓':'○'),
+          el('strong','',labelOf(stop)),el('span','crew-location-chevron',done?'Odebrano':'›'));
+        button.type='button';button.disabled=!!done;
+        button.onclick=()=>{if(!busy&&current===data)showPickup(data,{group:stop});};
+        const card=el('div','crew-location-card');
+        card.append(button);pickupLines.append(card);
+      }
+      return;
     }
-    const preview=pickupLocationPreview(data);
-    if(preview)pickupLines.append(preview);
-    for(const line of data.lines||[]){
+    let lines=data.lines;
+    if(group){
+      const back=el('button','btn btn-outline','‹ Wszystkie etapy');
+      back.type='button';back.onclick=()=>showPickup(data);
+      pickupLines.append(back,el('strong','',labelOf(group)));
+      const byPosition=new Map(data.lines.map(l=>[Number(l.position),l]));
+      lines=group.parts.map(p=>({...byPosition.get(Number(p.linePosition)),quantity:Number(p.quantity)}));
+    }
+    data.pickupLines=lines;
+    pickupButton.textContent=group?'Potwierdź ten odbiór':'Potwierdź odbiór części';
+    if(notice)pickupLines.append(el('div','crew-pickup-update-notice',notice));
+    for(const line of lines){
       const row=el('div','crew-pickup-line is-compact');
       row.append(el('strong','crew-pickup-name',line.partName||line.partCode||'Część'),pickupStepper(line,preserved.get(Number(line.position))));
       pickupLines.append(row);
@@ -845,13 +875,13 @@
     if(busy||!current?.route?.pendingPickup||!user)return;
     const fields=[...pickupLines.querySelectorAll('[data-field]')];
     const lines=payload(fields);
-    if(!lines||lines.length!==current.lines.length){
+    if(!lines?.length||lines.length!==current.pickupLines.length){
       error('Wpisz prawidłowe ilości odebranych części.');return;
     }
     const before=current,comment=pickupComment.value.trim();
     try{
       const entry=storeSubmission(before,{action:'confirmPickup',id:before.route.id,
-        revision:before.route.revision,lines,comment});
+        revision:before.route.revision,locationPosition:before.locationPosition,lines,comment});
       renderTile();
       await sendSavedSubmission(entry);
     }catch(e){error('Nie udało się zapisać danych w pamięci telefonu. Nie wysłano operacji. '+e.message);}

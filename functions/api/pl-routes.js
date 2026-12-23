@@ -478,7 +478,9 @@ export async function onRequestGet({request,env}){
       route.canApproveReturns=route.status==='COMPLETED'&&positiveReturns.some(line=>
         !isTychyReturn(line.returnLocation)&&!returnApprovalMatches(line,approvalsByPosition.get(Number(line.position))))&&
         ['KOORDYNATOR','ADMIN'].includes(auth.user.role);
-      route.canEdit=canEditRoute(route.status,lines);
+      route.canEdit=!locationPlan?.pickups?.length&&canEditRoute(route.status,lines);
+      if(locationPlan?.pickups)locationPlan.pickups=locationPlan.pickups.map(
+        ({position,received,at,actor,comment})=>({position,received,at,actor,comment}));
       const crewComments=await getPlRouteCrewNotes(env.DB,id);
       return workerJson({ok:true,route,lines,locationPlan,locationUsage,documents,audit:history,
         crewComments,crewActivity,returnApprovals,tychReceipts,storageReady:true});
@@ -489,12 +491,16 @@ export async function onRequestGet({request,env}){
     const hasConfirmations=columns.has('confirmed_quantity');
     const blockedExpression=ROUTE_SETTLEMENT_COLUMNS.filter(col=>columns.has(col))
       .map(col=>'l.'+col+' IS NOT NULL').join(' OR ');
+    const hasPlan=await hasLocationPlanColumn(env.DB);
+    const pickupCount=hasPlan?"COALESCE(json_array_length(r.location_plan_json,'$.pickups'),0)":'0';
+    const groupCount=hasPlan?"COALESCE(json_array_length(r.location_plan_json,'$.locations'),0)":'0';
     const editableSql='CASE WHEN r.status=\'AWAITING_CONFIRMATION\' '+
       (blockedExpression
         ?'AND COALESCE(SUM(CASE WHEN '+blockedExpression+
           ' THEN 1 ELSE 0 END),0)=0 '
         :'')+
-      'THEN 1 ELSE 0 END AS canEdit,';
+      'AND '+pickupCount+'=0 THEN 1 ELSE 0 END AS canEdit,'+
+      pickupCount+' AS pickupCount,'+groupCount+' AS groupCount,';
     const notVerified=columns.has('verified_quantity')
       ?'l.verified_quantity IS NULL AND ':'';
     const mismatch=hasConfirmations

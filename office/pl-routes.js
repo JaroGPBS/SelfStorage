@@ -1249,6 +1249,8 @@
     return Number.isNaN(date.getTime())?'—':isoWeekNumber(date);
   }
   function statusInfo(route){
+    if(route.status==='AWAITING_CONFIRMATION'&&Number(route.groupCount)>0)
+      return {label:'Odbiór '+route.pickupCount+' z '+route.groupCount+' etapów',className:'is-pending'};
     if(route.status==='COMPLETED'&&Number(route.pendingReturnApprovals)>0)
       return {label:'Do rozliczenia zwrotów',className:'is-pending'};
     const discrepancy=Number(route.discrepancyCount)>0||
@@ -1831,22 +1833,33 @@
     const plannedLocations=result.locationPlan?.locations||[];
     const usageByLocation=new Map((result.locationUsage||[]).map(g=>[Number(g.position),new Map(g.parts.map(p=>[Number(p.linePosition),Number(p.quantity)]))]));
     const hasLocationUsage=usageByLocation.size>0;
+    const pickups=new Map((result.locationPlan?.pickups||[]).map(r=>[r.position,r]));
+    const showPickup=pickups.size>0||route.status==='AWAITING_CONFIRMATION';
     const locationCols=hasLocationUsage?5:4;
     const locationMarkup=plannedLocations.length
       ?'<section class="pl-route-detail-location-plan" aria-label="Części według lokalizacji">'+
         '<table class="pl-route-location-detail-table"><thead><tr>'+
-        '<th>#</th><th>Indeks</th><th>Nazwa części</th><th>Wydano</th>'+(hasLocationUsage?'<th>Zużyto</th>':'')+'</tr></thead><tbody>'+
+        '<th>#</th><th>Indeks</th><th>Nazwa części</th><th>'+(showPickup?'Odb./wyd.':'Wydano')+'</th>'+(hasLocationUsage?'<th>Zużyto</th>':'')+'</tr></thead><tbody>'+
         [...plannedLocations].sort((a,b)=>(Number(a.position)||Infinity)-(Number(b.position)||Infinity)).map(group=>
           '<tr class="pl-route-detail-location-heading"><th colspan="'+locationCols+'" scope="rowgroup">'+
           html(Number(group.position)===0?'Części dodatkowe':'Lokalizacja '+group.position+' – '+group.locationCode)+
+          (showPickup?(()=>{
+            const receipt=pickups.get(Number(group.position));
+            return receipt?' · ✓ '+html(receipt.actor)+' · '+html(auditTime(receipt.at))+
+              (receipt.comment?'<br><span style="white-space:normal;overflow-wrap:anywhere">'+html(receipt.comment)+'</span>':''):' · Oczekuje';
+          })():'')+
           '</th></tr>'+(()=>{
+            const receipt=pickups.get(Number(group.position));
             const used=usageByLocation.get(Number(group.position));
             const items=[...group.parts];
             if(used)for(const [pos,q] of used)if(q>0&&!items.some(x=>Number(x.linePosition)===pos))items.push({linePosition:pos,quantity:0});
             return items.map((item,index)=>{
               const part=partByPosition.get(Number(item.linePosition));
               return '<tr><td>'+html(index+1)+'</td><td>'+html(part?.partCode||'—')+'</td>'+
-                '<td>'+html(part?.partName||'Pozycja '+item.linePosition)+'</td><td>'+html(item.quantity)+'</td>'+
+                '<td>'+html(part?.partName||'Pozycja '+item.linePosition)+'</td><td>'+(showPickup?(receipt?
+                  (Number(receipt.received[item.linePosition]??0)!==Number(item.quantity)?
+                    '<strong style="color:#b42318">⚠ '+html(receipt.received[item.linePosition]??0)+'</strong>':
+                    html(receipt.received[item.linePosition]??0)):'—')+'/':'')+html(item.quantity)+'</td>'+
                 (hasLocationUsage?'<td>'+html(used?(used.get(Number(item.linePosition))||0):'—')+'</td>':'')+'</tr>';
             }).join('');
           })()
