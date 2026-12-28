@@ -97,7 +97,8 @@
     for(const line of entry.body.lines){
       const row=el('div','crew-route-summary-row');
       row.append(el('strong','',names.get(line.position)||'Pozycja '+line.position));
-      const info=entry.body.action==='confirmPickup'?'Odebrano: '+line.quantity:
+      const info=entry.body.action==='confirmUsage'?'Wykorzystano: '+line.quantity:
+        entry.body.action==='confirmPickup'?'Odebrano: '+line.quantity:
         'Zużyto: '+line.used+' · Zwrócono: '+line.returned+(line.returnLocation?' · '+line.returnLocation:'');
       row.append(el('span','',info));summary.append(row);
     }
@@ -118,14 +119,25 @@
         throw Error('Serwer nie potwierdził tej operacji.');
       if(user?.id!==account.id)return;
       forgetSubmission(entry);
-      if(result.partial){
+      if(result.partial||result.receipt){
         busy=false;
-        if(before?.route.id===entry.body.id&&result.receipt&&before.route.revision===entry.body.revision){
+        if(before?.route.id===entry.body.id&&(result.receipt||result.usage)&&before.route.revision===entry.body.revision){
           current=before;
           current.route.revision++;
-          (current.locationPlan.pickups??=[]).push(result.receipt);
+          current.usageStock=result.usageStock;
+          if(result.usage){
+            const receipt=current.locationPlan.pickups.find(r=>r.position===result.usage.position);
+            receipt.usage=result.usage;
+          }else (current.locationPlan.pickups??=[]).push(result.receipt);
+          if(result.confirmed){
+            for(const line of current.lines)line.confirmedQuantity=result.confirmed[line.position];
+            Object.assign(current.route,{pendingPickup:false,pendingReport:true,status:result.status,
+              requiresOfficeReview:result.discrepancy});
+            const tile=active.find(r=>r.id===current.route.id);
+            if(tile)Object.assign(tile,current.route);
+          }
           routeMeta.textContent=dateLabel(current.route.routeDate)+' · '+statusLabel(current.route);
-          error();renderTile();showPickup(current);
+          error();renderTile();showNextStep(current);
         }else await openDetail(entry.body.id,'action');
         return;
       }
@@ -143,7 +155,7 @@
     }catch(e){
       if(user?.id===account.id){
         busy=false;showPending(entry,pendingMessage(e));renderTile();
-        if(entry.body.action==='confirmPickup'&&e.code==='ROUTE_CHANGED'){
+        if(e.code==='ROUTE_CHANGED'){
           const reopen=el('button','btn btn-outline','Otwórz aktualną trasę');
           reopen.type='button';
           reopen.onclick=async()=>{
@@ -216,7 +228,7 @@
       heading.append(el('strong','',route.routeNumber),el('small','',dateLabel(route.routeDate)));
       const task=pending.has(route.id)?'Niewysłane dane — wyślij ponownie':route.pendingPickup?'Potwierdź odbiór części':
         route.requiresOfficeReview?'Do weryfikacji w Office':
-        route.pendingReport?'Zakończ trasę':statusLabel(route);
+        route.pendingReport?'Rozlicz trasę':statusLabel(route);
       label.append(heading,el('span','crew-active-route-task',task));
       button.append(label,el('span','crew-active-route-arrow','›'));
       activeContainer.append(button);
@@ -348,7 +360,7 @@
     return input;
   }
   // A local stepper keeps the existing one-request pickup payload intact.
-  function pickupStepper(line,initialOverride){
+  function pickupStepper(line,initialOverride,limit=999999,usage=false){
     const name=line.partName||line.partCode||'Część';
     const initial=Number(initialOverride??line.confirmedQuantity??line.quantity);
     const expected=Number(line.quantity);
@@ -364,9 +376,14 @@
     number.setAttribute('aria-label','Odebrano: '+name);
     number.setAttribute('aria-live','polite');
     function update(value){
-      if(!cleanNumber(value))return;
+      if(!cleanNumber(value)||value>limit)return;
       input.value=String(value);number.textContent=String(value);
-      minus.disabled=value===0;plus.disabled=value===999999;
+      minus.disabled=value===0;plus.disabled=value===limit;
+      if(usage){
+        number.title='Dostępne: '+limit+' szt.';
+        number.setAttribute('aria-label',name+': wykorzystano '+value+' z '+limit);
+        return;
+      }
       wrapper.classList.toggle('has-difference',value!==expected);
       number.title='Wydano: '+expected+' szt.';
       number.setAttribute('aria-label',name+': odebrano '+value+', wydano '+expected);
@@ -375,6 +392,42 @@
     plus.addEventListener('click',()=>{if(!busy)update(Number(input.value)+1);});
     wrapper.append(minus,number,plus,input);update(initial);
     return wrapper;
+  }
+  function showNextStep(data){
+    data.usingParts=false;
+    if(Object.values(data.usageStock?.spare||{}).some(q=>q<0)){
+      showReadOnly(data);
+      error('Po weryfikacji liczba części jest mniejsza niż zapisane zużycie. Skontaktuj się z biurem.');
+      return;
+    }
+    if(data.route.pendingPickup||data.locationPlan?.pickups?.some(r=>r.position&&!r.usage))showPickup(data);
+    else showReport(data);
+  }
+  function showUsage(data,stop){
+    const position=Number(stop.position);
+    const own=data.usageStock?.reserved[position];
+    if(!own){error('Odśwież trasę, aby sprawdzić dostępne części.');return;}
+    data.usingParts=true;data.locationPosition=position;
+    data.pickupLabel='Lokalizacja '+position+' · '+stop.locationCode;
+    pickupButton.hidden=pickupButton.disabled=false;
+    pickupButton.textContent='Potwierdź wykorzystanie';
+    const back=el('button','btn btn-outline','‹ Wszystkie etapy');
+    back.type='button';back.onclick=()=>showPickup(data);
+    pickupLines.replaceChildren();
+    pickupLines.append(back,el('strong','',data.pickupLabel),
+      el('p','crew-location-progress','Podaj, ile wykorzystano. Jeśli użyto części zestawu, policz cały zestaw.'));
+    const rows=new Map(data.lines.map(l=>[Number(l.position),l]));
+    function add(p,q,initial){
+      const line=rows.get(Number(p));
+      const row=el('div','crew-pickup-line is-compact');
+      row.append(el('strong','crew-pickup-name',(line.partName||line.partCode||'Część')+' · '+q+' szt.'),
+        pickupStepper(line,initial,q,true));
+      pickupLines.append(row);
+    }
+    for(const [p,q] of Object.entries(own))add(p,q,q);
+    const extra=Object.entries(data.usageStock.spare).filter(([,q])=>q>0);
+    if(extra.length)pickupLines.append(el('strong','crew-location-progress','Dodatkowe części dostępne na samochodzie'));
+    for(const [p,q] of extra)add(p,q,0);
   }
   function showPickup(data,{group=null,preserved=new Map(),comment='',notice=''}={}){
     routeScreen.classList.remove('is-report');routeMeta.hidden=false;
@@ -388,17 +441,23 @@
     const labelOf=g=>Number(g.position)===0?'Części dodatkowe':'Lokalizacja '+g.position+' · '+g.locationCode;
     data.pickupLabel=group?labelOf(group):undefined;
     data.locationPosition=group?Number(group.position):undefined;
-    data.pickupLines=[];
+    data.usingParts=false;data.pickupLines=[];
     if(choosing){
       const receipts=new Map((data.locationPlan.pickups||[]).map(r=>[r.position,r]));
-      pickupLines.append(el('strong','crew-location-progress','Potwierdzono '+receipts.size+' z '+groups.length+' etapów'));
+      pickupLines.append(el('strong','crew-location-progress','Odbiory '+receipts.size+' / '+groups.length));
       for(const stop of groups){
         const done=receipts.get(Number(stop.position));
+        const use=done&&done.position&&!done.usage;
+        const closed=done&&!use;
         const button=el('button','crew-location-head');
-        button.append(el('span','crew-location-mark'+(done?' done':''),done?'✓':'○'),
-          el('strong','',labelOf(stop)),el('span','crew-location-chevron',done?'Odebrano':'›'));
-        button.type='button';button.disabled=!!done;
-        button.onclick=()=>{if(!busy&&current===data)showPickup(data,{group:stop});};
+        button.append(el('span','crew-location-mark'+(closed?' done':''),closed?'✓':'○'),
+          el('strong','',labelOf(stop)),el('span','crew-location-chevron',
+            use?'Wykorzystanie ›':done?(done.usage?'Rozliczono':'Odebrano'):'Odbiór ›'));
+        button.type='button';button.disabled=!!closed;
+        button.onclick=()=>{
+          if(busy||current!==data||closed)return;
+          if(use)showUsage(data,stop);else showPickup(data,{group:stop});
+        };
         const card=el('div','crew-location-card');
         card.append(button);pickupLines.append(card);
       }
@@ -430,21 +489,12 @@
   function showLocationReport(data,groups){
     const draftKey=reportDraftKey(data);
     const rows=new Map(data.lines.map(x=>[Number(x.position),x]));
-    const receipts=new Map((data.locationPlan.pickups||[]).map(r=>[r.position,r.received]));
+    const receipts=new Map((data.locationPlan.pickups||[]).map(r=>[r.position,r.usage?.used]));
     const staged=receipts.size>0&&data.locationPlan.locations.every(g=>!g.parts.length||receipts.has(Number(g.position)));
-    const extrasOnly=staged&&!groups.length;
-    // Keep the accepted Office totals authoritative. Never allocate excess stock by default.
-    const available=new Map([...rows].map(([p,line])=>[p,receivedOf(line)]));
-    if(extrasOnly)groups=[{position:0,locationCode:'Części dodatkowe',parts:data.locationPlan.locations[0].parts}];
     const items=groups.map(g=>({
       position:Number(g.position),locationCode:g.locationCode,
-      parts:new Map(g.parts.map(part=>{
-        const p=Number(part.linePosition),planned=Number(part.quantity);
-        if(!staged)return [p,planned];
-        const used=extrasOnly?0:Math.min(planned,receipts.get(Number(g.position))[p],available.get(p));
-        available.set(p,available.get(p)-used);
-        return [p,used];
-      })),done:staged
+      parts:staged?new Map(Object.entries(receipts.get(Number(g.position))||{}).map(([p,q])=>[Number(p),q])):
+        new Map(g.parts.map(part=>[Number(part.linePosition),Number(part.quantity)])),done:staged
     }));
     let draft=null;
     try{draft=JSON.parse(localStorage.getItem(draftKey)||'null');}catch{}
@@ -454,12 +504,12 @@
         const saved=draft.groups.find(g=>g.position===group.position);
         if(!saved||!Array.isArray(saved.parts))continue;
         const valid=saved.parts.every(p=>Array.isArray(p)&&rows.has(p[0])&&cleanNumber(p[1]));
-        if(valid){group.parts=new Map(saved.parts);group.done=staged||saved.done===true;}
+        if(valid&&!staged){group.parts=new Map(saved.parts);group.done=saved.done===true;}
       }
       if(Array.isArray(draft.destinations))for(const d of draft.destinations)
         if(Array.isArray(d)&&rows.has(d[0])&&['Magazyn Tychy','InPost','Samochód'].includes(d[1]))destinations.set(d[0],d[1]);
     }
-    locationReport={data,items,rows,destinations,draftKey,staged,extrasOnly,
+    locationReport={data,items,rows,destinations,draftKey,staged,
       step:staged?'returns':'locations',opened:items.find(g=>!g.done)?.position??null};
     reportComment.value=typeof draft?.comment==='string'?draft.comment.slice(0,1000):'';
     routeScreen.classList.add('is-report');routeMeta.hidden=true;
@@ -550,8 +600,8 @@
     heading.querySelector('strong').textContent=locationStep?'ROZLICZENIE LOKALIZACJI':'ROZLICZENIE ZWROTÓW';
     heading.querySelector('small').textContent=locationStep?'Potwierdź faktyczne zużycie na każdej lokalizacji.':'Wskaż miejsce zwrotu pozostałych części.';
     if(r.staged){
-      heading.querySelector('strong').textContent=locationStep?'KOREKTA ZUŻYCIA':'ZAKOŃCZENIE TRASY';
-      heading.querySelector('small').textContent=locationStep?'Zmień tylko faktyczne różnice.':'Wskaż, gdzie trafiły nadwyżki.';
+      heading.querySelector('strong').textContent='ZAKOŃCZENIE TRASY';
+      heading.querySelector('small').textContent='Wskaż, gdzie trafiły nadwyżki.';
     }
     commentBox.hidden=locationStep;
     if(locationStep&&r.data.route.requiresOfficeReview){
@@ -600,9 +650,11 @@
     }else{
       reportButton.textContent='Zakończ trasę';
       updateFinalReportBlock(r.data.route);
-      const backTo=el('button','btn btn-outline crew-location-confirm',r.staged?'Skoryguj zużycie':'← Wróć do lokalizacji');backTo.type='button';
-      backTo.addEventListener('click',()=>{if(!busy){r.step='locations';renderLocationReport();}});
-      reportLines.append(backTo);
+      if(!r.staged){
+        const backTo=el('button','btn btn-outline crew-location-confirm','← Wróć do lokalizacji');backTo.type='button';
+        backTo.addEventListener('click',()=>{if(!busy){r.step='locations';renderLocationReport();}});
+        reportLines.append(backTo);
+      }
       const totals=reportTotals(r);
       let count=0;
       for(const [p,line] of r.rows){
@@ -639,7 +691,7 @@
       if(returned&&!returnLocation)return null;
       lines.push({position:p,used,returned,returnLocation});
     }
-    if(r.extrasOnly)return {lines};
+    if(r.staged)return {lines};
     return {lines,locations:r.items.map(g=>({position:g.position,parts:[...g.parts].map(([linePosition,quantity])=>({linePosition,quantity}))}))};
   }
   function showReport(data){
@@ -752,6 +804,17 @@
       }
       row.append(values);summary.append(row);
     }
+    for(const receipt of data.locationPlan?.pickups||[]){
+      if(!receipt.usage)continue;
+      const stop=data.locationPlan.locations.find(g=>Number(g.position)===receipt.position);
+      const box=el('section','crew-history-note');
+      box.append(el('strong','','Wykorzystanie · '+stop.locationCode),el('small','',timeLabel(receipt.usage.at)));
+      for(const [p,q] of Object.entries(receipt.usage.used)){
+        const line=data.lines.find(l=>Number(l.position)===Number(p));
+        box.append(el('p','',(line.partName||line.partCode)+' · '+q+' szt.'));
+      }
+      comments.append(box);
+    }
     for(const note of data.crewComments||[]){
       if(!note.comment)continue;
       const box=el('section','crew-history-note');
@@ -787,8 +850,7 @@
       title.textContent='Trasa '+route.routeNumber;
       routeMeta.textContent=dateLabel(route.routeDate)+' · '+statusLabel(route);
       detail.hidden=false;
-      if(origin==='action'&&route.pendingPickup)showPickup(data);
-      else if(origin==='action'&&route.pendingReport)showReport(data);
+      if(origin==='action'&&(route.pendingPickup||route.pendingReport))showNextStep(data);
       else showReadOnly(data);
     }catch(e){if(token===sequence)error(e.message);}
   }
@@ -822,7 +884,7 @@
     routeScreen.classList.remove('is-report');routeMeta.hidden=false;
     hideScreen?.();
   }
-  function payload(formFields){
+  function payload(formFields,sumUsage=false){
     const items=new Map();
     for(const input of formFields){
       const position=Number(input.dataset.position);
@@ -833,7 +895,7 @@
       if(field==='returnLocation')item[field]=value;
       else{
         if(!/^\d+$/.test(value)||!cleanNumber(Number(value)))return null;
-        item[field]=Number(value);
+        item[field]=Number(value)+(sumUsage?item[field]||0:0);
       }
     }
     return [...items.values()];
@@ -898,21 +960,22 @@
   }
   async function submitPickup(event){
     event.preventDefault();
-    if(busy||!current?.route?.pendingPickup||!user)return;
+    if(busy||!current||!user||(!current.route.pendingPickup&&!current.usingParts))return;
     const fields=[...pickupLines.querySelectorAll('[data-field]')];
-    const lines=payload(fields);
-    if(!lines?.length||lines.length!==current.pickupLines.length){
+    const usage=current.usingParts;
+    const lines=payload(fields,usage);
+    if(!lines?.length||(!usage&&lines.length!==current.pickupLines.length)){
       error('Wpisz prawidłowe ilości odebranych części.');return;
     }
     const before=current,account=user,comment=pickupComment.value.trim();
     if(reportConfirmResolve)return;
     pickupButton.disabled=true;
-    const approved=await confirmSubmission(true);
+    const approved=await confirmSubmission(true,usage);
     if(before!==current||account!==user)return;
     pickupButton.disabled=false;
     if(!approved||busy)return;
     try{
-      const entry=storeSubmission(before,{action:'confirmPickup',id:before.route.id,
+      const entry=storeSubmission(before,{action:usage?'confirmUsage':'confirmPickup',id:before.route.id,
         revision:before.route.revision,locationPosition:before.locationPosition,lines,comment});
       renderTile();
       await sendSavedSubmission(entry);
@@ -926,13 +989,13 @@
     if(reportConfirmDialog.open)reportConfirmDialog.close();
     resolve(Boolean(approved));
   }
-  function confirmSubmission(pickup=false){
+  function confirmSubmission(pickup=false,usage=false){
     if(reportConfirmResolve)return Promise.resolve(false);
     return new Promise(resolve=>{
       reportConfirmResolve=resolve;
       try{
-        get('plCrewReportConfirmTitle').textContent=pickup?'Potwierdzenie odbioru':'Zakończenie trasy';
-        get('plCrewReportConfirmMessage').textContent=pickup
+        get('plCrewReportConfirmTitle').textContent=usage?'Potwierdzenie wykorzystania':pickup?'Potwierdzenie odbioru':'Zakończenie trasy';
+        get('plCrewReportConfirmMessage').textContent=usage?'Zatwierdzić wykorzystanie części na tej lokalizacji?':pickup
           ?'Czy na pewno chcesz zatwierdzić odbiór?':'Czy na pewno chcesz zakończyć trasę i wysłać raport?';
         reportConfirmCancel.textContent=pickup?'Nie':'Nie, wróć';
         reportConfirmApprove.textContent=pickup?'Tak':'Tak, wyślij';

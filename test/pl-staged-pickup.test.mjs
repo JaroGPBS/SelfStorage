@@ -75,7 +75,16 @@ test('Independent stops, retry, Office, edit lock and final report',async()=>{
   assert.equal((await call(crew,last)).status,'CONFIRMED');
   assert.equal((await call(crew,last)).ok,true);
   assert.equal((await call(crew,null,'?id='+id)).lines[0].confirmedQuantity,6);
-  assert.equal((await call(crew,{...report,revision:3})).status,'COMPLETED');
+  assert.equal((await call(crew,{...report,revision:3})).http,409);
+  const use={...pickup(3,2,3),action:'confirmUsage'};
+  assert.equal((await call(crew,{...pickup(3,2,4),action:'confirmUsage'})).http,400);
+  assert.equal((await call(crew,use)).usageStock.spare[1],0);
+  assert.equal((await call(crew,use)).ok,true);
+  assert.equal((await call(crew,{...pickup(4,1,3),action:'confirmUsage'})).ok,true);
+  assert.equal((await call(crew,{...report,revision:5,lines:[{position:1,used:5,returned:1,returnLocation:'InPost'}]})).http,400);
+  assert.equal((await call(crew,{...report,revision:5,locations:[]})).status,'COMPLETED');
+  const history=await call(crew,null,'?id='+id);
+  assert.deepEqual(history.locationUsage.map(g=>g.parts[0].quantity),[3,3]);
   db.close();
 });
 test('Additional parts first and net shortage require Office review',async()=>{
@@ -87,4 +96,44 @@ test('Additional parts first and net shortage require Office review',async()=>{
 test('Legacy route without allocation',async()=>{
   const {call,pickup}=setup(null);
   assert.equal((await call(crew,pickup(0,undefined,6))).status,'CONFIRMED');
+});
+
+test('5 received, 3 used, 2 carried to the next stop before final receipt',async()=>{
+  const {id,call,pickup,db}=setup({version:1,locations:[5,1].map((quantity,i)=>({
+    position:i+1,locationCode:'L'+i,parts:[{linePosition:1,quantity}]}))});
+  const use=(...args)=>({...pickup(...args),action:'confirmUsage'});
+  await call(crew,pickup(0,1,5));
+  assert.equal((await call(crew,use(1,2,1))).http,409);
+  assert.equal((await call(crew,use(1,1,3))).usageStock.spare[1],2);
+  assert.equal((await call(crew,use(2,1,1))).http,409);
+  const last=await call(crew,pickup(2,2,1));
+  assert.deepEqual(last.usageStock,{reserved:{2:{1:1}},spare:{1:2}});
+  assert.equal((await call(crew,use(3,2,4))).http,400);
+  assert.equal((await call(crew,use(3,2,2))).usageStock.spare[1],1);
+  const report={action:'submitReport',id,revision:4,lines:[{position:1,used:5,returned:1,returnLocation:'InPost'}]};
+  assert.equal((await call(crew,report)).status,'COMPLETED');
+  const history=await call(crew,null,'?id='+id);
+  assert.equal(history.lines[0].returnLocation,'InPost');
+  assert.deepEqual(history.locationUsage.map(g=>g.parts[0].quantity),[3,2]);
+  db.close();
+});
+test('A different part carried from a previous stop can be used off its original list',async()=>{
+  const {id,call,pickup,db}=setup({version:1,locations:[1,2].map(position=>({
+    position,locationCode:'L'+position,parts:[{linePosition:position,quantity:6}]}))});
+  db.prepare("INSERT INTO pl_route_lines VALUES(?,2,'B','Other',6,NULL,NULL,NULL,NULL)").run(id);
+  await call(crew,pickup(0,1,6));
+  const first={...pickup(1,1,4),action:'confirmUsage'};
+  const other={position:2,quantity:6};
+  assert.equal((await call(crew,{...first,lines:[...first.lines,other]})).http,400);
+  assert.equal((await call(crew,first)).ok,true);
+  await call(crew,{...pickup(2,2,6),lines:[other]});
+  const detail=await call(crew,null,'?id='+id);
+  assert.equal(detail.usageStock.spare[1],2);
+  assert.equal(detail.locationPlan.pickups[0].usage.actorId,undefined);
+  const second={...pickup(3,2,2),action:'confirmUsage'};
+  second.lines.push(other);
+  assert.equal((await call(crew,second)).ok,true);
+  assert.equal((await call(crew,{action:'submitReport',id,revision:4,
+    lines:[1,2].map(position=>({position,used:6,returned:0}))})).status,'COMPLETED');
+  db.close();
 });

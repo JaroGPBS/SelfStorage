@@ -113,7 +113,8 @@ export async function onRequestGet({request,env}){
       try{locationPlan=readCheckedLocationPlan(route.locationPlanJson,lines);}
       catch{return send('Niezgodność danych trasy '+route.routeNumber+'. Nie można jej potwierdzić. Skontaktuj się z biurem.',409,'ROUTE_DATA_INCONSISTENT');}
       if(locationPlan?.pickups)locationPlan.pickups=locationPlan.pickups.map(
-        ({position,received,at,comment})=>({position,received,at,comment}));
+        ({position,received,at,comment,usage})=>({position,received,at,comment,
+          usage:usage&&{at:usage.at,used:usage.used}}));
       const crewComments=await getPlRouteCrewNotes(env.DB,id);
       const pickup=await plRouteTableExists(env.DB,'pl_route_pickups')
         ?await env.DB.prepare('SELECT confirmed_at AS confirmedAt FROM pl_route_pickups WHERE route_id=?')
@@ -121,7 +122,7 @@ export async function onRequestGet({request,env}){
       const report=await plRouteTableExists(env.DB,'pl_route_reports')
         ?await env.DB.prepare('SELECT submitted_at AS submittedAt,details_json AS detailsJson FROM pl_route_reports WHERE route_id=?')
           .bind(id).first():null;
-      return workerJson({ok:true,route:routeRow(route),lines,locationPlan,locationUsage:readLocationUsage(report?.detailsJson),crewComments,
+      return workerJson({ok:true,route:routeRow(route),lines,locationPlan,usageStock:usageStock(locationPlan,lines),locationUsage:readLocationUsage(report?.detailsJson),crewComments,
         pickupAt:pickup?.confirmedAt||null,reportAt:report?.submittedAt||null});
     }
     const view=url.searchParams.get('view')||'active';
@@ -164,6 +165,28 @@ function readPayload(body,withReturns){
   }
   return values;
 }
+// Reserve each unaccounted stop's receipt. Only loose stock and confirmed
+// leftovers can be shared. Office adjustments apply to the route total.
+function usageStock(plan,lines){
+  if(!plan?.pickups?.length)return;
+  const spare={},reserved={};
+  for(const receipt of plan.pickups){
+    for(const [p,q] of Object.entries(receipt.received))spare[p]=(spare[p]||0)+q;
+  }
+  for(const line of lines)if(line.verifiedQuantity!=null)spare[line.position]=Number(line.verifiedQuantity);
+  for(const receipt of plan.pickups){
+    for(const [p,q] of Object.entries(receipt.usage?.used||{}))spare[p]-=q;
+  }
+  for(const receipt of plan.pickups){
+    if(!receipt.position||receipt.usage)continue;
+    const own=reserved[receipt.position]={};
+    for(const [p,q] of Object.entries(receipt.received)){
+      own[p]=Math.min(q,Math.max(0,spare[p]));
+      spare[p]-=own[p];
+    }
+  }
+  return {reserved,spare};
+}
 export async function onRequestPost({request,env}){
   if(request.headers.get('Origin')!==new URL(request.url).origin)
     return send('Niedozwolona domena.',403);
@@ -178,7 +201,8 @@ export async function onRequestPost({request,env}){
     body=JSON.parse(raw);
   }catch{return send('Nieprawidłowy formularz.',400);}
   const reportAction=body?.action==='submitReport';
-  if(body?.action!=='confirmPickup'&&!reportAction)
+  const usageAction=body?.action==='confirmUsage';
+  if(body?.action!=='confirmPickup'&&!reportAction&&!usageAction)
     return send('Nieznana operacja.',400);
   const id=String(body.id||'');
   const revision=body.revision;
@@ -200,10 +224,10 @@ export async function onRequestPost({request,env}){
       ).map(x=>x.toString(16).padStart(2,'0')).join('')}:null;
     if(Number(route.revision)!==revision){
       if(!reportAction&&submission&&route.locationPlanJson){
-        const prior=JSON.parse(route.locationPlanJson).pickups?.find(p=>
-          p.actorId===auth.user.id&&p.submission?.id===operationId&&p.submission.hash===submission.hash);
+        const prior=JSON.parse(route.locationPlanJson).pickups?.map(p=>usageAction?p.usage:p).find(p=>
+          p?.actorId===auth.user.id&&p.submission?.id===operationId&&p.submission.hash===submission.hash);
         if(prior)return workerJson({ok:true,id,status:route.status,operationId,
-          partial:route.status==='AWAITING_CONFIRMATION',discrepancy:Number(route.discrepancyCount)>0});
+          partial:usageAction||route.status==='AWAITING_CONFIRMATION',discrepancy:Number(route.discrepancyCount)>0});
       }
       // A lost response must not turn a committed operation into an unsent one.
       // Receipts live in the existing immutable pickup/report snapshot; no extra writes.
@@ -233,6 +257,25 @@ export async function onRequestPost({request,env}){
       let plan;
       try{plan=readCheckedLocationPlan(route.locationPlanJson,current);}
       catch{return send('Niezgodność planu lokalizacji i listy części. Skontaktuj się z biurem.',409,'ROUTE_DATA_INCONSISTENT');}
+      if(usageAction){
+        const position=body.locationPosition;
+        const receipt=plan?.pickups?.find(p=>p.position===position);
+        if(!receipt||!position||receipt.usage||
+          !['AWAITING_CONFIRMATION','CONFIRMED','REVIEW_EXPLAINED','REVIEW_REQUIRED','DISCREPANCY'].includes(route.status))
+          return send('Sprawdź odbiór i stan rozliczenia lokalizacji.',409,'ROUTE_CHANGED');
+        const {reserved,spare}=usageStock(plan,current),own=reserved[position];
+        if(Object.keys(own).some(p=>!values.has(Number(p)))||
+          [...values].some(([p,q])=>!(p in own||spare[p]>0)||q>(own[p]||0)+spare[p]))
+          return send('Sprawdź ilości dostępne na tej lokalizacji i w samochodzie.',400);
+        const used=Object.fromEntries(values),at=new Date().toISOString();
+        receipt.usage={at,used,actorId:auth.user.id,submission};
+        const result=await env.DB.prepare(
+          'UPDATE pl_routes SET location_plan_json=?,edit_revision=edit_revision+1,edit_token=? '+
+          'WHERE id=? AND UPPER(TRIM(crew_symbol))=? AND status=? AND edit_revision=?'
+        ).bind(JSON.stringify(plan),crypto.randomUUID(),id,auth.symbol,route.status,revision).run();
+        if(result.meta?.changes!==1)return send('Odśwież trasę.',409,'ROUTE_CHANGED');
+        return workerJson({ok:true,id,operationId,partial:true,usage:{position,used,at},usageStock:usageStock(plan,current)});
+      }
       if(route.status!=='AWAITING_CONFIRMATION'||
         current.some(x=>x.confirmedQuantity!=null||x.returnedQuantity!=null))
         return send('Odbiór tej trasy został już potwierdzony.',409,'ROUTE_CHANGED');
@@ -270,7 +313,7 @@ export async function onRequestPost({request,env}){
           if(result.meta?.changes!==1)return send('Odśwież trasę.',409,'ROUTE_CHANGED');
           const receipt=plan.pickups.at(-1);
           return workerJson({ok:true,id,status:route.status,partial:true,operationId,
-            receipt:{position:receipt.position,at:receipt.at,received:receipt.received,comment}});
+            usageStock:usageStock(plan,current),receipt:{position:receipt.position,at:receipt.at,received:receipt.received,comment}});
         }
       }else if(body.locationPosition!==undefined)return send('Zmieniono plan trasy.',409,'ROUTE_CHANGED');
       const discrepancy=current.some(x=>values.get(x.position)!==Number(x.quantity));
@@ -308,7 +351,11 @@ export async function onRequestPost({request,env}){
         return send('Trasa została zmieniona przed zapisem. Sprawdź aktualne dane.',409,'ROUTE_CHANGED');
       if(result.some(x=>Number(x?.meta?.changes||0)!==1))
         return send('Nie można potwierdzić trasy. Sprawdź jej stan przed ponownym zapisem.',409);
-      return workerJson({ok:true,id,status,discrepancy,...(operationId?{operationId}:{})});
+      const last=plan?.pickups.at(-1);
+      return workerJson({ok:true,id,status,discrepancy,...(last?{
+        receipt:{position:last.position,received:last.received,at:last.at,comment},
+        usageStock:usageStock(plan,current),confirmed:Object.fromEntries(values)
+      }:{}),...(operationId?{operationId}:{})});
     }
     if(!['CONFIRMED','REVIEW_EXPLAINED','REVIEW_REQUIRED','DISCREPANCY']
       .includes(route.status)||current.some(x=>x.confirmedQuantity==null||
@@ -321,7 +368,23 @@ export async function onRequestPost({request,env}){
     let locationUsage;
     try{
       const plan=readCheckedLocationPlan(route.locationPlanJson,current);
-      locationUsage=validateLocationUsage(plan,body.locations,current,values);
+      let locations=body.locations;
+      if(plan?.pickups?.length){
+        const groups=plan.locations.filter(g=>Number(g.position)>0);
+        const receipts=new Map(plan.pickups.map(r=>[r.position,r]));
+        if(groups.some(g=>g.parts.length&&!receipts.get(Number(g.position))?.usage))
+          return send('Potwierdź wykorzystanie części na każdej lokalizacji.',409,'ROUTE_CHANGED');
+        // A final report cannot redistribute previously confirmed consumption.
+        locations=groups.length?groups.map(g=>({
+          position:Number(g.position),
+          parts:Object.entries(receipts.get(Number(g.position))?.usage?.used||{})
+            .map(([p,quantity])=>({linePosition:Number(p),quantity}))
+        })):undefined;
+        if(!groups.length&&[...values.values()].some(v=>v.used))return send('Rozlicz wszystkie części dodatkowe.',400);
+        if([...values.values()].some(v=>v.returned&&!['Magazyn Tychy','InPost','Samochód'].includes(v.returnLocation)))
+          return send('Wybierz miejsce zwrotu.',400);
+      }
+      locationUsage=validateLocationUsage(plan,locations,current,values);
     }catch{return send('Sprawdź rozliczenie wszystkich lokalizacji i zgodność sum zużycia.',400);}
     const snapshot=[];
     for(const x of current){
