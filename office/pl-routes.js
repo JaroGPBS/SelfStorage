@@ -1937,7 +1937,7 @@
             '<span>'+html(line.quantity)+'</span>'+
             '<span>'+html(line.confirmedQuantity)+'</span>'+
             '<input type="number" min="0" max="999999" step="1" required '+
-              'data-pl-route-explain-quantity '+
+              'data-pl-route-explain-quantity data-used="'+html(line.usedAtStops||0)+'" '+
               'aria-label="Ilość po weryfikacji: '+html(line.partName||line.partCode||line.position)+'" '+
               'value="'+html(line.confirmedQuantity)+'">'+
           '</div>'
@@ -1981,6 +1981,13 @@
       !Number.isSafeInteger(row.quantity)||row.quantity<0||row.quantity>999999)){
       error.hidden=false;
       error.textContent='Wpisz prawidłową ilość po weryfikacji dla każdej części.';
+      return;
+    }
+    for(const field of form.querySelectorAll('[data-pl-route-explain-quantity]')){
+      if(Number(field.value)>=Number(field.dataset.used))continue;
+      error.hidden=false;
+      error.textContent='Nie można zmniejszyć ilości odebranych części poniżej ilości wykorzystanej na lokalizacjach. Minimum: '+field.dataset.used+' szt.';
+      field.focus();
       return;
     }
     if(!await confirmRouteAction(

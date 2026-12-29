@@ -3337,6 +3337,7 @@ function drawDocs(){
   const direction=state.view==='pz'?'PZ':'WZ';
   const investigation=state.warehouse==='PL-TYCHY'?state.balanceInvestigation:null;
   const compactPz=direction==='PZ'&&state.warehouse==='PL-TYCHY'&&!state.preview;
+  const tychWz=direction==='WZ'&&state.warehouse==='PL-TYCHY'&&!state.preview;
   const opposite=direction==='PZ'?'WZ':'PZ';
   const docs=state.docs;
   const frenchBox=!state.preview&&['FR-TOULOUSE','FR-PARIS'].includes(state.warehouse);
@@ -3357,19 +3358,21 @@ function drawDocs(){
         '<button type="button" data-related-direction="'+opposite+'" data-related-session="'+escapeHtml(d.id)+'">Zobacz '+opposite+' →</button></div>':'';
       const commentHtml=note?'<div class="doc-comment-box"><strong>Komentarz '+direction+
         '</strong><p>'+escapeHtml(note)+'</p></div>':'';
-      expandedHtml='<tr class="receipt-expansion-row"><td colspan="'+(compactPz?7:5)+'" class="receipt-expanded-cell">'+
+      expandedHtml='<tr class="receipt-expansion-row"><td colspan="'+(compactPz?7:tychWz?6:5)+'" class="receipt-expanded-cell">'+
         (compactPz?drawTychyPzDetails(d,details,note,link):'<div class="receipt-lines-anchor"><div class="receipt-lines-card">'+details+commentHtml+link+'</div></div>')+'</td></tr>';
     }
     const party=compactPz?tychPzParty(d):null;
     return '<tr data-doc-id="'+escapeHtml(d.id)+'"'+(over?' class="warning-row"':'')+'>'+
       '<td>'+dateText(d.date)+'</td><td>'+isoWeek(d.date)+'</td>'+
       (compactPz?'<td>'+escapeHtml(party.route)+'</td><td>'+partyHtml(party.party,party.plate)+'</td><td>'+escapeHtml(party.type)+'</td>':'<td>'+partyHtml(d.counterparty,d.registration_plate)+'</td>')+
+      (tychWz?'<td>'+(d.issueType==='CREW'?'Własna ekipa':d.issueType==='INPOST'?'Zwrot do InPost':'Do sprawdzenia')+'</td>':'')+
       '<td>'+escapeHtml(d.worker)+'</td>'+
       '<td class="doc-actions-cell">'+actions+'</td></tr>'+expandedHtml;
   }).join('');
   $('tableArea').innerHTML=balanceDocumentTools(direction,investigation)+wrapTable([
     {label:'Data'},{label:'Tydz.'},
     ...(compactPz?[{label:'Trasa'},{label:'Dostawca / Ekipa'},{label:'Typ przyjęcia'}]:[{label:frenchBox?'Ekipa':direction==='PZ'?'Dostawca / Ekipa':'Odbiorca'}]),
+    ...(tychWz?[{label:'Typ wydania'}]:[]),
     {label:frenchBox?'Operację wykonała':direction==='PZ'?'Przyjmował':'Wydawał'},
     {label:''}
   ],rows,compactPz?'tychy-pz-table':'')||'<div class="empty">Brak dokumentów.</div>';
@@ -4437,7 +4440,7 @@ function drawPolishRouteVehicles(){
   const buttons=crews.map(c=>'<button type="button" data-pl-route-vehicle-crew="'+escapeHtml(c.crewSymbol)+'" class="vehicle-preview-team-btn'+(c===chosen?' active':'')+'" aria-pressed="'+String(c===chosen)+'"><span class="vehicle-team-caption">Ekipa</span><span class="vehicle-team-name">'+escapeHtml(c.crewSymbol)+'</span></button>').join('');
   const rows=items.map(p=>'<tr><td>'+escapeHtml(p.mg||'—')+'</td><td>'+escapeHtml(p.name)+'</td><td class="num">'+quantity(p.quantity)+'</td></tr>').join('');
   const table=items.length?wrapTable([{label:'Indeks GPBS'},{label:'Nazwa części'},{label:'Stan',numeric:true}],rows,'pl-route-vehicle-table'):'<div class="empty">Brak części pozostawionych na samochodzie.</div>';
-  $('tableArea').innerHTML='<div class="vehicle-setup">'+tabs+(buttons?'<div class="vehicle-preview-teams" aria-label="Wybierz ekipę">'+buttons+'</div>':'')+table+'<p class="placeholder-note">Pozostałości z zakończonych tras po rozliczeniu przyjęć od ekipy w Tychach. Bez ewidencji zużycia serwisowego.</p></div>';
+  $('tableArea').innerHTML='<div class="vehicle-setup">'+tabs+(buttons?'<div class="vehicle-preview-teams" aria-label="Wybierz ekipę">'+buttons+'</div>':'')+table+'<p class="placeholder-note">Pozostałości z tras i wydania WZ dla ekipy pomniejszone o zwroty do Tychów. Bez ewidencji zużycia serwisowego.</p></div>';
   $('tableFooter').textContent=(chosen?'Ekipa '+chosen.crewSymbol+' · ':'')+items.length+' części · '+items.reduce((sum,p)=>sum+Number(p.quantity||0),0)+' szt.';
   $('searchNote').classList.add('hidden');$('vehicleTopScroll').classList.add('hidden');
 }

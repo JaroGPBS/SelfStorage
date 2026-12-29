@@ -268,6 +268,16 @@ async function ensureLocationPlanColumn(db){
   try{await db.prepare('ALTER TABLE pl_routes ADD COLUMN location_plan_json TEXT').run();}
   catch(error){if(!await hasLocationPlanColumn(db))throw error;}
 }
+function confirmedUsage(plan){
+  const totals=new Map();
+  for(const pickup of plan?.pickups||[]){
+    for(const [position,quantity] of Object.entries(pickup.usage?.used||{})){
+      const p=Number(position);
+      totals.set(p,(totals.get(p)||0)+quantity);
+    }
+  }
+  return totals;
+}
 function parseLocationPlan(raw){
   if(!raw)return null;
   const plan=JSON.parse(raw);
@@ -385,6 +395,8 @@ export async function onRequestGet({request,env}){
       try{locationPlan=readCheckedLocationPlan(route.locationPlanJson,lines);}
       catch{return send('Niezgodność zapisanych danych trasy '+route.routeNumber+' – suma lokalizacji nie odpowiada liście zbiorczej. Wymaga sprawdzenia.',409);}
       delete route.locationPlanJson;
+      const used=confirmedUsage(locationPlan);
+      for(const line of lines)line.usedAtStops=used.get(Number(line.position))||0;
       // Metadata only. The JPEG bytes are read from a separate authenticated R2 endpoint.
       const documents=await exists(env.DB,'pl_route_documents')
         ?(await env.DB.prepare(
@@ -890,7 +902,8 @@ export async function onRequestPost({request,env}){
         await ensureSchema(env.DB);
       await ensureRouteAuditSchema(env.DB);
       const route=await env.DB.prepare(
-        'SELECT id,status,edit_revision AS revision FROM pl_routes WHERE id=?'
+        'SELECT id,status,edit_revision AS revision,'+
+        (await hasLocationPlanColumn(env.DB)?'location_plan_json':'NULL')+' AS plan FROM pl_routes WHERE id=?'
       ).bind(id).first();
       if(!route)return send('Nie znaleziono trasy.',404);
       if(!['REVIEW_REQUIRED','REVIEW_EXPLAINED','DISCREPANCY','CONFIRMED','AWAITING_CONFIRMATION'].includes(route.status))
@@ -909,6 +922,11 @@ export async function onRequestPost({request,env}){
       if(byPosition.size!==mismatches.length||
          mismatches.some(line=>!byPosition.has(Number(line.position))))
         return send('Podaj ilość po weryfikacji dla każdej niezgodnej pozycji.',409);
+      const used=confirmedUsage(parseLocationPlan(route.plan));
+      for(const {position,quantity} of corrections){
+        const minimum=used.get(position)||0;
+        if(quantity<minimum)return send('Nie można zmniejszyć ilości odebranych części poniżej ilości wykorzystanej na lokalizacjach. Minimum: '+minimum+' szt.',409);
+      }
       // Final verified quantities may differ from both the original issue
       // and the crew's first report (e.g. the crew collected missing parts).
       // All three values remain available in D1 and the audit log.

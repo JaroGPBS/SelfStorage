@@ -9,6 +9,7 @@ import {readFrWeeklySettings,weeklyInventoryStatus} from '../../lib/fr-weekly-sc
 import {frenchBoxDocuments,frenchBoxDocumentLines} from '../../lib/fr-office-movements.js';
 import {readFrBoxOfficeParts,activeBoxCatalogItems} from '../../lib/fr-box-office-stock.js';
 import {getPhotoObject,readPhotoResponse} from '../../lib/pl-r2-photos.js';
+import {tychIssueType} from '../../lib/pl-wz.js';
 import {hasTychyStockDisplayNames} from '../../lib/pl-route-parts.js';
 
 const ALLOWED=new Set(['ADMIN','KIEROWNIK','KOORDYNATOR','MAGAZYNIER']);
@@ -860,6 +861,8 @@ export async function onRequestGet({request,env}){
       const hasRegistrationPlate=(columns.results||[]).some(col=>col.name==='registration_plate');
       const hasComments=await tableExists(env.DB,'pl_warehouse_session_comments');
       const tychPz=warehouseId==='PL-TYCHY'&&direction==='PZ';
+      const tychWz=warehouseId==='PL-TYCHY'&&direction==='WZ';
+      const hasVehicle=tychWz&&columns.results.some(c=>c.name==='route_vehicle_return');
       const hasReturnLinks=tychPz&&await tableExists(env.DB,'pl_route_tychy_receipts');
       const hasOfficeComments=tychPz&&await tableExists(env.DB,'pl_pz_office_comments');
       const hasNok=await tableExists(env.DB,'pl_nok_session_lines');
@@ -899,6 +902,7 @@ export async function onRequestGet({request,env}){
         'SELECT COUNT(DISTINCT s.id) AS n '+join+where+matching
       ).bind(...params).first();
       const fields='SELECT s.id,s.committed_at AS date,s.counterparty,'+
+        (hasVehicle?"json_extract(s.route_vehicle_return,'$.symbol') AS vehicleSymbol,":"")+
         (hasRegistrationPlate?'s.registration_plate,':'NULL AS registration_plate,')+
         'COALESCE(u.name,s.actor_id) AS worker,COUNT(l.part_id) AS positions,'+
         'COALESCE(SUM(l.quantity),0) AS units,'+
@@ -937,6 +941,10 @@ export async function onRequestGet({request,env}){
       }
       return workerJson({
         ok:true,...(bulkLines?{bulkLines}:{}),documents:docs.map(d=>{
+          if(tychWz){
+            const {vehicleSymbol,...row}=d;
+            return {...row,issueType:tychIssueType(d.counterparty,vehicleSymbol)};
+          }
           if(!hasOfficeComments)return d;
           const {office_comments_json,...row}=d;
           return {...row,office_comments:JSON.parse(office_comments_json||'[]').sort((a,b)=>a.date.localeCompare(b.date)||a.id.localeCompare(b.id))};

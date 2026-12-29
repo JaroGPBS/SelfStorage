@@ -4,6 +4,7 @@ import {verifyWorkerSession,workerJson,workerAuthReady} from '../../../lib/pl-wo
 import {isTychySql,hasTychyReceipts,tychReceiptTotalSql,ensureTychyReceipts,lookupReturnRoute,resolveTychyReceiptParts,buildTychyReceipt,readRouteWarehouseParts} from '../../../lib/pl-route-returns.js';
 
 import {allocatePLMGIndexes} from '../../../lib/pl-part-indexes.js';
+import {tychIssueType} from '../../../lib/pl-wz.js';
 import {readUserAccess} from '../../../lib/user-access-settings.js';
 
 const ROLES=new Set(['ADMIN','KIEROWNIK','KOORDYNATOR','MAGAZYNIER']);
@@ -270,7 +271,7 @@ async function preview(db,input){
 
 // Resolve only an exact registered PL crew symbol, never a partial supplier name.
 async function routeVehicleCrew(db,input){
-  if(input.warehouseId!=='PL-TYCHY'||!input.pz.length||input.routeReturn||/^INPOST(?:$|[\s/])/.test(input.counterparty))return '';
+  if(input.warehouseId!=='PL-TYCHY'||input.routeReturn||tychIssueType(input.counterparty)==='INPOST')return '';
   const candidates=(await db.prepare("SELECT u.id,u.name,u.role_code FROM users u LEFT JOIN user_private_profiles p ON p.user_id=u.id LEFT JOIN user_archives a ON a.user_id=u.id WHERE u.role_code='EKIPA' AND u.active=1 AND a.user_id IS NULL AND UPPER(TRIM(COALESCE(NULLIF(TRIM(p.display_code),''),u.name)))=?").bind(input.counterparty).all()).results||[];
   if(candidates.length!==1)return '';
   const access=await readUserAccess(db,candidates[0]);
@@ -289,6 +290,7 @@ async function commit(db,input,actorId){
     return fail('Nazwa ekipy wraz z rejestracją jest za długa (maks. 120 znaków).',400);
   const prior=await duplicate(db,input,actorId,hasPlate);
   if(prior)return prior;
+  // One counterparty per visit. The marker covers both directions, including WZ-only visits.
   const vehicleCrew=await routeVehicleCrew(db,input);
   if(vehicleCrew)await ensureRouteVehicleReturnColumn(db);
   // Additive table, created only for visits carrying a comment.

@@ -11,6 +11,9 @@ const hooks=registerHooks({load(url,ctx,next){
 }});
 const crew=await import('../functions/api/pl/route.js');
 const office=await import('../functions/api/pl-routes.js');
+const session=await import('../functions/api/pl/session.js');
+const {readCurrentRouteBalance}=await import('../lib/pl-route-balance-read.js');
+const {groupRouteBalanceParts}=await import('../lib/pl-route-balance.js');
 hooks.deregister();
 function setup(plan){
   const db=new DatabaseSync(':memory:');
@@ -35,7 +38,7 @@ function setup(plan){
     catch(e){db.exec('ROLLBACK');throw e;}
   }};
   async function call(api,body,query='',symbol='AAA'){
-    const user={role:api===crew?'EKIPA':'ADMIN',markets:{PL:true},apps:{mobile:true,office:true},displayCode:symbol,id:'u1'};
+    const user={role:api===crew?'EKIPA':'ADMIN',markets:{PL:true},apps:{mobile:true,office:true},displayCode:symbol,id:'u1',warehouses:[{id:'PL-TYCHY'}]};
     const request=new Request('https://localhost/'+query,body?{method:'POST',headers:{Origin:'https://localhost','Content-Type':'application/json'},body:JSON.stringify(body)}:{});
     const response=await api[body?'onRequestPost':'onRequestGet']({request,env:{DB,user}});
     return {...await response.json(),http:response.status};
@@ -136,4 +139,74 @@ test('A different part carried from a previous stop can be used off its original
   assert.equal((await call(crew,{action:'submitReport',id,revision:4,
     lines:[1,2].map(position=>({position,used:6,returned:0}))})).status,'COMPLETED');
   db.close();
+});
+test('Office correction cannot undercut usage across two stops, equality allows settlement',async()=>{
+  const {db,id,call,pickup}=setup(plan);
+  await call(crew,pickup(0,1,2));
+  await call(crew,{...pickup(1,1,1),action:'confirmUsage'});
+  await call(crew,pickup(2,2,2));
+  await call(crew,pickup(3,0,1));
+  const correct=(baseRevision,quantity)=>call(office,{id,action:'explainDiscrepancy',baseRevision,
+    corrections:[{position:1,quantity}],comment:'Weryfikacja'});
+  await call(crew,{...pickup(4,2,3),action:'confirmUsage'});
+  assert.equal((await correct(4,3)).http,409);
+  const blocked=await correct(5,3);
+  assert.equal(blocked.http,409);
+  assert.match(blocked.error,/Minimum: 4/);
+  const detail=await call(office,null,'?id='+id);
+  assert.equal(detail.lines[0].verifiedQuantity,null);
+  assert.equal(detail.lines[0].usedAtStops,4);
+  assert.equal((await correct(5,4)).http,200);
+  assert.equal((await call(crew,{action:'submitReport',id,revision:6,lines:[{position:1,used:4,returned:0}]})).status,'COMPLETED');
+  db.close();
+});
+test('Tychy WZ only, duplicate retry, mixed PZ/WZ, InPost and unknown recipient',async()=>{
+  const {db,DB,call}=setup(null);
+  db.exec(`
+    DROP TABLE pl_routes; DROP TABLE users;
+    CREATE TABLE users(id,name,role_code,active);
+    INSERT INTO users VALUES('u1','Store','ADMIN',1),('c','AAA','EKIPA',1),('f','BBB','EKIPA',1);
+    CREATE TABLE user_archives(user_id);
+    CREATE TABLE warehouses(id,name,active,country_code);
+    INSERT INTO warehouses VALUES('PL-TYCHY','Tychy',1,'PL'),('FR','FR',1,'FR');
+    CREATE TABLE user_warehouse_access(user_id,warehouse_id);
+    INSERT INTO user_warehouse_access VALUES('u1','PL-TYCHY'),('c','PL-TYCHY'),('f','FR');
+    CREATE TABLE parts(id,part_number,name,active);
+    INSERT INTO parts VALUES('p','MG-000-001','Słupek',1);
+    CREATE TABLE warehouse_stock(warehouse_id,part_id,quantity,updated_at,PRIMARY KEY(warehouse_id,part_id));
+    CREATE TABLE pl_warehouse_sessions(id PRIMARY KEY,warehouse_id,actor_id,counterparty,committed_at DEFAULT CURRENT_TIMESTAMP,commit_guard CHECK(commit_guard=1));
+    CREATE TABLE pl_warehouse_session_lines(session_id,direction,part_id,quantity,quantity_before,quantity_after,before_unknown,shortage_quantity DEFAULT 0);
+  `);
+  const line=quantity=>({partId:'p',quantity});
+  const body=(counterparty,stock,pz,wz)=>({id:'PL-SES-'+crypto.randomUUID(),counterparty,warehouseId:'PL-TYCHY',
+    registrationPlate:'ST123',stockSnapshot:[line(stock)],pz:pz?[line(pz)]:[],wz:wz?[line(wz)]:[]});
+  const save=async req=>{const r=await call(session,req);assert.equal(r.http,200,r.error);return r;};
+  await save(body('INPOST',null,20,0));
+  const first=body('AAA',20,0,5);
+  await save(first);
+  assert.equal((await save(first)).alreadySaved,true);
+  db.exec("UPDATE pl_warehouse_sessions SET route_vehicle_return=json_set(route_vehicle_return,'$.at','2024-01-01T10:00:00Z') WHERE route_vehicle_return IS NOT NULL");
+  await save(body('AAA',15,2,1));
+  await save(body('InPost',16,0,3));
+  await save(body('BBB',13,0,1));
+  const balance=await readCurrentRouteBalance(DB,'2026-12-29');
+  const p=balance.parts[0];
+  assert.equal(p.issuedToCrews,6);
+  assert.equal(p.returnedInpostWz,3);
+  assert.equal(p.unclassifiedWz,1);
+  assert.equal(p.onVehicles,4);
+  assert.equal(balance.vehicleCrews[0].parts[0].quantity,4);
+  assert.equal(p.expected,12);
+  assert.equal(p.difference,0);
+  db.close();
+});
+test('WZ and route credits share a vehicle without duplicating PZ',()=>{
+  const w={id:'p',name:'A',mg:'MG-000-001',issues:5,opening:10,deliveries:4,stockOk:9};
+  const move={sessionId:'a',partId:'p',crewSymbol:'AAA',counterparty:'AAA',receivedAt:'2026-01-01',direction:'WZ',quantity:5};
+  const row={routeDate:'2026-01-01',quantity:3,confirmedQuantity:3,returnedQuantity:2,routeStatus:'COMPLETED',
+    partCode:w.mg,partName:w.name,crewSymbol:'AAA',returnLocation:'Samochód',completedAt:'2026-01-02'};
+  const pz={...move,sessionId:'b',direction:'PZ',quantity:4,receivedAt:'2026-01-03'};
+  const result=groupRouteBalanceParts([row],'2026-01-04',[w],[move,move,pz,pz]);
+  assert.equal(result.parts[0].difference,0);
+  assert.equal(result.vehicleCrews[0].parts[0].quantity,3);
 });
