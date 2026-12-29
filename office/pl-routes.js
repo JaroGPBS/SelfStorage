@@ -1515,7 +1515,9 @@
         deliveries:'Dostawy zewnętrzne, w tym PZ z InPost. Bez rozliczonych zwrotów ekip.',
         issuedTychy:'Wszystkie WZ, w tym wydania dla ekip i zwroty do InPost.'
       };
-      return '<tr data-pl-route-balance-part="'+html(p.catalogPartId||'')+'"><td>'+html(p.mg||'—')+'</td><td title="'+html(p.name)+'">'+html(p.name||'—')+'</td>'+
+      const report=stockAccess&&!balanceArchiveMonth&&p.reportKey?
+        '<button type="button" class="pl-part-report" data-part-report="'+html(p.reportKey)+'" aria-label="Raport części '+html(p.name)+'">Raport</button>':'';
+      return '<tr data-pl-route-balance-part="'+html(p.catalogPartId||'')+'"><td>'+html(p.mg||'—')+report+'</td><td title="'+html(p.name)+'">'+html(p.name||'—')+'</td>'+
         fields.map(([,key])=>{
           const v=p[key];
           if(key==='difference')return '<td class="balance-difference '+(v==null?'is-unknown':v===0?'is-match':'is-mismatch')+'">'+
@@ -2633,11 +2635,11 @@
     routePreview.src='/office/pl-routes-print.html?id='+
       encodeURIComponent(id)+'&embed=1';
   }
-  function openBalanceExport(){
+  function openBalanceExport(part=null){
     if(routeExportBusy||routeExportDialog.open||
        routeContext()?.tab!=='balance')return;
     routeExportDialog.dataset.routeId='BALANCE';
-    byId('plRouteExportTitle').textContent='Bilans części – Trasy PL';
+    byId('plRouteExportTitle').textContent=part?'Raport części · '+part.name:'Bilans części – Trasy PL';
     byId('plRouteExportHint').textContent=
       'PDF: w oknie drukowania wybierz „Zapisz jako PDF”. Bilans obejmuje wszystkie tygodnie.';
     const error=byId('plRouteExportError');
@@ -2646,9 +2648,9 @@
     setRoutePreviewReady(false);
     routeExportDialog.showModal();
     routeExportDialog.dataset.balanceMonth=balanceArchiveMonth;
-    routePreview.src='/office/pl-routes-print.html?balance=1&embed=1'+(balanceArchiveMonth?'&month='+encodeURIComponent(balanceArchiveMonth):'');
+    routePreview.src='/office/pl-routes-print.html?balance=1&embed=1'+(part?'&key='+encodeURIComponent(part.reportKey):'')+(balanceArchiveMonth?'&month='+encodeURIComponent(balanceArchiveMonth):'');
   }
-  byId('plRouteBalanceExport').addEventListener('click',openBalanceExport);
+  byId('plRouteBalanceExport').addEventListener('click',()=>openBalanceExport());
   function closeRouteExport(){
     if(routeExportBusy)return;
     routeExportDialog.close();
@@ -2700,7 +2702,8 @@
     try{
       if(!window.PlRouteExport)throw Error('Moduł Excel nie został załadowany.');
       if(id==='BALANCE'){
-        const data=await window.PlRouteExport.getBalance(routeExportDialog.dataset.balanceMonth||'');
+        const data=routePreview.contentWindow?.balanceSnapshot;
+        if(!data)throw Error('Otwórz ponownie podgląd raportu.');
         window.PlRouteExport.saveBalanceXlsx(data);
       }else{
         const data=await window.PlRouteExport.getRoute(id);
@@ -2880,6 +2883,12 @@
         }catch(error){const status=byId('plRoutesListStatus');status.classList.add('is-error');status.textContent=error.message;}
         finally{capture.disabled=false;}
       })();return;
+    }
+    const reportButton=e.target.closest('[data-part-report]');
+    if(reportButton&&!balanceArchiveMonth&&routeContext()?.tab==='balance'){
+      const part=lastBalance?.parts?.find(p=>p.reportKey===reportButton.dataset.partReport);
+      if(part)openBalanceExport(part);
+      return;
     }
     const explain=e.target.closest('[data-balance-explain]');
     if(explain&&routeContext()?.tab==='balance'){

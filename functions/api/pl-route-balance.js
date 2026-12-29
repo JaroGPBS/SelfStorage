@@ -35,6 +35,14 @@ export async function onRequestGet({request,env}){
     const month=url.searchParams.get('month')||'';
     const partId=url.searchParams.get('part')||'';
     const view=url.searchParams.get('view')||'';
+    if(view==='report'){
+      if(!stockAccess)return send('Brak dostępu do danych Tychów.',403);
+      const key=url.searchParams.get('key')||'';
+      if(month||key.length>500||!/^(warehouse|route):.+$/.test(key))return send('Wybierz część z bieżącego bilansu.',400);
+      const data=await readCurrentRouteBalance(env.DB,today,true,'',key);
+      if(!data)return send('Nie znaleziono części. Odśwież bilans.',404);
+      return workerJson({ok:true,...data});
+    }
     const demo=await balanceDemoMode(env.DB);
     if(month&&!/^\d{4}-(0[1-9]|1[0-2])$/.test(month))return send('Nieprawidłowy miesiąc.',400);
     if(partId&&!/^[A-Za-z0-9_-]{1,100}$/.test(partId))return send('Nieprawidłowy indeks części.',400);

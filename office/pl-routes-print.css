@@ -94,3 +94,15 @@ body{margin:0;font-family:Arial,Helvetica,sans-serif;color:#263440;font-size:11p
     background:#eef3f7;print-color-adjust:exact;-webkit-print-color-adjust:exact
   }
 }
+.balance-route-sheet .balance-report-table{margin-top:14px;table-layout:auto}
+.balance-route-sheet .balance-report-table th.balance-section{
+  background:#28465e;color:white;font-size:11px;text-align:left;border-left:0;
+  print-color-adjust:exact;-webkit-print-color-adjust:exact
+}
+.balance-route-sheet .balance-report-table thead{break-after:avoid}
+.balance-route-sheet .balance-report-table td:last-child{max-width:45mm}
+.balance-route-sheet .balance-report-table td:first-child{min-width:19mm}
+@media print{
+  .pl-route-balance-print.pl-route-print-embedded #report{max-width:none;padding:0}
+  .pl-route-balance-print.pl-route-print-embedded .balance-route-sheet{padding:0;box-shadow:none}
+}

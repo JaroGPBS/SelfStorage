@@ -14,6 +14,7 @@ const office=await import('../functions/api/pl-routes.js');
 const session=await import('../functions/api/pl/session.js');
 const {readCurrentRouteBalance}=await import('../lib/pl-route-balance-read.js');
 const {groupRouteBalanceParts}=await import('../lib/pl-route-balance.js');
+const balanceApi=await import('../functions/api/pl-route-balance.js');
 hooks.deregister();
 function setup(plan){
   const db=new DatabaseSync(':memory:');
@@ -192,6 +193,11 @@ test('Tychy WZ only, duplicate retry, mixed PZ/WZ, InPost and unknown recipient'
   const balance=await readCurrentRouteBalance(DB,'2026-12-29');
   const p=balance.parts[0];
   assert.equal(p.issuedToCrews,6);
+  const detail=await readCurrentRouteBalance(DB,'2026-12-29',true,'',p.reportKey);
+  const documents=detail.report.documents;
+  assert.equal(documents.filter(d=>d.label==='Zwrot do InPost')[0].quantity,3);
+  assert.equal(documents.filter(d=>d.direction==='PZ').length,1);
+  assert.equal(detail.parts[0].companyStock,p.companyStock);
   assert.equal(p.receivedInpost,20);
   assert.equal(p.companyStock,16);
   assert.equal(p.returnedInpost,3);
@@ -254,4 +260,54 @@ test('Balance PL first inventory absorbs prior documents and later counts show v
   const p=(await readCurrentRouteBalance(DB,'2026-12-29')).parts[0];
   assert.deepEqual([p.initialCount,p.expected,p.difference,p.companyStock,p.receivedInpost,p.returnedInpost],[10,12,-1,11,13,2]);
   db.close();
+});
+test('Part report reconciles active and completed stops, pending and accepted InPost returns',async()=>{
+  const {db,DB,id,call,pickup}=setup({version:1,locations:[5,1].map((quantity,i)=>({
+    position:i+1,locationCode:'LOC'+i,parts:[{linePosition:1,quantity}]}))});
+  db.exec(`CREATE TABLE parts(id,part_number,name);
+    INSERT INTO parts VALUES('p','MG-000-001','Słupek');
+    UPDATE pl_route_lines SET part_code='MG-000-001';`);
+  const query='?view=report&key=warehouse%3Ap';
+  const fetchReport=()=>call(balanceApi,null,query);
+  const forbidden=await balanceApi.onRequestGet({request:new Request('https://localhost/'+query),env:{DB,
+    user:{apps:{office:true},markets:{PL:true},warehouses:[]}}});
+  assert.equal(forbidden.status,403);
+  assert.equal((await call(balanceApi,null,query+'&month=2026-12')).http,400);
+  assert.equal((await call(balanceApi,null,query+'zzz')).http,404);
+  await call(crew,pickup(0,1,5));
+  await call(crew,{...pickup(1,1,3),action:'confirmUsage'});
+  const open=await fetchReport();
+  assert.equal(open.http,200);
+  assert.deepEqual(open.report.routes[0].locations,[{code:'LOC0',quantity:3}]);
+  await call(crew,pickup(2,2,1));
+  await call(crew,{...pickup(3,2,2),action:'confirmUsage'});
+  await call(crew,{action:'submitReport',id,revision:4,lines:[{position:1,used:5,returned:1,returnLocation:'InPost'}]});
+  const pending=await fetchReport();
+  assert.equal(pending.parts[0].returnedInpost,0);
+  assert.equal(pending.report.routes[0].awaitingInpost,1);
+  db.exec('CREATE TABLE pl_route_return_approvals(route_id,position,quantity,location)');
+  db.prepare("INSERT INTO pl_route_return_approvals VALUES(?,1,1,'InPost')").run(id);
+  const final=await fetchReport(),route=final.report.routes[0];
+  assert.deepEqual(route.locations,[{code:'LOC0',quantity:3},{code:'LOC1',quantity:2}]);
+  assert.deepEqual([route.issued,route.used,route.inpost,route.awaitingInpost,final.parts[0].returnedInpost],[6,5,1,0,1]);
+  db.exec("UPDATE pl_route_reports SET details_json='[]'");
+  assert.equal((await fetchReport()).report.routes[0].locations[0].code,'Brak rozbicia na lokalizacje');
+  db.close();
+});
+test('Balance export includes locations, safe labels, historic and restricted columns',async()=>{
+  const {readFileSync}=await import('node:fs');
+  const {runInNewContext}=await import('node:vm');
+  const window={};
+  runInNewContext(readFileSync(new URL('../office/pl-routes-export.js',import.meta.url),'utf8'),{window,TextEncoder,Blob});
+  const api=window.PlRouteExport;
+  const data={parts:[{companyStock:4,name:'A & B',mg:'MG-001-123',used:3,returnedInpost:2}],
+    report:{routes:[{crew:'ABC',route:'R1',locations:[{code:'L<1>',quantity:3}]}],documents:[]}};
+  const html=api.balanceCard(data);
+  assert.match(html,/L&lt;1&gt;/);
+  assert.match(html,/Pozostało w firmie/);
+  const bytes=Buffer.from(await api.balanceXlsxBlob(data).arrayBuffer());
+  assert.equal(bytes.subarray(0,2).toString(),'PK');
+  assert.match(bytes.toString(),/L&lt;1&gt;/);
+  assert.doesNotMatch(api.balanceCard({...data,stockAccess:false}),/Magazyn Tychy|L&lt;1&gt;/);
+  assert.doesNotMatch(api.balanceCard({parts:[{issued:2}]}),/Pozostało w firmie/);
 });

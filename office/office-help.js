@@ -688,7 +688,7 @@ window.GPBSOfficeHelp={
         "items": [
           "Przy rozbieżności przycisk „Wyjaśnij” pozwala przejść do ruchów konkretnej części w PZ/WZ i powiązanych tras. Nie jest to automatyczna korekta ilości.",
           "Bilans obejmuje ruchy od początku zapisanej ewidencji do dnia obliczenia, nie tylko bieżący tydzień. Wybór archiwum pokazuje niezmienny zapis miesięczny, jeżeli został utworzony. W trybie prezentacji administrator może zapisać próbny bilans miesiąca.",
-          "Eksport PDF lub Excel zawiera kolumny bilansu, w tym „Na samochodach”. Nie zapisuje zmian stanów."
+          "Przycisk „Eksportuj” obejmuje cały bilans. W bieżącym bilansie przy indeksie wybierz „Raport”, aby zobaczyć trasy, lokalizacje, wykorzystanie, zwroty i dokumenty wybranej części. Zwroty czekające na weryfikację biura nie zwiększają zatwierdzonej sumy. Wybierz Excel lub w oknie drukowania „Zapisz jako PDF”."
         ]
       }
     ]
