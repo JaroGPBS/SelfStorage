@@ -13,7 +13,7 @@
   const balance=params.get('balance')==='1';
   if(balance){
     document.documentElement.classList.add('pl-route-balance-print');
-    // Wider columns for the seven-column balance; route cards remain portrait.
+    // Wider columns for the balance; route cards remain portrait.
     const printPage=document.createElement('style');
     printPage.textContent='@page{size:A4 landscape;margin:11mm}';
     document.head.append(printPage);
@@ -34,10 +34,11 @@
   async function main(){
     if(!api)throw Error('Moduł eksportu nie został załadowany.');
     if(balance){
-      const data=await api.getBalance(params.get('month')||'');
+      const data=await api.getBalance(params.get('month')||'',params.get('key')||'');
+      window.balanceSnapshot=data;
       report.innerHTML=api.balanceCard(data);
       printButton.disabled=false;
-      document.title='GPBS Storage – Bilans części';
+      document.title=data.report?'Raport części – '+data.parts[0].name:'GPBS Storage – Bilans części';
       status.remove();
       notifyParent('gpbs-route-export-preview-ready');
       return;

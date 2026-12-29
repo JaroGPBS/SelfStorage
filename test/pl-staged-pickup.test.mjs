@@ -11,6 +11,10 @@ const hooks=registerHooks({load(url,ctx,next){
 }});
 const crew=await import('../functions/api/pl/route.js');
 const office=await import('../functions/api/pl-routes.js');
+const session=await import('../functions/api/pl/session.js');
+const {readCurrentRouteBalance}=await import('../lib/pl-route-balance-read.js');
+const {groupRouteBalanceParts}=await import('../lib/pl-route-balance.js');
+const balanceApi=await import('../functions/api/pl-route-balance.js');
 hooks.deregister();
 function setup(plan){
   const db=new DatabaseSync(':memory:');
@@ -35,7 +39,7 @@ function setup(plan){
     catch(e){db.exec('ROLLBACK');throw e;}
   }};
   async function call(api,body,query='',symbol='AAA'){
-    const user={role:api===crew?'EKIPA':'ADMIN',markets:{PL:true},apps:{mobile:true,office:true},displayCode:symbol,id:'u1'};
+    const user={role:api===crew?'EKIPA':'ADMIN',markets:{PL:true},apps:{mobile:true,office:true},displayCode:symbol,id:'u1',warehouses:[{id:'PL-TYCHY'}]};
     const request=new Request('https://localhost/'+query,body?{method:'POST',headers:{Origin:'https://localhost','Content-Type':'application/json'},body:JSON.stringify(body)}:{});
     const response=await api[body?'onRequestPost':'onRequestGet']({request,env:{DB,user}});
     return {...await response.json(),http:response.status};
@@ -75,7 +79,16 @@ test('Independent stops, retry, Office, edit lock and final report',async()=>{
   assert.equal((await call(crew,last)).status,'CONFIRMED');
   assert.equal((await call(crew,last)).ok,true);
   assert.equal((await call(crew,null,'?id='+id)).lines[0].confirmedQuantity,6);
-  assert.equal((await call(crew,{...report,revision:3})).status,'COMPLETED');
+  assert.equal((await call(crew,{...report,revision:3})).http,409);
+  const use={...pickup(3,2,3),action:'confirmUsage'};
+  assert.equal((await call(crew,{...pickup(3,2,4),action:'confirmUsage'})).http,400);
+  assert.equal((await call(crew,use)).usageStock.spare[1],0);
+  assert.equal((await call(crew,use)).ok,true);
+  assert.equal((await call(crew,{...pickup(4,1,3),action:'confirmUsage'})).ok,true);
+  assert.equal((await call(crew,{...report,revision:5,lines:[{position:1,used:5,returned:1,returnLocation:'InPost'}]})).http,400);
+  assert.equal((await call(crew,{...report,revision:5,locations:[]})).status,'COMPLETED');
+  const history=await call(crew,null,'?id='+id);
+  assert.deepEqual(history.locationUsage.map(g=>g.parts[0].quantity),[3,3]);
   db.close();
 });
 test('Additional parts first and net shortage require Office review',async()=>{
@@ -87,4 +100,235 @@ test('Additional parts first and net shortage require Office review',async()=>{
 test('Legacy route without allocation',async()=>{
   const {call,pickup}=setup(null);
   assert.equal((await call(crew,pickup(0,undefined,6))).status,'CONFIRMED');
+});
+
+test('5 received, 3 used, 2 carried to the next stop before final receipt',async()=>{
+  const {id,call,pickup,db}=setup({version:1,locations:[5,1].map((quantity,i)=>({
+    position:i+1,locationCode:'L'+i,parts:[{linePosition:1,quantity}]}))});
+  const use=(...args)=>({...pickup(...args),action:'confirmUsage'});
+  await call(crew,pickup(0,1,5));
+  assert.equal((await call(crew,use(1,2,1))).http,409);
+  assert.equal((await call(crew,use(1,1,3))).usageStock.spare[1],2);
+  assert.equal((await call(crew,use(2,1,1))).http,409);
+  const last=await call(crew,pickup(2,2,1));
+  assert.deepEqual(last.usageStock,{reserved:{2:{1:1}},spare:{1:2}});
+  assert.equal((await call(crew,use(3,2,4))).http,400);
+  assert.equal((await call(crew,use(3,2,2))).usageStock.spare[1],1);
+  const report={action:'submitReport',id,revision:4,lines:[{position:1,used:5,returned:1,returnLocation:'InPost'}]};
+  assert.equal((await call(crew,report)).status,'COMPLETED');
+  const history=await call(crew,null,'?id='+id);
+  assert.equal(history.lines[0].returnLocation,'InPost');
+  assert.deepEqual(history.locationUsage.map(g=>g.parts[0].quantity),[3,2]);
+  db.close();
+});
+test('A different part carried from a previous stop can be used off its original list',async()=>{
+  const {id,call,pickup,db}=setup({version:1,locations:[1,2].map(position=>({
+    position,locationCode:'L'+position,parts:[{linePosition:position,quantity:6}]}))});
+  db.prepare("INSERT INTO pl_route_lines VALUES(?,2,'B','Other',6,NULL,NULL,NULL,NULL)").run(id);
+  await call(crew,pickup(0,1,6));
+  const first={...pickup(1,1,4),action:'confirmUsage'};
+  const other={position:2,quantity:6};
+  assert.equal((await call(crew,{...first,lines:[...first.lines,other]})).http,400);
+  assert.equal((await call(crew,first)).ok,true);
+  await call(crew,{...pickup(2,2,6),lines:[other]});
+  const detail=await call(crew,null,'?id='+id);
+  assert.equal(detail.usageStock.spare[1],2);
+  assert.equal(detail.locationPlan.pickups[0].usage.actorId,undefined);
+  const second={...pickup(3,2,2),action:'confirmUsage'};
+  second.lines.push(other);
+  assert.equal((await call(crew,second)).ok,true);
+  assert.equal((await call(crew,{action:'submitReport',id,revision:4,
+    lines:[1,2].map(position=>({position,used:6,returned:0}))})).status,'COMPLETED');
+  db.close();
+});
+test('Office correction cannot undercut usage across two stops, equality allows settlement',async()=>{
+  const {db,id,call,pickup}=setup(plan);
+  await call(crew,pickup(0,1,2));
+  await call(crew,{...pickup(1,1,1),action:'confirmUsage'});
+  await call(crew,pickup(2,2,2));
+  await call(crew,pickup(3,0,1));
+  const correct=(baseRevision,quantity)=>call(office,{id,action:'explainDiscrepancy',baseRevision,
+    corrections:[{position:1,quantity}],comment:'Weryfikacja'});
+  await call(crew,{...pickup(4,2,3),action:'confirmUsage'});
+  assert.equal((await correct(4,3)).http,409);
+  const blocked=await correct(5,3);
+  assert.equal(blocked.http,409);
+  assert.match(blocked.error,/Minimum: 4/);
+  const detail=await call(office,null,'?id='+id);
+  assert.equal(detail.lines[0].verifiedQuantity,null);
+  assert.equal(detail.lines[0].usedAtStops,4);
+  assert.equal((await correct(5,4)).http,200);
+  assert.equal((await call(crew,{action:'submitReport',id,revision:6,lines:[{position:1,used:4,returned:0}]})).status,'COMPLETED');
+  db.close();
+});
+test('Tychy WZ only, duplicate retry, mixed PZ/WZ, InPost and unknown recipient',async()=>{
+  const {db,DB,call}=setup(null);
+  db.exec(`
+    DROP TABLE pl_routes; DROP TABLE users;
+    CREATE TABLE users(id,name,role_code,active);
+    INSERT INTO users VALUES('u1','Store','ADMIN',1),('c','AAA','EKIPA',1),('f','BBB','EKIPA',1);
+    CREATE TABLE user_archives(user_id);
+    CREATE TABLE warehouses(id,name,active,country_code);
+    INSERT INTO warehouses VALUES('PL-TYCHY','Tychy',1,'PL'),('FR','FR',1,'FR');
+    CREATE TABLE user_warehouse_access(user_id,warehouse_id);
+    INSERT INTO user_warehouse_access VALUES('u1','PL-TYCHY'),('c','PL-TYCHY'),('f','FR');
+    CREATE TABLE parts(id,part_number,name,active);
+    INSERT INTO parts VALUES('p','MG-000-001','Słupek',1);
+    CREATE TABLE warehouse_stock(warehouse_id,part_id,quantity,updated_at,PRIMARY KEY(warehouse_id,part_id));
+    CREATE TABLE pl_warehouse_sessions(id PRIMARY KEY,warehouse_id,actor_id,counterparty,committed_at DEFAULT CURRENT_TIMESTAMP,commit_guard CHECK(commit_guard=1));
+    CREATE TABLE pl_warehouse_session_lines(session_id,direction,part_id,quantity,quantity_before,quantity_after,before_unknown,shortage_quantity DEFAULT 0);
+  `);
+  const line=quantity=>({partId:'p',quantity});
+  const body=(counterparty,stock,pz,wz)=>({id:'PL-SES-'+crypto.randomUUID(),counterparty,warehouseId:'PL-TYCHY',
+    registrationPlate:'ST123',stockSnapshot:[line(stock)],pz:pz?[line(pz)]:[],wz:wz?[line(wz)]:[]});
+  const save=async req=>{const r=await call(session,req);assert.equal(r.http,200,r.error);return r;};
+  await save(body('INPOST',null,20,0));
+  const first=body('AAA',20,0,5);
+  await save(first);
+  assert.equal((await save(first)).alreadySaved,true);
+  db.exec("UPDATE pl_warehouse_sessions SET route_vehicle_return=json_set(route_vehicle_return,'$.at','2024-01-01T10:00:00Z') WHERE route_vehicle_return IS NOT NULL");
+  await save(body('AAA',15,2,1));
+  await save(body('InPost',16,0,3));
+  await save(body('BBB',13,0,1));
+  const balance=await readCurrentRouteBalance(DB,'2026-12-29');
+  const p=balance.parts[0];
+  assert.equal(p.issuedToCrews,6);
+  const detail=await readCurrentRouteBalance(DB,'2026-12-29',true,'',p.reportKey);
+  const documents=detail.report.documents;
+  assert.equal(documents.filter(d=>d.label==='Zwrot do InPost')[0].quantity,3);
+  assert.equal(documents.filter(d=>d.direction==='PZ').length,1);
+  assert.equal(detail.parts[0].companyStock,p.companyStock);
+  assert.equal(p.receivedInpost,20);
+  assert.equal(p.companyStock,16);
+  assert.equal(p.returnedInpost,3);
+  assert.equal(p.returnedInpostWz,3);
+  assert.equal(p.unclassifiedWz,1);
+  assert.equal(p.onVehicles,4);
+  assert.equal(balance.vehicleCrews[0].parts[0].quantity,4);
+  assert.equal(p.expected,12);
+  assert.equal(p.difference,0);
+  db.close();
+});
+test('WZ and route credits share a vehicle without duplicating PZ',()=>{
+  const w={id:'p',name:'A',mg:'MG-000-001',issues:5,opening:10,deliveries:4,stockOk:9};
+  const move={sessionId:'a',partId:'p',crewSymbol:'AAA',counterparty:'AAA',receivedAt:'2026-01-01',direction:'WZ',quantity:5};
+  const row={routeDate:'2026-01-01',quantity:3,confirmedQuantity:3,returnedQuantity:2,routeStatus:'COMPLETED',
+    partCode:w.mg,partName:w.name,crewSymbol:'AAA',returnLocation:'Samochód',completedAt:'2026-01-02'};
+  const pz={...move,sessionId:'b',direction:'PZ',quantity:4,receivedAt:'2026-01-03'};
+  const result=groupRouteBalanceParts([row],'2026-01-04',[w],[move,move,pz,pz]);
+  assert.equal(result.parts[0].difference,0);
+  assert.equal(result.vehicleCrews[0].parts[0].quantity,3);
+});
+test('Balance PL counts only picked units and usage, then moves surplus exactly once',async()=>{
+  const {db,DB,id,call,pickup}=setup({version:1,locations:[5,1].map((quantity,i)=>({
+    position:i+1,locationCode:'L'+i,parts:[{linePosition:1,quantity}]}))});
+  db.exec(`CREATE TABLE parts(id,part_number,name);
+    INSERT INTO parts VALUES('p','MG-000-001','Słupek');
+    UPDATE pl_route_lines SET part_code='MG-000-001';`);
+  async function check(values){
+    const p=(await readCurrentRouteBalance(DB,'2026-12-29')).parts[0];
+    assert.deepEqual([p.receivedInpost,p.used,p.unconfirmed,p.inRoute,p.onVehicles,p.companyStock,p.difference],values);
+  }
+  await check([0,0,6,0,0,0,0]);
+  await call(crew,pickup(0,1,5));
+  await call(crew,{...pickup(1,1,3),action:'confirmUsage'});
+  await check([5,3,1,2,0,2,0]);
+  await call(crew,pickup(2,2,1));
+  await call(crew,{...pickup(3,2,2),action:'confirmUsage'});
+  await check([6,5,0,1,0,1,0]);
+  await call(crew,{action:'submitReport',id,revision:4,lines:[{position:1,used:5,returned:1,returnLocation:'Samochód'}]});
+  await check([6,5,0,0,1,1,0]);
+  assert.equal((await readCurrentRouteBalance(DB,'2026-12-29',false)).parts[0].companyStock,null);
+  db.close();
+});
+test('Balance PL first inventory absorbs prior documents and later counts show variance',async()=>{
+  const {db,DB}=setup(null);
+  db.exec(`DELETE FROM pl_route_lines;
+    CREATE TABLE parts(id,part_number,name);
+    INSERT INTO parts VALUES('p','MG-000-001','Słupek');
+    CREATE TABLE pl_warehouse_sessions(id,warehouse_id,committed_at,counterparty);
+    INSERT INTO pl_warehouse_sessions VALUES('1','PL-TYCHY','2026-01-01','INPOST'),
+      ('2','PL-TYCHY','2026-01-03','InPost / TEST'),('3','PL-TYCHY','2026-01-04','INPOST');
+    CREATE TABLE pl_warehouse_session_lines(session_id,part_id,direction,quantity);
+    INSERT INTO pl_warehouse_session_lines VALUES('1','p','PZ',9),('2','p','PZ',4),('3','p','WZ',2);
+    CREATE TABLE pl_warehouse_inventories(id,status,committed_at);
+    INSERT INTO pl_warehouse_inventories VALUES('i','COMMITTED','2026-01-02'),('j','COMMITTED','2026-01-05');
+    CREATE TABLE pl_warehouse_inventory_changes(inventory_id,warehouse_id,part_id,quantity_before,quantity_after);
+    INSERT INTO pl_warehouse_inventory_changes VALUES('i','PL-TYCHY','p',9,10),('j','PL-TYCHY','p',12,11);
+    CREATE TABLE warehouse_stock(warehouse_id,part_id,quantity);
+    INSERT INTO warehouse_stock VALUES('PL-TYCHY','p',11);`);
+  const p=(await readCurrentRouteBalance(DB,'2026-12-29')).parts[0];
+  assert.deepEqual([p.initialCount,p.expected,p.difference,p.companyStock,p.receivedInpost,p.returnedInpost],[10,12,-1,11,13,2]);
+  db.close();
+});
+test('Part report reconciles active and completed stops, pending and accepted InPost returns',async()=>{
+  const {db,DB,id,call,pickup}=setup({version:1,locations:[5,1].map((quantity,i)=>({
+    position:i+1,locationCode:'LOC'+i,parts:[{linePosition:1,quantity}]}))});
+  db.exec(`CREATE TABLE parts(id,part_number,name);
+    INSERT INTO parts VALUES('p','MG-000-001','Słupek');
+    UPDATE pl_route_lines SET part_code='MG-000-001';`);
+  const query='?view=report&key=warehouse%3Ap';
+  const fetchReport=()=>call(balanceApi,null,query);
+  const forbidden=await balanceApi.onRequestGet({request:new Request('https://localhost/'+query),env:{DB,
+    user:{apps:{office:true},markets:{PL:true},warehouses:[]}}});
+  assert.equal(forbidden.status,403);
+  assert.equal((await call(balanceApi,null,query+'&month=2026-12')).http,400);
+  assert.equal((await call(balanceApi,null,query+'zzz')).http,404);
+  await call(crew,pickup(0,1,5));
+  await call(crew,{...pickup(1,1,3),action:'confirmUsage'});
+  const open=await fetchReport();
+  assert.equal(open.http,200);
+  assert.deepEqual(open.report.routes[0].locations,[{code:'LOC0',quantity:3}]);
+  await call(crew,pickup(2,2,1));
+  await call(crew,{...pickup(3,2,2),action:'confirmUsage'});
+  await call(crew,{action:'submitReport',id,revision:4,lines:[{position:1,used:5,returned:1,returnLocation:'InPost'}]});
+  const pending=await fetchReport();
+  assert.equal(pending.parts[0].returnedInpost,0);
+  assert.equal(pending.report.routes[0].awaitingInpost,1);
+  db.exec('CREATE TABLE pl_route_return_approvals(route_id,position,quantity,location)');
+  db.prepare("INSERT INTO pl_route_return_approvals VALUES(?,1,1,'InPost')").run(id);
+  const final=await fetchReport(),route=final.report.routes[0];
+  assert.deepEqual(route.locations,[{code:'LOC0',quantity:3},{code:'LOC1',quantity:2}]);
+  assert.deepEqual([route.issued,route.used,route.inpost,route.awaitingInpost,final.parts[0].returnedInpost],[6,5,1,0,1]);
+  db.exec("UPDATE pl_route_reports SET details_json='[]'");
+  assert.equal((await fetchReport()).report.routes[0].locations[0].code,'Brak rozbicia na lokalizacje');
+  db.close();
+});
+test('Balance export includes locations, safe labels, historic and restricted columns',async()=>{
+  const {readFileSync}=await import('node:fs');
+  const {runInNewContext}=await import('node:vm');
+  const window={};
+  runInNewContext(readFileSync(new URL('../office/pl-routes-export.js',import.meta.url),'utf8'),{window,TextEncoder,Blob});
+  const api=window.PlRouteExport;
+  const data={parts:[{companyStock:4,name:'A & B',mg:'MG-001-123',used:3,returnedInpost:2}],
+    report:{routes:[{crew:'ABC',route:'R1',locations:[{code:'L<1>',quantity:3}]}],documents:[]}};
+  const html=api.balanceCard(data);
+  assert.match(html,/L&lt;1&gt;/);
+  assert.match(html,/Pozostało w firmie/);
+  const bytes=Buffer.from(await api.balanceXlsxBlob(data).arrayBuffer());
+  assert.equal(bytes.subarray(0,2).toString(),'PK');
+  assert.match(bytes.toString(),/L&lt;1&gt;/);
+  assert.doesNotMatch(api.balanceCard({...data,stockAccess:false}),/Magazyn Tychy|L&lt;1&gt;/);
+  assert.doesNotMatch(api.balanceCard({parts:[{issued:2}]}),/Pozostało w firmie/);
+});
+test('Long staged route can close after more than 1000 confirmed uses',async()=>{
+  // 50 positions on the extras list + 21 stops with one planned unit each.
+  const stops=Array.from({length:21},(_,i)=>({position:i+1,locationCode:'L'+i,parts:[{linePosition:1,quantity:1}]}));
+  const parts=Array.from({length:50},(_,i)=>({linePosition:i+1,quantity:21}));
+  const {db,id,call,pickup}=setup({version:1,locations:[...stops,{position:0,locationCode:'',parts}]});
+  db.exec('UPDATE pl_route_lines SET quantity=42');
+  for(let i=2;i<=50;i++)db.prepare('INSERT INTO pl_route_lines VALUES(?,?,?,?,21,NULL,NULL,NULL,NULL)').run(id,i,'A'+i,'Part'+i);
+  const lines=parts.map(p=>({position:p.linePosition,quantity:21}));
+  let revision=0;
+  assert.equal((await call(crew,{...pickup(revision++,0,21),lines})).http,200);
+  for(const stop of stops){
+    assert.equal((await call(crew,pickup(revision++,stop.position,1))).http,200);
+    const usage=lines.map(l=>({position:l.position,quantity:l.position===1?2:1}));
+    const saved=await call(crew,{...pickup(revision++,stop.position,1),action:'confirmUsage',lines:usage});
+    assert.equal(saved.http,200);
+  }
+  const totals=lines.map(l=>({position:l.position,used:l.position===1?42:21,returned:0}));
+  const result=await call(crew,{id,action:'submitReport',revision,lines:totals});
+  assert.equal(result.status,'COMPLETED',result.error);
+  db.close();
 });

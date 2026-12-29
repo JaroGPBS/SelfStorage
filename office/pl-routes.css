@@ -1628,3 +1628,24 @@ dialog.pl-route-review-dialog::backdrop{background:rgba(15,23,35,.58)}
 .pl-balance-month-menu:not([open])>.pl-balance-month-options{display:none}
 .pl-balance-in-route>span{display:inline-block;white-space:nowrap;cursor:help}
 .pl-balance-pending{font-size:10px;font-weight:400;color:#876326}
+
+/* PL balance: keep the part identifiable when scrolling through Tychy movements. */
+.pl-routes-table .pl-company-balance thead tr:last-child th:nth-child(n){
+  text-align:center;min-width:55px;max-width:100px;width:auto;padding:5px 6px
+}
+.pl-routes-table .pl-company-balance th[scope=colgroup]:nth-child(n){
+  width:auto;background:#254765;color:white;letter-spacing:.03em;text-align:center
+}
+.pl-routes-table .pl-company-balance th[scope=colgroup]:last-child{background:#38665f}
+.pl-routes-table .pl-company-balance tbody td:nth-child(n){padding:4px 6px;white-space:nowrap}
+.pl-routes-table .pl-company-balance tr [data-field=companyStock]:nth-child(n){background:#e2f4ea;color:#17553c;font-weight:750}
+.pl-routes-table .pl-company-balance [data-field=initialCount]{border-left:2px solid #95aea9}
+.pl-routes-table .pl-company-balance [data-field=unclassifiedWz]{color:#894905;background:#fff2d6}
+.pl-routes-table .pl-company-balance tr td:nth-child(2){overflow:hidden;text-overflow:ellipsis}
+.pl-routes-table .pl-company-balance tr td:nth-child(2),
+.pl-routes-table .pl-company-balance th[rowspan]:nth-child(2){position:sticky;left:0;background:#f5f8fb;z-index:1}
+.pl-company-balance .pl-part-report{
+  margin-left:6px;border:1px solid #b2c7d7;border-radius:4px;padding:2px 5px;
+  background:#f2f7fb;color:#235578;cursor:pointer;font-family:inherit;font-size:11px;font-weight:600;line-height:1.2
+}
+.pl-company-balance .pl-part-report:hover{background:#deedf8}

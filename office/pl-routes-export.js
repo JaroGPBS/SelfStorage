@@ -156,8 +156,8 @@
     return '<div class="report-item"><span class="report-item-label">'+safe(label)+'</span>'+
       '<span class="report-item-value">'+safe(human(value))+'</span></div>';
   }
-  async function getBalance(month=''){
-    const response=await fetch('/api/pl-route-balance'+(month?'?month='+encodeURIComponent(month):''),{
+  async function getBalance(month='',key=''){
+    const response=await fetch('/api/pl-route-balance'+(key?'?view=report&key='+encodeURIComponent(key):month?'?month='+encodeURIComponent(month):''),{
       credentials:'same-origin',cache:'no-store'
     });
     const data=await response.json().catch(()=>null);
@@ -173,21 +173,56 @@
     ['Wydano z Tychów',p=>p.issuedTychy],['Stan oczekiwany',p=>p.expected],
     ['Stan Tychy',p=>p.warehouse],['Różnica',p=>p.difference]
   ];
+  // Print and XLSX consume the same rows, including the same historical snapshot.
+  function documentTime(value){
+    const raw=String(value||'');
+    const date=new Date(raw.includes('T')?raw:raw.replace(' ','T')+'Z');
+    return Number.isFinite(date.valueOf())?date.toLocaleString('pl-PL',{
+      timeZone:'Europe/Warsaw',dateStyle:'short',timeStyle:'short'
+    }):'—';
+  }
+  function balanceSections(data){
+    const {parts=[],report}=data;
+    const sections=[];
+    const add=(name,head,rows)=>sections.push({name,head,rows});
+    const access=data.stockAccess!==false;
+    if(parts.length&&!Object.hasOwn(parts[0],'companyStock')){
+      add('Bilans części',balanceColumns.map(c=>c[0]),parts.map(p=>balanceColumns.map(c=>c[1](p))));
+      return sections;
+    }
+    const columns=(name,fields)=>add(name,fields.map(c=>c[0]),parts.map(p=>fields.map(c=>p[c[1]])));
+    const part=[['Indeks GPBS','mg'],['Nazwa części','name']];
+    columns(access?'Bilans firmy':'Rozliczenie tras',[...part,
+      access?['Pobrano z InPost','receivedInpost']:['Odbiory tras','issued'],
+      ['Wykorzystano','used'],['Zwrot do InPost','returnedInpost'],
+      ...(access?[['Pozostało w firmie','companyStock']]:[]),
+      ['W trasach','inRoute'],['Na samochodach','onVehicles'],['Do odbioru','unconfirmed']]);
+    if(access)columns('Magazyn Tychy',[...part,['Stan początkowy','initialCount'],['Dostawy PZ','deliveries'],
+      ['Wydano z Tychów','issuedTychy'],['WZ dla ekip','issuedToCrews'],['WZ do InPost','returnedInpostWz'],
+      ...(parts.some(p=>p.unclassifiedWz)?[['WZ do sprawdzenia','unclassifiedWz']]:[]),
+      ['Stan oczekiwany','expected'],['Stan Tychy','warehouse'],['Różnica','difference']]);
+    if(report&&access){
+      const {routes,documents}=report;
+      add('Trasy',['Data trasy','Trasa','Ekipa','Odebrano','Wykorzystano','Zwrot do InPost','Zwrot do InPost w weryfikacji biura','Przyjęto w Tychach','Na auto','Nierozliczone'],
+        routes.map(r=>[polishDate(r.date),r.route,r.crew,r.issued,r.used,r.inpost,r.awaitingInpost,r.tych,r.onVehicle,r.pending]));
+      add('Wykorzystanie na lokalizacjach',['Data trasy','Lokalizacja','Trasa','Ekipa','Wykorzystano'],
+        routes.flatMap(r=>r.locations.map(l=>[polishDate(r.date),l.code,r.route,r.crew,l.quantity])));
+      add('Dokumenty Tychów',['Data','Rodzaj operacji','Dokument','Ekipa','Ilość','Identyfikator sesji'],
+        documents.map(d=>[documentTime(d.date),d.label,d.direction,d.crew||'—',d.quantity,d.id]));
+    }
+    return sections;
+  }
   function balanceCard(data){
-    const period=data.period||{},parts=data.parts||[];
+    const title=data.report?'Raport części · '+data.parts[0].name:'Bilans części – Trasy PL';
     return '<section class="route-sheet balance-route-sheet">'+
       '<div class="report-head"><div><div class="report-logo">GPBS STORAGE</div>'+
-      '<h1 class="report-name">Bilans części – Trasy PL</h1>'+
-      '<div class="report-subhead">Stan Tychy: OK + NOK · wszystkie tygodnie</div></div>'+
-      '<div><div class="report-week">'+safe(polishDate(period.asOf))+'</div></div></div>'+
-      '<div class="report-meta">'+itemField('Od pierwszego dokumentu',polishDate(period.firstDocumentDate))+
-      itemField('Stan na dzień',polishDate(period.asOf))+'</div>'+
-      '<table class="report-table balance-report-table"><thead><tr>'+
-      balanceColumns.map(c=>'<th>'+safe(c[0])+'</th>').join('')+
-      '</tr></thead><tbody>'+parts.map(p=>'<tr>'+balanceColumns.map(c=>'<td>'+safe(c[1](p)??'—')+'</td>').join('')+'</tr>').join('')+
-      '</tbody></table><div class="report-summary"><span>Liczba części: '+parts.length+'</span>'+
-      '<span>W trasach: wszystkie nierozliczone ilości.</span></div>'+
-      '<div class="report-foot"><span>GPBS Storage · Bilans części</span><span>— brak powiązania / danych</span></div></section>';
+      '<h1 class="report-name">'+safe(title)+'</h1><div class="report-subhead">Wszystkie tygodnie · ilości w sztukach</div></div>'+
+      '<div class="report-week">'+safe(polishDate(data.period?.asOf))+'</div></div>'+
+      balanceSections(data).map(({name,head,rows})=>'<table class="report-table balance-report-table"><thead><tr><th class="balance-section" colspan="'+head.length+'">'+safe(name)+'</th></tr><tr>'+
+        head.map(h=>'<th>'+safe(h)+'</th>').join('')+'</tr></thead><tbody>'+
+        (rows.length?rows.map(row=>'<tr>'+row.map(v=>'<td>'+safe(v??'—')+'</td>').join('')+'</tr>').join(''):
+        '<tr><td colspan="'+head.length+'">Brak zapisów</td></tr>')+'</tbody></table>').join('')+
+      '<div class="report-foot"><span>GPBS Storage · '+data.parts.length+' poz.</span><span>— brak danych lub powiązania</span></div></section>';
   }
   const encoder=new TextEncoder();
   const bytes=text=>encoder.encode(String(text));
@@ -272,15 +307,17 @@
     data.push([''],['Podpis wydającego','Podpis ekipy','Podpis weryfikującego']);
     return data;
   }
-  const excelSheet=data=>{
+  const excelSheet=(data,widths,freeze=0)=>{
     const rowXML=data.map((row,i)=>'<row r="'+(i+1)+'">'+
       row.map(value=>excelCell(value)).join('')+'</row>').join('');
     return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'+
       '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'+
+      (freeze?'<sheetViews><sheetView workbookViewId="0"><pane ySplit="'+freeze+'" topLeftCell="A'+(freeze+1)+'" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>':'')+
+      (widths?'<cols>'+widths.map((w,i)=>'<col min="'+(i+1)+'" max="'+(i+1)+'" width="'+w+'" customWidth="1"/>').join('')+'</cols>':
       '<cols><col min="1" max="1" width="12" customWidth="1"/>'+
       '<col min="2" max="2" width="32" customWidth="1"/>'+
       '<col min="3" max="3" width="24" customWidth="1"/>'+
-      '<col min="4" max="9" width="18" customWidth="1"/></cols>'+
+      '<col min="4" max="9" width="18" customWidth="1"/></cols>')+
       '<sheetData>'+rowXML+'</sheetData></worksheet>';
   };
   function xlsxBlob(items){
@@ -338,14 +375,17 @@
   }
   function saveXlsx(items,name){saveBlob(xlsxBlob(items),name);}
   function balanceXlsxBlob(data){
-    const period=data.period||{},parts=data.parts||[];
-    const rows=[['GPBS STORAGE – BILANS CZĘŚCI / TRASY PL'],['Stan na dzień',polishDate(period.asOf)],
-      ['Stan Tychy: OK + NOK; na samochodach: pozostałości z raportów ekip'],[],balanceColumns.map(c=>c[0])];
-    for(const p of parts)rows.push(balanceColumns.map(c=>c[1](p)??null));
-    return workbookBlob([{name:'Bilans części',xml:excelSheet(rows)}]);
+    return workbookBlob(balanceSections(data).map(({name,head,rows})=>{
+      const meta=[['GPBS Storage',name,'Stan na dzień',polishDate(data.period?.asOf)]];
+      if(data.report)meta.push([data.parts[0].mg,data.parts[0].name]);
+      const widths=head.map((label,i)=>Math.min(58,Math.max(i===1?32:17,label.length+4,
+        ...rows.slice(0,500).map(row=>String(row[i]??'').length+3))));
+      return {name,xml:excelSheet([...meta,head,...rows],widths,meta.length+1)};
+    }));
   }
   function saveBalanceXlsx(data){
-    saveBlob(balanceXlsxBlob(data),'GPBS-Bilans-czesci-do-'+(data.period?.asOf||'dzisiaj'));
+    const file=data.report?'GPBS-Raport-'+(data.parts[0].mg||data.parts[0].name):'GPBS-Bilans-czesci';
+    saveBlob(balanceXlsxBlob(data),file+'-do-'+(data.period?.asOf||'dzisiaj'));
   }
   window.PlRouteExport=Object.freeze({
     getRoute,getRoutes,reportCard,isoWeek,xlsxBlob,saveXlsx,
