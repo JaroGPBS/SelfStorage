@@ -1442,9 +1442,10 @@
   function displayBalance(data){
     lastBalance=data;balanceArchiveMonth=data.archive?.month||'';
     const period=data.period||{};
-    byId('plRoutesTable').innerHTML=balanceToolbar(data)+'<div class="pl-balance-scroll">'+balanceTable(data.parts||[],period)+'</div>';
+    byId('plRoutesTable').innerHTML=balanceToolbar(data)+'<div class="pl-balance-scroll">'+balanceTable(data.parts||[],data.stockAccess!==false)+'</div>';
     byId('plRouteBalanceExport').disabled=!(data.parts||[]).length;
-    byId('plRoutesListStatus').textContent=(data.archive?'Archiwum · ':'Bilans na ')+balanceDate(period.asOf)+(period.firstDocumentDate?' · Pierwsza trasa: '+balanceDate(period.firstDocumentDate):'')+' · OK + NOK · W trasach: ilości nierozliczone; na samochodach: pozostałości po rozliczeniu przyjęć od ekip.'+
+    byId('plRoutesListStatus').textContent=(data.archive?'Archiwum · ':'Bilans na ')+balanceDate(period.asOf)+(period.firstDocumentDate?' · Pierwsza trasa: '+balanceDate(period.firstDocumentDate):'')+' · OK + NOK'+
+      (data.parts?.some(p=>p.unclassifiedWz>0)?' · WZ do sprawdzenia — sprawdź odbiorców w wydaniach Tychów.':'')+
       (data.stockAccess===false?' Brak uprawnień do stanów Tychów.':'');
   }
   async function loadBalanceMonth(month=''){
@@ -1482,7 +1483,51 @@
     if(value===null||value===undefined)return '—';
     const n=Number(value);return Number.isSafeInteger(n)?(n>0?'+':'')+n:'—';
   }
-  function balanceTable(parts,period={}){
+  function balanceTable(parts,stockAccess){
+    // Historical snapshots retain their original definitions and column layout.
+    if(!parts.length||!Object.hasOwn(parts[0],'companyStock'))return legacyBalanceTable(parts);
+    const company=[
+      [stockAccess?'Pobrano z InPost':'Odbiory tras',stockAccess?'receivedInpost':'issued'],
+      ['Wykorzystano','used'],['Zwrot do InPost','returnedInpost'],
+      ...(stockAccess?[['Pozostało w firmie','companyStock']]:[]),
+      ['W trasach','inRoute'],['Na samochodach','onVehicles']
+    ];
+    const warehouse=stockAccess?[
+      ['Stan początkowy','initialCount'],['Dostawy PZ','deliveries'],['Wydano z Tychów','issuedTychy'],
+      ['WZ dla ekip','issuedToCrews'],['WZ do InPost','returnedInpostWz'],
+      ...(parts.some(p=>p.unclassifiedWz>0)?[['WZ do sprawdzenia','unclassifiedWz']]:[]),
+      ['Stan oczekiwany','expected'],['Stan Tychy','warehouse'],['Różnica','difference']
+    ]:[];
+    const fields=[...company,...warehouse];
+    const head='<table class="pl-route-balance-table pl-company-balance"><thead><tr>'+
+      '<th rowspan="2" scope="col">Indeks GPBS</th><th rowspan="2" scope="col">Nazwa części</th>'+
+      '<th scope="colgroup" colspan="'+company.length+'">'+(stockAccess?'Bilans firmy':'Rozliczenie tras')+'</th>'+
+      (stockAccess?'<th scope="colgroup" colspan="'+warehouse.length+'">Magazyn Tychy</th>':'')+
+      '</tr><tr>'+fields.map(([name,key])=>'<th scope="col" data-field="'+key+'">'+name+'</th>').join('')+'</tr></thead><tbody>';
+    const rows=parts.map(p=>{
+      const hints={
+        receivedInpost:'Odbiory na trasach '+p.issued+' · PZ z InPost '+(p.receivedInpost-p.issued),
+        returnedInpost:'Z tras '+(p.returnedInpost-p.returnedInpostWz)+' · WZ z Tychów '+p.returnedInpostWz,
+        companyStock:p.companyStock==null?'Brak powiązania z magazynem':'Stan Tychy + w trasach + na samochodach',
+        warehouse:'OK '+p.stockOk+' · NOK '+p.stockNok,
+        initialCount:p.initialCount==null?'Brak pierwszej inwentaryzacji':'Pierwsza inwentaryzacja w Tychach',
+        inRoute:'Odebrano i nie rozliczono. W nawiasie podano osobno ilość do odbioru.',
+        deliveries:'Dostawy zewnętrzne, w tym PZ z InPost. Bez rozliczonych zwrotów ekip.',
+        issuedTychy:'Wszystkie WZ, w tym wydania dla ekip i zwroty do InPost.'
+      };
+      return '<tr data-pl-route-balance-part="'+html(p.catalogPartId||'')+'"><td>'+html(p.mg||'—')+'</td><td title="'+html(p.name)+'">'+html(p.name||'—')+'</td>'+
+        fields.map(([,key])=>{
+          const v=p[key];
+          if(key==='difference')return '<td class="balance-difference '+(v==null?'is-unknown':v===0?'is-match':'is-mismatch')+'">'+
+            (v==null?'Brak powiązania':html(signedBalance(v))+(v&&p.partId&&!balanceArchiveMonth?'<button type="button" class="pl-balance-explain" data-balance-explain="'+html(p.partId)+'">Wyjaśnij</button>':''))+'</td>';
+          const pending=key==='inRoute'&&p.unconfirmed?' <small class="pl-balance-pending">('+balanceAmount(p.unconfirmed)+' do odbioru)</small>':'';
+          return '<td data-field="'+key+'"'+(hints[key]?' title="'+html(hints[key])+'"':'')+'>'+
+            (v<0?html(signedBalance(v)):balanceAmount(v))+pending+'</td>';
+        }).join('')+'</tr>';
+    }).join('');
+    return head+rows+'</tbody></table>';
+  }
+  function legacyBalanceTable(parts){
     if(!parts.length)return '<div class="pl-routes-empty">Brak ruchów części w bilansie.</div>';
     const headings=['Indeks GPBS','Nazwa części','Pobrano z InPost','Dostawy','Wykorzystano','Zwrot InPost','W trasach','Na samochodach','Wydano z Tychów','Stan oczekiwany','Stan Tychy','Różnica'];
     const head='<table class="pl-route-balance-table"><thead><tr>'+

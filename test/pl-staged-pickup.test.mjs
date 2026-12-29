@@ -192,6 +192,9 @@ test('Tychy WZ only, duplicate retry, mixed PZ/WZ, InPost and unknown recipient'
   const balance=await readCurrentRouteBalance(DB,'2026-12-29');
   const p=balance.parts[0];
   assert.equal(p.issuedToCrews,6);
+  assert.equal(p.receivedInpost,20);
+  assert.equal(p.companyStock,16);
+  assert.equal(p.returnedInpost,3);
   assert.equal(p.returnedInpostWz,3);
   assert.equal(p.unclassifiedWz,1);
   assert.equal(p.onVehicles,4);
@@ -209,4 +212,46 @@ test('WZ and route credits share a vehicle without duplicating PZ',()=>{
   const result=groupRouteBalanceParts([row],'2026-01-04',[w],[move,move,pz,pz]);
   assert.equal(result.parts[0].difference,0);
   assert.equal(result.vehicleCrews[0].parts[0].quantity,3);
+});
+test('Balance PL counts only picked units and usage, then moves surplus exactly once',async()=>{
+  const {db,DB,id,call,pickup}=setup({version:1,locations:[5,1].map((quantity,i)=>({
+    position:i+1,locationCode:'L'+i,parts:[{linePosition:1,quantity}]}))});
+  db.exec(`CREATE TABLE parts(id,part_number,name);
+    INSERT INTO parts VALUES('p','MG-000-001','Słupek');
+    UPDATE pl_route_lines SET part_code='MG-000-001';`);
+  async function check(values){
+    const p=(await readCurrentRouteBalance(DB,'2026-12-29')).parts[0];
+    assert.deepEqual([p.receivedInpost,p.used,p.unconfirmed,p.inRoute,p.onVehicles,p.companyStock,p.difference],values);
+  }
+  await check([0,0,6,0,0,0,0]);
+  await call(crew,pickup(0,1,5));
+  await call(crew,{...pickup(1,1,3),action:'confirmUsage'});
+  await check([5,3,1,2,0,2,0]);
+  await call(crew,pickup(2,2,1));
+  await call(crew,{...pickup(3,2,2),action:'confirmUsage'});
+  await check([6,5,0,1,0,1,0]);
+  await call(crew,{action:'submitReport',id,revision:4,lines:[{position:1,used:5,returned:1,returnLocation:'Samochód'}]});
+  await check([6,5,0,0,1,1,0]);
+  assert.equal((await readCurrentRouteBalance(DB,'2026-12-29',false)).parts[0].companyStock,null);
+  db.close();
+});
+test('Balance PL first inventory absorbs prior documents and later counts show variance',async()=>{
+  const {db,DB}=setup(null);
+  db.exec(`DELETE FROM pl_route_lines;
+    CREATE TABLE parts(id,part_number,name);
+    INSERT INTO parts VALUES('p','MG-000-001','Słupek');
+    CREATE TABLE pl_warehouse_sessions(id,warehouse_id,committed_at,counterparty);
+    INSERT INTO pl_warehouse_sessions VALUES('1','PL-TYCHY','2026-01-01','INPOST'),
+      ('2','PL-TYCHY','2026-01-03','InPost / TEST'),('3','PL-TYCHY','2026-01-04','INPOST');
+    CREATE TABLE pl_warehouse_session_lines(session_id,part_id,direction,quantity);
+    INSERT INTO pl_warehouse_session_lines VALUES('1','p','PZ',9),('2','p','PZ',4),('3','p','WZ',2);
+    CREATE TABLE pl_warehouse_inventories(id,status,committed_at);
+    INSERT INTO pl_warehouse_inventories VALUES('i','COMMITTED','2026-01-02'),('j','COMMITTED','2026-01-05');
+    CREATE TABLE pl_warehouse_inventory_changes(inventory_id,warehouse_id,part_id,quantity_before,quantity_after);
+    INSERT INTO pl_warehouse_inventory_changes VALUES('i','PL-TYCHY','p',9,10),('j','PL-TYCHY','p',12,11);
+    CREATE TABLE warehouse_stock(warehouse_id,part_id,quantity);
+    INSERT INTO warehouse_stock VALUES('PL-TYCHY','p',11);`);
+  const p=(await readCurrentRouteBalance(DB,'2026-12-29')).parts[0];
+  assert.deepEqual([p.initialCount,p.expected,p.difference,p.companyStock,p.receivedInpost,p.returnedInpost],[10,12,-1,11,13,2]);
+  db.close();
 });

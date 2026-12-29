@@ -573,7 +573,7 @@ window.GPBSOfficeHelp={
     "sections": [
       {
         "title": "Przeznaczenie zakładki",
-        "text": "Podgląd części pozostałych ekipom z zakończonych tras montażowych. Wybierz ekipę, aby zobaczyć indeks GPBS, nazwę części i aktualną pozostałą ilość. Dane pochodzą z raportów końcowych tras i późniejszych przyjęć od ekip w Tychach, a nie z osobnego magazynu samochodowego."
+        "text": "Podgląd nadwyżek z tras i wydań WZ dla ekip. Wybierz ekipę, aby zobaczyć indeks GPBS, nazwę części i aktualną pozostałą ilość. Stan uwzględnia późniejsze przyjęcia od ekip w Tychach."
       },
       {
         "title": "Automatyczne rozliczenie stanu samochodowego",
@@ -582,7 +582,7 @@ window.GPBSOfficeHelp={
           "Jeżeli części z PZ znajdują się na stanie samochodowym tej ekipy, system odlicza przyjętą ilość, maksymalnie do dostępnego stanu tej samej części (według jednoznacznego indeksu). Dotyczy przyjęć OK i NOK. Pełna ilość z PZ zawsze trafia do odpowiedniego stanu Tychów. Nadwyżka i części nieobecne na samochodzie są zwykłą dostawą.",
           "Przykład: TEST ma 5 szt. osłony przyłącza. PZ na 3 szt. pozostawia 2 szt. na samochodzie. PZ na 8 szt. przy stanie 5 odlicza 5 szt., przyjmuje pełne 8 szt. i wykazuje 3 szt. jako zwykłą dostawę.",
           "Jeżeli dostawą jest InPost, wpisz „InPost” lub „InPost / TEST”, a nie sam symbol ekipy. Taki wpis, podobnie jak inny dostawca, nie pomniejsza stanu samochodowego. PZ bezpośrednio powiązane ze zwrotem konkretnej trasy również nie rozlicza samochodu.",
-          "Rozliczenie dotyczy nowych PZ zapisanych po wprowadzeniu mechanizmu (v2.06) i pozostałości z tras zakończonych przed przyjęciem. Starsze PZ nie są przeliczane wstecz. Brak jednoznacznego powiązania części lub czasu zakończenia trasy wyklucza automatyczne odliczenie. Ponowny zapis tej samej PZ nie odlicza ilości drugi raz."
+          "Rozliczenie dotyczy nowych PZ zapisanych po wprowadzeniu mechanizmu (v2.06) oraz wcześniejszych nadwyżek z tras i wydań WZ przypisanych ekipie. Starsze PZ nie są przeliczane wstecz. Brak jednoznacznego powiązania części lub czasu zakończenia trasy wyklucza automatyczne odliczenie. Ponowny zapis tej samej PZ nie odlicza ilości drugi raz."
         ]
       },
       {
@@ -614,7 +614,7 @@ window.GPBSOfficeHelp={
           "Jeżeli części z PZ znajdują się na stanie samochodowym tej ekipy, system odlicza przyjętą ilość, maksymalnie do dostępnego stanu tej samej części (według jednoznacznego indeksu). Dotyczy przyjęć OK i NOK. Pełna ilość z PZ zawsze trafia do odpowiedniego stanu Tychów. Nadwyżka i części nieobecne na samochodzie są zwykłą dostawą.",
           "Przykład: TEST ma 5 szt. osłony przyłącza. PZ na 3 szt. pozostawia 2 szt. na samochodzie. PZ na 8 szt. przy stanie 5 odlicza 5 szt., przyjmuje pełne 8 szt. i wykazuje 3 szt. jako zwykłą dostawę.",
           "Jeżeli dostawą jest InPost, wpisz „InPost” lub „InPost / TEST”, a nie sam symbol ekipy. Taki wpis, podobnie jak inny dostawca, nie pomniejsza stanu samochodowego. PZ bezpośrednio powiązane ze zwrotem konkretnej trasy również nie rozlicza samochodu.",
-          "Rozliczenie dotyczy nowych PZ zapisanych po wprowadzeniu mechanizmu (v2.06) i pozostałości z tras zakończonych przed przyjęciem. Starsze PZ nie są przeliczane wstecz. Brak jednoznacznego powiązania części lub czasu zakończenia trasy wyklucza automatyczne odliczenie. Ponowny zapis tej samej PZ nie odlicza ilości drugi raz."
+          "Rozliczenie dotyczy nowych PZ zapisanych po wprowadzeniu mechanizmu (v2.06) oraz wcześniejszych nadwyżek z tras i wydań WZ przypisanych ekipie. Starsze PZ nie są przeliczane wstecz. Brak jednoznacznego powiązania części lub czasu zakończenia trasy wyklucza automatyczne odliczenie. Ponowny zapis tej samej PZ nie odlicza ilości drugi raz."
         ]
       },
       {
@@ -644,7 +644,7 @@ window.GPBSOfficeHelp={
     "sections": [
       {
         "title": "Przeznaczenie bilansu",
-        "text": "Bilans zestawia części pobrane z InPost, wykorzystane, zwrócone, pozostające w trasach i na samochodach oraz ruchy magazynu Tychy. Porównuje stan oczekiwany ze stanem magazynowym OK + NOK."
+        "text": "Bilans firmy pokazuje, ile sztuk konkretnej części firma pobrała z InPost, wykorzystała, zwróciła i nadal posiada. Magazyn Tychy pokazuje dokumenty i kontrolę stanu. Obie sekcje opisują te same części. Nie sumuj ich ze sobą."
       },
       {
         "title": "Automatyczne rozliczenie stanu samochodowego",
@@ -653,8 +653,8 @@ window.GPBSOfficeHelp={
           "Jeżeli części z PZ znajdują się na stanie samochodowym tej ekipy, system odlicza przyjętą ilość, maksymalnie do dostępnego stanu tej samej części (według jednoznacznego indeksu). Dotyczy przyjęć OK i NOK. Pełna ilość z PZ zawsze trafia do odpowiedniego stanu Tychów. Nadwyżka i części nieobecne na samochodzie są zwykłą dostawą.",
           "Przykład: TEST ma 5 szt. osłony przyłącza. PZ na 3 szt. pozostawia 2 szt. na samochodzie. PZ na 8 szt. przy stanie 5 odlicza 5 szt., przyjmuje pełne 8 szt. i wykazuje 3 szt. jako zwykłą dostawę.",
           "Jeżeli dostawą jest InPost, wpisz „InPost” lub „InPost / TEST”, a nie sam symbol ekipy. Taki wpis, podobnie jak inny dostawca, nie pomniejsza stanu samochodowego. PZ bezpośrednio powiązane ze zwrotem konkretnej trasy również nie rozlicza samochodu.",
-          "Rozliczenie dotyczy nowych PZ zapisanych po wprowadzeniu mechanizmu (v2.06) i pozostałości z tras zakończonych przed przyjęciem. Starsze PZ nie są przeliczane wstecz. Brak jednoznacznego powiązania części lub czasu zakończenia trasy wyklucza automatyczne odliczenie. Ponowny zapis tej samej PZ nie odlicza ilości drugi raz.",
-          "„W trasach” i „Na samochodach” są osobnymi kolumnami. „Na samochodach” sumuje pozostałości wszystkich ekip po późniejszych zwrotach do Tychów. Rozliczona ilość zmniejsza tę kolumnę, nie zwiększa kolumny „Dostawy” i zwiększa stan oczekiwany Tychów. Tylko nadwyżka przyjęcia jest nową dostawą."
+          "Rozliczenie dotyczy nowych PZ zapisanych po wprowadzeniu mechanizmu (v2.06) oraz wcześniejszych nadwyżek z tras i wydań WZ przypisanych ekipie. Starsze PZ nie są przeliczane wstecz. Brak jednoznacznego powiązania części lub czasu zakończenia trasy wyklucza automatyczne odliczenie. Ponowny zapis tej samej PZ nie odlicza ilości drugi raz.",
+          "„W trasach” i „Na samochodach” są osobnymi kolumnami. „Na samochodach” sumuje nadwyżki z tras i wydania WZ dla ekip po późniejszych zwrotach do Tychów. Rozliczona ilość zmniejsza tę kolumnę, nie zwiększa kolumny „Dostawy” i zwiększa stan oczekiwany Tychów. Tylko nadwyżka przyjęcia jest nową dostawą."
         ]
       },
       {
@@ -662,13 +662,25 @@ window.GPBSOfficeHelp={
         "text": "Szczegóły ekip znajdują się w Stany samochodowe → Trasy. Aby pobrać aktualne dane, użyj synchronizacji. Zapisane wcześniej archiwa bilansu pozostają bez zmian; brak kolumny z danymi samochodowymi w starym zapisie nie oznacza zera."
       },
       {
-        "title": "Jak czytać kolumny bilansu",
+        "title": "Bilans firmy",
         "items": [
-          "Indeks GPBS i nazwa identyfikują część. Powiązanie z magazynem wymaga jednoznacznego indeksu lub powiązania z przyjęciem z trasy. Brak powiązania oznacza brak wiarygodnego porównania, a nie stan zerowy.",
-          "Pobrano z InPost: suma ilości z tras, według zweryfikowanej lub potwierdzonej ilości, a przed potwierdzeniem według dokumentu. Dostawy: zwykłe przyjęcia Tychy, bez bezpośrednio powiązanych zwrotów tras i bez części rozliczonej z samochodu.",
-          "Wykorzystano: ilości zużyte w zakończonych trasach. Zwrot InPost: ilości zwrotów zatwierdzonych przez biuro. W trasach: nierozliczone ilości, także oczekujące na zwrot. Liczba w nawiasie to część tej ilości oczekująca na potwierdzenie odbioru, a nie dodatkowa ilość.",
-          "Na samochodach: pozostałości zakończonych tras po rozliczeniu późniejszych PZ od ekip. Wydano z Tychów: rzeczywiste WZ z magazynu. Stan oczekiwany: stan początkowy + pobrano z InPost + dostawy − wykorzystano − zwrot InPost − w trasach − na samochodach − wydano z Tychów.",
-          "Stan Tychy: aktualna suma OK i NOK. Różnica = stan Tychy minus stan oczekiwany. Pierwsza inwentaryzacja wcześniej nieustalonego stanu jest liczona jako stan początkowy; późniejsza korekta nie kasuje rozbieżności."
+          "Indeks GPBS i nazwa identyfikują część. Kreska oznacza brak danych, np. brak powiązania indeksu z magazynem.",
+          "Pobrano z InPost obejmuje potwierdzone odbiory ekip i dostawy PZ oznaczone InPost. Gdy biuro zweryfikuje ilość, obowiązuje wynik weryfikacji.",
+          "Wykorzystano obejmuje potwierdzone zużycie na lokalizacjach. Po zamknięciu trasy obowiązuje jej rozliczenie końcowe. Częściowo użyty zestaw liczy się jako cały.",
+          "Zwrot do InPost obejmuje zatwierdzone zwroty ekip i dokumenty WZ wystawione dla InPost.",
+          "Pozostało w firmie to suma stanu Tychów, części w trasach i części na samochodach. Przekazanie części z Tychów własnej ekipie nie zmienia tej sumy.",
+          "W trasach to części odebrane i jeszcze nierozliczone, również te czekające na zatwierdzenie zwrotu. Liczba w nawiasie pokazuje osobno planowane odbiory. Nie wliczamy ich do zapasu.",
+          "Na samochodach obejmuje nadwyżki z zakończonych tras i WZ dla ekip pomniejszone o zwroty do Tychów."
+        ]
+      },
+      {
+        "title": "Magazyn Tychy",
+        "items": [
+          "Stan początkowy pochodzi z pierwszej zatwierdzonej inwentaryzacji danej części w Tychach. Kreska oznacza, że nie ma jeszcze takiego spisu.",
+          "Dostawy PZ obejmują dostawy do magazynu, w tym dostawy z InPost. Powiązane zwroty z tras i rozliczone zwroty z samochodów nie są nowymi dostawami.",
+          "Wydano z Tychów to suma WZ. Kolejne kolumny pokazują podział na wydania dla ekip, zwroty do InPost i ewentualne WZ do sprawdzenia. Przy tych ostatnich sprawdź odbiorcę, bo system nie przypisał części do auta ani do zwrotów InPost.",
+          "Stan oczekiwany uwzględnia pierwszy spis OK i późniejsze ruchy magazynowe oraz osobne ruchy NOK. Przed pierwszym spisem wynika z zarejestrowanych ruchów.",
+          "Stan Tychy to bieżący stan OK i NOK. Różnica to stan Tychów pomniejszony o oczekiwany. Wynik ujemny wskazuje niedobór, dodatni nadwyżkę."
         ]
       },
       {
@@ -830,7 +842,7 @@ window.GPBSOfficeHelp={
         "items": [
           "Lista zawiera datę, tydzień, odbiorcę i wydającego. Rozwiń pozycje, aby zobaczyć części, ilości oraz zapisany komentarz. Wyszukiwanie pozwala znaleźć dokumenty po danych odbiorcy lub części.",
           "„Wydrukuj WZ” przygotowuje dokument na podstawie zapisanych danych. Sam wydruk nie powoduje ponownego wydania.",
-          "W bilansie ilości trafiają do kolumny „Wydano z Tychów” i zmniejszają oczekiwany stan magazynu. WZ nie jest obecnie automatycznym zaopatrzeniem samochodu w ewidencji pozostałości z tras."
+          "W bilansie ilości trafiają do kolumny „Wydano z Tychów” i zmniejszają oczekiwany stan magazynu. WZ dla rozpoznanej ekipy PL zwiększa stan jej samochodu. WZ dla InPost zwiększa zwroty do InPost."
         ]
       },
       {
