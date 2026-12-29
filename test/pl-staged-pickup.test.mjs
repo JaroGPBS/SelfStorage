@@ -332,3 +332,33 @@ test('Long staged route can close after more than 1000 confirmed uses',async()=>
   assert.equal(result.status,'COMPLETED',result.error);
   db.close();
 });
+
+test('PL balance: early pickup counts immediately, once, without rescheduling the route',async()=>{
+  for(const staged of [true,false]){
+    const {db,DB,id,call,pickup}=setup(staged?plan:null);
+    db.exec(`CREATE TABLE parts(id,part_number,name);
+      INSERT INTO parts VALUES('p','MG-000-001','Słupek');
+      UPDATE pl_route_lines SET part_code='MG-000-001';
+      UPDATE pl_routes SET route_date='2099-01-05';`);
+    const balance=(today='2099-01-02')=>readCurrentRouteBalance(DB,today);
+    assert.equal((await balance()).parts.length,0);
+    if(staged){
+      const first=pickup(0,1,2);
+      assert.equal((await call(crew,first)).partial,true);
+      assert.equal((await call(crew,first)).ok,true);
+      assert.equal((await balance()).parts[0]?.inRoute,2);
+      assert.equal((await call(crew,{...pickup(1,1,1),action:'confirmUsage'})).ok,true);
+      assert.equal((await balance()).parts[0].inRoute,1);
+      await call(crew,pickup(2,2,2));
+      assert.equal((await call(crew,pickup(3,0,2))).status,'CONFIRMED');
+    }else assert.equal((await call(crew,pickup(0,undefined,6))).status,'CONFIRMED');
+    for(const date of ['2099-01-02','2099-01-04','2099-01-05']){
+      const {parts:[p]}=await balance(date);
+      assert.deepEqual([p.receivedInpost,p.inRoute,p.onVehicles,p.companyStock],[6,staged?5:6,0,staged?5:6]);
+    }
+    const detail=await readCurrentRouteBalance(DB,'2099-01-02',true,'','warehouse:p');
+    assert.equal(detail.report.routes[0].date,'2099-01-05');
+    assert.equal((await call(crew,null,'?id='+id)).route.canFinishOnDate,false);
+    db.close();
+  }
+});
