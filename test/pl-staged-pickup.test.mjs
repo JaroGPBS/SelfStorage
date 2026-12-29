@@ -311,3 +311,24 @@ test('Balance export includes locations, safe labels, historic and restricted co
   assert.doesNotMatch(api.balanceCard({...data,stockAccess:false}),/Magazyn Tychy|L&lt;1&gt;/);
   assert.doesNotMatch(api.balanceCard({parts:[{issued:2}]}),/Pozostało w firmie/);
 });
+test('Long staged route can close after more than 1000 confirmed uses',async()=>{
+  // 50 positions on the extras list + 21 stops with one planned unit each.
+  const stops=Array.from({length:21},(_,i)=>({position:i+1,locationCode:'L'+i,parts:[{linePosition:1,quantity:1}]}));
+  const parts=Array.from({length:50},(_,i)=>({linePosition:i+1,quantity:21}));
+  const {db,id,call,pickup}=setup({version:1,locations:[...stops,{position:0,locationCode:'',parts}]});
+  db.exec('UPDATE pl_route_lines SET quantity=42');
+  for(let i=2;i<=50;i++)db.prepare('INSERT INTO pl_route_lines VALUES(?,?,?,?,21,NULL,NULL,NULL,NULL)').run(id,i,'A'+i,'Part'+i);
+  const lines=parts.map(p=>({position:p.linePosition,quantity:21}));
+  let revision=0;
+  assert.equal((await call(crew,{...pickup(revision++,0,21),lines})).http,200);
+  for(const stop of stops){
+    assert.equal((await call(crew,pickup(revision++,stop.position,1))).http,200);
+    const usage=lines.map(l=>({position:l.position,quantity:l.position===1?2:1}));
+    const saved=await call(crew,{...pickup(revision++,stop.position,1),action:'confirmUsage',lines:usage});
+    assert.equal(saved.http,200);
+  }
+  const totals=lines.map(l=>({position:l.position,used:l.position===1?42:21,returned:0}));
+  const result=await call(crew,{id,action:'submitReport',revision,lines:totals});
+  assert.equal(result.status,'COMPLETED',result.error);
+  db.close();
+});

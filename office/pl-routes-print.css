@@ -96,7 +96,7 @@ body{margin:0;font-family:Arial,Helvetica,sans-serif;color:#263440;font-size:11p
 }
 .balance-route-sheet .balance-report-table{margin-top:14px;table-layout:auto}
 .balance-route-sheet .balance-report-table th.balance-section{
-  background:#28465e;color:white;font-size:11px;text-align:left;border-left:0;
+  background:#e2ebf3;color:#193e59;font-size:11px;text-align:left;border-left:0;
   print-color-adjust:exact;-webkit-print-color-adjust:exact
 }
 .balance-route-sheet .balance-report-table thead{break-after:avoid}

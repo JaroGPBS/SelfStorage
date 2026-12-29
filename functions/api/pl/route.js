@@ -267,7 +267,8 @@ export async function onRequestPost({request,env}){
         if(Object.keys(own).some(p=>!values.has(Number(p)))||
           [...values].some(([p,q])=>!(p in own||spare[p]>0)||q>(own[p]||0)+spare[p]))
           return send('Sprawdź ilości dostępne na tej lokalizacji i w samochodzie.',400);
-        const used=Object.fromEntries(values),at=new Date().toISOString();
+        // Keep explicit zeroes for this stop, omit unused optional vehicle stock.
+        const used=Object.fromEntries([...values].filter(([p,q])=>q>0||p in own)),at=new Date().toISOString();
         receipt.usage={at,used,actorId:auth.user.id,submission};
         const result=await env.DB.prepare(
           'UPDATE pl_routes SET location_plan_json=?,edit_revision=edit_revision+1,edit_token=? '+
