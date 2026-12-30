@@ -200,8 +200,9 @@
     }
     const columns=(name,fields)=>add(name,fields.map(c=>c[0]),parts.map(p=>fields.map(c=>p[c[1]])));
     const part=[['Indeks GPBS','mg'],['Nazwa części','name']];
+    const oldInpost=data.archive&&parts.some(p=>p.receivedInpost>p.issued);
     columns(access?'Bilans firmy':'Rozliczenie tras',[...part,
-      access?['Pobrano z InPost','receivedInpost']:['Odbiory tras','issued'],
+      access?[oldInpost?'InPost łącznie z PZ':'Pobrano z InPost','receivedInpost']:['Odbiory tras','issued'],
       ['Wykorzystano','used'],['Zwrot do InPost','returnedInpost'],
       ...(access?[['Pozostało w firmie','companyStock']]:[]),
       ['W trasach','inRoute'],['Na samochodach','onVehicles'],

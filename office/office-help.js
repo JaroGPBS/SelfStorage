@@ -665,7 +665,7 @@ window.GPBSOfficeHelp={
         "title": "Bilans firmy",
         "items": [
           "Indeks GPBS i nazwa identyfikują część. Kreska oznacza brak danych, np. brak powiązania indeksu z magazynem.",
-          "Pobrano z InPost obejmuje potwierdzone odbiory ekip i dostawy PZ oznaczone InPost. Gdy biuro zweryfikuje ilość, obowiązuje wynik weryfikacji.",
+          "Pobrano z InPost obejmuje wyłącznie potwierdzone odbiory ekip na trasach. Dostawy bezpośrednio do Tychów trafiają tylko do kolumny Dostawy PZ. Gdy biuro zweryfikuje ilość, obowiązuje wynik weryfikacji.",
           "Wykorzystano obejmuje potwierdzone zużycie na lokalizacjach. Po zamknięciu trasy obowiązuje jej rozliczenie końcowe. Częściowo użyty zestaw liczy się jako cały.",
           "Zwrot do InPost obejmuje zatwierdzone zwroty ekip i dokumenty WZ wystawione dla InPost.",
           "Pozostało w firmie to suma stanu Tychów, części w trasach i części na samochodach. Przekazanie części z Tychów własnej ekipie nie zmienia tej sumy.",
@@ -677,7 +677,7 @@ window.GPBSOfficeHelp={
         "title": "Magazyn Tychy",
         "items": [
           "Stan początkowy pochodzi z pierwszej zatwierdzonej inwentaryzacji danej części w Tychach. Kreska oznacza, że nie ma jeszcze takiego spisu.",
-          "Dostawy PZ obejmują dostawy do magazynu, w tym dostawy z InPost. Powiązane zwroty z tras i rozliczone zwroty z samochodów nie są nowymi dostawami.",
+          "Dostawy PZ obejmują dostawy zewnętrzne do Tychów, również od InPost. Zwroty od ekip są przesunięciami wewnętrznymi. W starszych archiwach nie dodawaj kolumny „InPost łącznie z PZ” do dostaw.",
           "Wydano z Tychów to suma WZ. Kolejne kolumny pokazują podział na wydania dla ekip, zwroty do InPost i ewentualne WZ do sprawdzenia. Przy tych ostatnich sprawdź odbiorcę, bo system nie przypisał części do auta ani do zwrotów InPost.",
           "Stan oczekiwany uwzględnia pierwszy spis OK i późniejsze ruchy magazynowe oraz osobne ruchy NOK. Przed pierwszym spisem wynika z zarejestrowanych ruchów.",
           "Stan Tychy to bieżący stan OK i NOK. Różnica to stan Tychów pomniejszony o oczekiwany. Wynik ujemny wskazuje niedobór, dodatni nadwyżkę."

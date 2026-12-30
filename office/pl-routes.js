@@ -1491,8 +1491,9 @@
   function balanceTable(parts,stockAccess){
     // Historical snapshots retain their original definitions and column layout.
     if(!parts.length||!Object.hasOwn(parts[0],'companyStock'))return legacyBalanceTable(parts);
+    const oldInpost=balanceArchiveMonth&&parts.some(p=>p.receivedInpost>p.issued);
     const company=[
-      [stockAccess?'Pobrano z InPost':'Odbiory tras',stockAccess?'receivedInpost':'issued'],
+      [stockAccess?(oldInpost?'InPost łącznie z PZ':'Pobrano z InPost'):'Odbiory tras',stockAccess?'receivedInpost':'issued'],
       ['Wykorzystano','used'],['Zwrot do InPost','returnedInpost'],
       ...(stockAccess?[['Pozostało w firmie','companyStock']]:[]),
       ['W trasach','inRoute'],['Na samochodach','onVehicles'],
@@ -1513,7 +1514,7 @@
       '</tr><tr>'+fields.map(([name,key])=>'<th scope="col" data-field="'+key+'">'+name+'</th>').join('')+'</tr></thead><tbody>';
     const rows=parts.map(p=>{
       const hints={
-        receivedInpost:'Odbiory na trasach '+p.issued+' · PZ z InPost '+(p.receivedInpost-p.issued),
+        receivedInpost:oldInpost?'Archiwum obejmuje również PZ z InPost. Nie sumuj tej kolumny z dostawami.':'Tylko potwierdzone odbiory ekip na trasach.',
         returnedInpost:'Z tras '+(p.returnedInpost-p.returnedInpostWz)+' · WZ z Tychów '+p.returnedInpostWz,
         companyStock:p.companyStock==null?'Brak powiązania z magazynem':'Stan Tychy + w trasach + na samochodach'+(p.unassignedWz?' + nieprzypisane WZ':''),
         used:'Z bieżących odbiorów: '+(p.used-(p.usedFromVehicle||0))+' · z auta: '+(p.usedFromVehicle||0),
@@ -1521,7 +1522,7 @@
         warehouse:'OK '+p.stockOk+' · NOK '+p.stockNok,
         initialCount:p.initialCount==null?'Brak pierwszej inwentaryzacji':'Pierwsza inwentaryzacja w Tychach',
         inRoute:'Odebrano i nie rozliczono. W nawiasie podano osobno ilość do odbioru.',
-        deliveries:'Dostawy zewnętrzne, w tym PZ z InPost. Bez rozliczonych zwrotów ekip.',
+        deliveries:'Dostawy zewnętrzne bezpośrednio do Tychów, w tym z InPost. Bez zwrotów od ekip.',
         issuedTychy:'Wszystkie WZ, w tym wydania dla ekip i zwroty do InPost.'
       };
       const report=stockAccess&&!balanceArchiveMonth&&p.reportKey?
