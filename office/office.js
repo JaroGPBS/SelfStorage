@@ -3333,6 +3333,18 @@ function balanceDocumentTools(direction,context){
     (state.user?.features?.wz===false?'':'<button type="button" data-balance-doc-tab="wz" aria-current="'+String(direction==='WZ')+'">Wydania (WZ)</button>')+
     '<button type="button" data-balance-doc-tab="routes">Trasy</button></div>';
 }
+function wzRecipient(d){
+  if(d.issueType==='INPOST')return 'Zwrot do InPost';
+  if(d.issueType==='CREW')return 'Własna ekipa'+(d.confirmedSymbol?' · '+escapeHtml(d.confirmedSymbol):'');
+  if(d.issueType!=='PENDING')return 'Do sprawdzenia';
+  const label='Ekipa niezarejestrowana – '+escapeHtml(d.confirmedSymbol||d.pendingSymbol);
+  const action=d.confirmedSymbol?'Popraw symbol':'Potwierdź symbol';
+  return '<strong style="color:#e77b10">'+label+'</strong>'+
+    (d.confirmedSymbol?' · czeka na Admin':'')+
+    (['KOORDYNATOR','ADMIN'].includes(state.user?.role)?
+      ' <button type="button" class="doc-print-btn" data-confirm-wz="'+escapeHtml(d.id)+'">'+action+'</button>':'');
+}
+
 function drawDocs(){
   const direction=state.view==='pz'?'PZ':'WZ';
   const investigation=state.warehouse==='PL-TYCHY'?state.balanceInvestigation:null;
@@ -3365,7 +3377,7 @@ function drawDocs(){
     return '<tr data-doc-id="'+escapeHtml(d.id)+'"'+(over?' class="warning-row"':'')+'>'+
       '<td>'+dateText(d.date)+'</td><td>'+isoWeek(d.date)+'</td>'+
       (compactPz?'<td>'+escapeHtml(party.route)+'</td><td>'+partyHtml(party.party,party.plate)+'</td><td>'+escapeHtml(party.type)+'</td>':'<td>'+partyHtml(d.counterparty,d.registration_plate)+'</td>')+
-      (tychWz?'<td>'+(d.issueType==='CREW'?'Własna ekipa':d.issueType==='INPOST'?'Zwrot do InPost':'Do sprawdzenia')+'</td>':'')+
+      (tychWz?'<td>'+wzRecipient(d)+'</td>':'')+
       '<td>'+escapeHtml(d.worker)+'</td>'+
       '<td class="doc-actions-cell">'+actions+'</td></tr>'+expandedHtml;
   }).join('');
@@ -5752,6 +5764,24 @@ document.addEventListener('click',async e=>{
       window.showBalanceRouteHistory?.(context);return;
     }
     if(['pz','wz'].includes(target))selectView(target,'PL-TYCHY',null,context);
+    return;
+  }
+  const confirmWz=e.target.closest('[data-confirm-wz]');
+  if(confirmWz){
+    const doc=state.docs.find(d=>d.id===confirmWz.dataset.confirmWz);
+    if(doc?.issueType!=='PENDING'||confirmWz.disabled)return;
+    const symbol=window.prompt('Potwierdź lub popraw symbol ekipy. Konto zakłada administrator.',doc.confirmedSymbol||doc.pendingSymbol);
+    if(symbol===null)return;
+    confirmWz.disabled=true;
+    try{
+      const response=await fetch('/api/pl-route-balance',{method:'POST',credentials:'same-origin',
+        headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({action:'confirmWzCrew',id:doc.id,symbol,previous:doc.confirmedSymbol||''})});
+      const data=await response.json();
+      if(!response.ok||!data.ok)throw Error(data.error||'Nie udało się potwierdzić symbolu.');
+      invalidateOfficeReadCache();
+      await render();
+    }catch(error){errorBanner(error.message);confirmWz.disabled=false;}
     return;
   }
   const docPrint=e.target.closest('[data-doc-print]');

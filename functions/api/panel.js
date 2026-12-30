@@ -1,3 +1,4 @@
+import {bindConfirmedCrew,validCrew,cleanCrew} from '../../lib/pl-wz.js';
 // GPBS Storage: guarded web-panel API, independent from production /api.
 import {projectBelleville} from '../../lib/belleville-ledger.js';
 import {cmrTemplateStatus,cmrTemplatePdf,changeCmrTemplate} from '../../lib/cmr-template.js';
@@ -869,6 +870,8 @@ async function addUser(env, body, actor) {
     statements.push(env.DB.prepare(
       'INSERT INTO user_warehouse_access (user_id,warehouse_id) VALUES (?,?)'
     ).bind(id,warehouseId));
+  const symbol=cleanCrew(name);
+  if(role==='EKIPA'&&validCrew(symbol))statements.push(...await bindConfirmedCrew(env.DB,symbol));
   const audited=await env.DB.prepare(
     "SELECT name FROM sqlite_master WHERE name='panel_audit_log' AND type='table'"
   ).first();
@@ -1086,6 +1089,8 @@ async function staffMutation(env,body,actor,edit) {
       'ON CONFLICT(user_id) DO UPDATE SET pl_enabled=excluded.pl_enabled,fr_enabled=excluded.fr_enabled,'+
       'extra_permissions=excluded.extra_permissions,updated_at=CURRENT_TIMESTAMP'
     ).bind(id,Number(markets.PL),Number(markets.FR),serializeUserAccess(features,apps)));
+    if(staff.role==='EKIPA'&&staff.active&&markets.PL)
+      stmts.push(...await bindConfirmedCrew(db,code));
   }
   // Audit stores the symbol, role and warehouse assignment, NEVER phone numbers.
   stmts.push(db.prepare(

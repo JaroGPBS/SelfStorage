@@ -1447,6 +1447,7 @@
     byId('plRoutesTable').innerHTML=balanceToolbar(data)+'<div class="pl-balance-scroll">'+balanceTable(data.parts||[],data.stockAccess!==false)+'</div>';
     byId('plRouteBalanceExport').disabled=!(data.parts||[]).length;
     byId('plRoutesListStatus').textContent=(data.archive?'Archiwum · ':'Bilans na ')+balanceDate(period.asOf)+(period.firstDocumentDate?' · Pierwsza trasa: '+balanceDate(period.firstDocumentDate):'')+' · OK + NOK'+
+      (data.parts?.some(p=>p.unassignedWz>0)?' · Nieprzypisane wydania ekip — sprawdź WZ w Tychach.':'')+
       (data.parts?.some(p=>p.unclassifiedWz>0)?' · WZ do sprawdzenia — sprawdź odbiorców w wydaniach Tychów.':'')+
       (data.stockAccess===false?' Brak uprawnień do stanów Tychów.':'');
   }
@@ -1492,7 +1493,8 @@
       [stockAccess?'Pobrano z InPost':'Odbiory tras',stockAccess?'receivedInpost':'issued'],
       ['Wykorzystano','used'],['Zwrot do InPost','returnedInpost'],
       ...(stockAccess?[['Pozostało w firmie','companyStock']]:[]),
-      ['W trasach','inRoute'],['Na samochodach','onVehicles']
+      ['W trasach','inRoute'],['Na samochodach','onVehicles'],
+      ...(stockAccess&&parts.some(p=>p.unassignedWz>0)?[['Nieprzypisane WZ','unassignedWz']]:[])
     ];
     const warehouse=stockAccess?[
       ['Stan początkowy','initialCount'],['Dostawy PZ','deliveries'],['Wydano z Tychów','issuedTychy'],
@@ -1510,7 +1512,8 @@
       const hints={
         receivedInpost:'Odbiory na trasach '+p.issued+' · PZ z InPost '+(p.receivedInpost-p.issued),
         returnedInpost:'Z tras '+(p.returnedInpost-p.returnedInpostWz)+' · WZ z Tychów '+p.returnedInpostWz,
-        companyStock:p.companyStock==null?'Brak powiązania z magazynem':'Stan Tychy + w trasach + na samochodach',
+        companyStock:p.companyStock==null?'Brak powiązania z magazynem':'Stan Tychy + w trasach + na samochodach'+(p.unassignedWz?' + nieprzypisane WZ':''),
+        unassignedWz:'Części wydane ekipom oczekującym na potwierdzenie symbolu lub rejestrację.',
         warehouse:'OK '+p.stockOk+' · NOK '+p.stockNok,
         initialCount:p.initialCount==null?'Brak pierwszej inwentaryzacji':'Pierwsza inwentaryzacja w Tychach',
         inRoute:'Odebrano i nie rozliczono. W nawiasie podano osobno ilość do odbioru.',

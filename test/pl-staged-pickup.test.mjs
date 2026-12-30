@@ -1,3 +1,4 @@
+import {bindConfirmedCrew} from '../lib/pl-wz.js';
 import {DatabaseSync} from 'node:sqlite';
 import {registerHooks} from 'node:module';
 import assert from 'node:assert/strict';
@@ -38,8 +39,8 @@ function setup(plan){
     try{const res=list.map(s=>s.exec());db.exec('COMMIT');return res;}
     catch(e){db.exec('ROLLBACK');throw e;}
   }};
-  async function call(api,body,query='',symbol='AAA'){
-    const user={role:api===crew?'EKIPA':'ADMIN',markets:{PL:true},apps:{mobile:true,office:true},displayCode:symbol,id:'u1',warehouses:[{id:'PL-TYCHY'}]};
+  async function call(api,body,query='',symbol='AAA',rights={}){
+    const user={role:api===crew?'EKIPA':'ADMIN',markets:{PL:true},apps:{mobile:true,office:true},displayCode:symbol,id:'u1',warehouses:[{id:'PL-TYCHY'}],...rights};
     const request=new Request('https://localhost/'+query,body?{method:'POST',headers:{Origin:'https://localhost','Content-Type':'application/json'},body:JSON.stringify(body)}:{});
     const response=await api[body?'onRequestPost':'onRequestGet']({request,env:{DB,user}});
     return {...await response.json(),http:response.status};
@@ -161,7 +162,7 @@ test('Office correction cannot undercut usage across two stops, equality allows 
   assert.equal((await call(crew,{action:'submitReport',id,revision:6,lines:[{position:1,used:4,returned:0}]})).status,'COMPLETED');
   db.close();
 });
-test('Tychy WZ only, duplicate retry, mixed PZ/WZ, InPost and unknown recipient',async()=>{
+function warehouseFixture(){
   const {db,DB,call}=setup(null);
   db.exec(`
     DROP TABLE pl_routes; DROP TABLE users;
@@ -179,9 +180,13 @@ test('Tychy WZ only, duplicate retry, mixed PZ/WZ, InPost and unknown recipient'
     CREATE TABLE pl_warehouse_session_lines(session_id,direction,part_id,quantity,quantity_before,quantity_after,before_unknown,shortage_quantity DEFAULT 0);
   `);
   const line=quantity=>({partId:'p',quantity});
-  const body=(counterparty,stock,pz,wz)=>({id:'PL-SES-'+crypto.randomUUID(),counterparty,warehouseId:'PL-TYCHY',
+  const body=(counterparty,stock,pz,wz,recipient=counterparty.toUpperCase()==='INPOST'?'INPOST':'CREW')=>({recipient,id:'PL-SES-'+crypto.randomUUID(),counterparty,warehouseId:'PL-TYCHY',
     registrationPlate:'ST123',stockSnapshot:[line(stock)],pz:pz?[line(pz)]:[],wz:wz?[line(wz)]:[]});
   const save=async req=>{const r=await call(session,req);assert.equal(r.http,200,r.error);return r;};
+  return {db,DB,call,body,save};
+}
+test('Tychy WZ only, duplicate retry, mixed PZ/WZ, InPost and unknown recipient',async()=>{
+  const {db,DB,body,save}=warehouseFixture();
   await save(body('INPOST',null,20,0));
   const first=body('AAA',20,0,5);
   await save(first);
@@ -189,7 +194,9 @@ test('Tychy WZ only, duplicate retry, mixed PZ/WZ, InPost and unknown recipient'
   db.exec("UPDATE pl_warehouse_sessions SET route_vehicle_return=json_set(route_vehicle_return,'$.at','2024-01-01T10:00:00Z') WHERE route_vehicle_return IS NOT NULL");
   await save(body('AAA',15,2,1));
   await save(body('InPost',16,0,3));
-  await save(body('BBB',13,0,1));
+  await save(body('BBB',13,0,1,'PENDING'));
+  // An old WZ without a verified marker must stay unknown.
+  db.exec("UPDATE pl_warehouse_sessions SET route_vehicle_return=NULL WHERE counterparty LIKE 'BBB%'");
   const balance=await readCurrentRouteBalance(DB,'2026-12-29');
   const p=balance.parts[0];
   assert.equal(p.issuedToCrews,6);
@@ -300,14 +307,16 @@ test('Balance export includes locations, safe labels, historic and restricted co
   const window={};
   runInNewContext(readFileSync(new URL('../office/pl-routes-export.js',import.meta.url),'utf8'),{window,TextEncoder,Blob});
   const api=window.PlRouteExport;
-  const data={parts:[{companyStock:4,name:'A & B',mg:'MG-001-123',used:3,returnedInpost:2}],
+  const data={parts:[{companyStock:4,unassignedWz:2,name:'A & B',mg:'MG-001-123',used:3,returnedInpost:2}],
     report:{routes:[{crew:'ABC',route:'R1',locations:[{code:'L<1>',quantity:3}]}],documents:[]}};
   const html=api.balanceCard(data);
   assert.match(html,/L&lt;1&gt;/);
   assert.match(html,/Pozostało w firmie/);
+  assert.match(html,/Nieprzypisane WZ/);
   const bytes=Buffer.from(await api.balanceXlsxBlob(data).arrayBuffer());
   assert.equal(bytes.subarray(0,2).toString(),'PK');
   assert.match(bytes.toString(),/L&lt;1&gt;/);
+  assert.match(bytes.toString(),/Nieprzypisane WZ/);
   assert.doesNotMatch(api.balanceCard({...data,stockAccess:false}),/Magazyn Tychy|L&lt;1&gt;/);
   assert.doesNotMatch(api.balanceCard({parts:[{issued:2}]}),/Pozostało w firmie/);
 });
@@ -431,5 +440,61 @@ test('Office correction cannot erase received Tychy stock or reopen a completed 
   assert.equal((await verify(4)).http,409);
   assert.equal((await verify(5)).status,'COMPLETED');
   assert.equal((await call(office)).routes.length,0);
+  db.close();
+});
+
+for(const adminFirst of [true,false])test('WZ pending, corrected symbol, admin first='+adminFirst,async()=>{
+  const {db,DB,call,body,save}=warehouseFixture();
+  const balance=()=>readCurrentRouteBalance(DB,'2026-12-30');
+  await save(body('INPOST',null,10,0));
+  const pending=body('  xyz ',10,0,4,'PENDING');
+  await save(pending);
+  const confirm={action:'confirmWzCrew',id:pending.id,symbol:'  abc ',previous:''};
+  const approve=(rights={})=>call(balanceApi,confirm,'','AAA',{role:'KOORDYNATOR',...rights});
+  for(const rights of [{role:'MAGAZYNIER'},{role:'EKIPA'},{features:{wz:false}},{warehouses:[]},{markets:{PL:false}},{apps:{office:false}}]){
+    assert.equal((await approve(rights)).http,403);
+  }
+  const checkWaiting=async()=>{
+    const b=await balance(),p=b.parts[0];
+    assert.deepEqual([p.companyStock,p.warehouse,p.onVehicles,p.unassignedWz,p.unclassifiedWz,p.difference,b.vehicleCrews.length],[10,6,0,4,0,0,0]);
+    const d=await readCurrentRouteBalance(DB,'2026-12-30',true,'',p.reportKey);
+    assert.match(d.report.documents.find(x=>x.direction==='WZ').label,/niezarejestrowana/);
+  };
+  await checkWaiting();
+  db.exec("CREATE TABLE user_access_settings(user_id,pl_enabled);");
+  const register=async()=>DB.batch([
+    DB.prepare("INSERT INTO users VALUES('new','Other name','EKIPA',1)"),
+    DB.prepare("INSERT INTO user_private_profiles(user_id,display_code) VALUES('new','ABC')"),
+    DB.prepare("INSERT INTO user_access_settings VALUES('new',1)"),
+    ...await bindConfirmedCrew(DB,'ABC')
+  ]);
+  if(adminFirst)await register();
+  else assert.equal((await approve()).http,200);
+  await checkWaiting();
+  if(adminFirst)assert.equal((await approve()).http,200);
+  else await register();
+  assert.equal((await approve()).http,409);
+  assert.equal((await save(pending)).alreadySaved,true);
+  db.exec("UPDATE users SET active=0 WHERE id='new'");
+  const b=await balance(),p=b.parts[0];
+  assert.deepEqual([p.companyStock,p.warehouse,p.onVehicles,p.unassignedWz,p.difference,p.issuedToCrews],[10,6,4,0,0,4]);
+  assert.equal(b.vehicleCrews[0].crewSymbol,'ABC');
+  assert.equal(b.vehicleCrews[0].parts[0].quantity,4);
+  assert.equal(db.prepare('SELECT COUNT(*) n FROM pl_warehouse_sessions').get().n,2);
+  db.close();
+});
+test('PL crew list, forced recipient type, manual match and legacy isolation',async()=>{
+  const {db,call,body,save,DB}=warehouseFixture();
+  await save(body('INPOST',null,10,0));
+  assert.deepEqual((await call(session,null,'?warehouse=PL-TYCHY')).crews,['AAA']);
+  for(const [name,type] of [['BBB','CREW'],['AAA','SUPPLIER'],['AAA','INPOST'],['INPOST','PENDING'],['CCC',''],['XX | REJ: ZZ','PENDING']]){
+    for(const action of ['preview','commit'])assert.ok([400,409].includes((await call(session,{...body(name,10,0,1,type),action})).http));
+  }
+  const req=body(' aaa ',10,0,2,'PENDING');
+  await save(req);
+  assert.equal((await call(balanceApi,{action:'confirmWzCrew',id:req.id,symbol:'OTHER',previous:''})).http,409);
+  const b=await readCurrentRouteBalance(DB,'2026-12-30');
+  assert.equal(b.vehicleCrews[0].crewSymbol,'AAA');
+  assert.equal(b.parts[0].companyStock,10);
   db.close();
 });

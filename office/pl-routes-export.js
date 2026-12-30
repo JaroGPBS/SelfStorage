@@ -196,7 +196,8 @@
       access?['Pobrano z InPost','receivedInpost']:['Odbiory tras','issued'],
       ['Wykorzystano','used'],['Zwrot do InPost','returnedInpost'],
       ...(access?[['Pozostało w firmie','companyStock']]:[]),
-      ['W trasach','inRoute'],['Na samochodach','onVehicles'],['Do odbioru','unconfirmed']]);
+      ['W trasach','inRoute'],['Na samochodach','onVehicles'],
+      ...(access&&parts.some(p=>p.unassignedWz>0)?[['Nieprzypisane WZ','unassignedWz']]:[]),['Do odbioru','unconfirmed']]);
     if(access)columns('Magazyn Tychy',[...part,['Stan początkowy','initialCount'],['Dostawy PZ','deliveries'],
       ['Wydano z Tychów','issuedTychy'],['WZ dla ekip','issuedToCrews'],['WZ do InPost','returnedInpostWz'],
       ...(parts.some(p=>p.unclassifiedWz)?[['WZ do sprawdzenia','unclassifiedWz']]:[]),

@@ -902,7 +902,7 @@ export async function onRequestGet({request,env}){
         'SELECT COUNT(DISTINCT s.id) AS n '+join+where+matching
       ).bind(...params).first();
       const fields='SELECT s.id,s.committed_at AS date,s.counterparty,'+
-        (hasVehicle?"json_extract(s.route_vehicle_return,'$.symbol') AS vehicleSymbol,":"")+
+        (hasVehicle?"json_extract(s.route_vehicle_return,'$.symbol') AS vehicleSymbol,json_extract(s.route_vehicle_return,'$.pendingSymbol') AS pendingSymbol,json_extract(s.route_vehicle_return,'$.confirmedSymbol') AS confirmedSymbol,":"")+
         (hasRegistrationPlate?'s.registration_plate,':'NULL AS registration_plate,')+
         'COALESCE(u.name,s.actor_id) AS worker,COUNT(l.part_id) AS positions,'+
         'COALESCE(SUM(l.quantity),0) AS units,'+
@@ -943,7 +943,8 @@ export async function onRequestGet({request,env}){
         ok:true,...(bulkLines?{bulkLines}:{}),documents:docs.map(d=>{
           if(tychWz){
             const {vehicleSymbol,...row}=d;
-            return {...row,issueType:tychIssueType(d.counterparty,vehicleSymbol)};
+            const party=d.confirmedSymbol||d.counterparty;
+            return {...row,issueType:d.pendingSymbol&&!vehicleSymbol?'PENDING':tychIssueType(party,vehicleSymbol)};
           }
           if(!hasOfficeComments)return d;
           const {office_comments_json,...row}=d;

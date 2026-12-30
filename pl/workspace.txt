@@ -153,7 +153,15 @@
           <p id="operationStatus" class="operation-status" role="status" aria-live="polite" hidden></p>
 
           <form id="operationVisitForm" class="operation-visit-form" autocomplete="off">
-            <label for="operationCounterparty" class="input-label">Ekipa lub dostawca</label>
+            <select id="operationRecipient" class="operation-counterparty" aria-label="Rodzaj odbiorcy lub dostawcy" hidden>
+              <option value="">Wybierz odbiorcę lub dostawcę</option>
+              <option value="CREW">Ekipa GPBS</option>
+              <option value="PENDING">Ekipa niezarejestrowana</option>
+              <option value="INPOST">InPost</option>
+              <option value="SUPPLIER">Dostawca (tylko PZ)</option>
+            </select>
+            <select id="operationCrew" class="operation-counterparty" aria-label="Symbol ekipy GPBS" hidden></select>
+            <label id="operationPartyLabel" for="operationCounterparty" class="input-label">Ekipa lub dostawca</label>
             <input id="operationCounterparty" class="operation-counterparty" type="text"
               minlength="2" maxlength="90" autocapitalize="characters" spellcheck="false"
               autocomplete="off" required placeholder="Wpisz symbol ekipy lub nazwę dostawcy">

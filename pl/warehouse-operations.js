@@ -16,6 +16,27 @@
   const validPlate=value=>/^[A-Z0-9][A-Z0-9 -]{1,19}$/.test(value) && /[A-Z0-9]$/.test(value);
 
 
+  const recipient=el('operationRecipient'),crew=el('operationCrew'),party=el('operationCounterparty');
+  function showRecipient(){
+    const tychy=state.warehouse?.id==='PL-TYCHY';
+    const kind=tychy?recipient.value:'';
+    recipient.hidden=!tychy;
+    recipient.required=tychy;
+    crew.hidden=kind!=='CREW';
+    crew.required=!crew.hidden;
+    party.hidden=tychy&&!['PENDING','SUPPLIER'].includes(kind);
+    party.required=!party.hidden;
+    el('operationPartyLabel').hidden=party.hidden;
+    el('operationPartyLabel').textContent=kind==='PENDING'?'Symbol ekipy':kind==='SUPPLIER'?'Dostawca':'Ekipa lub dostawca';
+    party.placeholder=kind==='PENDING'?'Wpisz symbol ekipy':kind==='SUPPLIER'?'Wpisz nazwę dostawcy':'Wpisz symbol ekipy lub nazwę dostawcy';
+    if(kind==='INPOST')party.value='INPOST';
+    if(kind==='CREW')crew.value=party.value;
+  }
+  recipient.addEventListener('change',()=>{
+    party.value='';crew.value='';showRecipient();saveDraft();
+  });
+  crew.addEventListener('change',()=>{party.value=crew.value;saveDraft();});
+
   function key(){
     return 'gpbs_pl_session_draft_v1_'+state.userId+'_'+state.warehouse?.id;
   }
@@ -27,7 +48,7 @@
     if(!state.warehouse||!state.userId)return;
     try{
       sessionStorage.setItem(key(),JSON.stringify({
-        counterparty:upperName(el('operationCounterparty').value),
+        recipient:recipient.value,counterparty:upperName(el('operationCounterparty').value),
         registrationPlate:upperPlate(el('operationPlate').value),
         stage:state.stage,
         pz:lines('PZ'),wz:lines('WZ'),comments:state.comments,pending:state.pending
@@ -37,11 +58,12 @@
   function restoreDraft(){
     state.pz.clear();state.wz.clear();state.pending=null;state.stage='details';
     state.comments={PZ:'',WZ:''};
-    el('operationCounterparty').value='';
+    party.value='';recipient.value='';showRecipient();
     el('operationPlate').value='';
     try{
       const data=JSON.parse(sessionStorage.getItem(key())||'null');
       if(!data)return;
+      recipient.value=data.recipient||'';
       el('operationCounterparty').value=upperName(data.counterparty).slice(0,90);
       el('operationPlate').value=upperPlate(data.registrationPlate).slice(0,20);
       for(const side of ['PZ','WZ']){
@@ -71,6 +93,7 @@
         Array.isArray(data.pending.pz)&&Array.isArray(data.pending.wz))
         state.pending=data.pending;
       if(state.pending)state.stage='menu';
+      else if(state.warehouse.id==='PL-TYCHY'&&!recipient.value)state.stage='details';
     }catch{}
   }
   async function api(path,options={}){
@@ -147,13 +170,14 @@
   }
   function disableDuringPending(){
     const lock=!!state.pending||state.busy;
-    for(const id of ['operationCounterparty','operationPlate','operationVisitContinue',
+    for(const id of ['operationRecipient','operationCrew','operationCounterparty','operationPlate','operationVisitContinue',
       'operationEditVisit','operationBackToMenu','operationSearchQuery','operationSearchButton',
       'operationStartScan','operationNewPartOpen','operationAddButton','operationQuantity',
       'operationTabPZ','operationTabWZ','operationClearSearch','operationNok',
       'operationCommentToggle','operationCommentText']){
       el(id).disabled=lock;
     }
+    if(recipient.value==='SUPPLIER')el('operationTabWZ').disabled=true;
     // Pending commits cannot be discarded, but the user should be told why.
     el('operationCancelSession').disabled=state.busy;
     // A click must always produce clear feedback, even when no parts were added.
@@ -265,7 +289,18 @@
   function beginVisit(event){
     event.preventDefault();
     if(!state.ready||state.busy||state.pending)return;
-    const counterparty=upperName(el('operationCounterparty').value);
+    const counterparty=upperName(crew.required?crew.value:party.value);
+    if(recipient.value==='SUPPLIER'&&state.wz.size){
+      status('Wizyta zawiera WZ. Wybierz odbiorcę wydania.',true);return;
+    }
+    if(recipient.value==='PENDING'){
+      if(!/^[A-Z0-9]{2,12}$/.test(counterparty)||counterparty==='INPOST'){
+        status('Podaj symbol ekipy (2–12 liter A–Z lub cyfr).',true);return;
+      }
+      if([...crew.options].some(o=>o.value===counterparty)){
+        party.value=counterparty;recipient.value='CREW';showRecipient();
+      }
+    }
     const registrationPlate=upperPlate(el('operationPlate').value);
     if(counterparty.length<2||counterparty.length>90){
       status('Wpisz nazwę ekipy lub dostawcy (2–90 znaków).',true);
@@ -597,6 +632,10 @@
       const data=await api('/api/pl/session?warehouse='+encodeURIComponent(warehouseId));
       if(state.warehouse?.id!==warehouseId)return;
       state.ready=Boolean(data.ready);
+      crew.replaceChildren(new Option('Wybierz ekipę',''));
+      for(const symbol of data.crews||[])crew.add(new Option(symbol,symbol));
+      showRecipient();
+      if(crew.required&&!crew.value&&!state.pending)state.stage='details';
       el('operationReadyNotice').hidden=state.ready;
       el('operationReadyNotice').textContent=state.ready?''
         :'Moduł PZ/WZ wymaga migracji db/13-pl-confirmed-overissues.sql w D1.';
@@ -630,7 +669,7 @@
     const wz=lines('WZ').map(row=>({partId:row.id,quantity:row.quantity,nok:!!row.nok}));
     if(!pz.length&&!wz.length){status('Dodaj co najmniej jedną część.',true);return null;}
     return {id:'PL-SES-'+crypto.randomUUID(),warehouseId:state.warehouse.id,
-      counterparty,registrationPlate,pz,wz,
+      recipient:recipient.value,counterparty,registrationPlate,pz,wz,
       pzComment:pz.length?state.comments.PZ.trim():'',
       wzComment:wz.length?state.comments.WZ.trim():''};
   }
@@ -734,7 +773,7 @@
       state.comments={PZ:'',WZ:''};
       closeQuantity();
       state.stage='details';
-      el('operationCounterparty').value='';
+      party.value='';recipient.value='';showRecipient();
       el('operationPlate').value='';
       clearSuggestions({clearQuery:true,blur:true});
       el('operationQuantityForm').hidden=true;
@@ -781,7 +820,7 @@
     if(!approved||state.pending||state.busy||!state.warehouse)return;
     state.pz.clear();state.wz.clear();closeQuantity();state.stage='details';
     state.comments={PZ:'',WZ:''};
-    el('operationCounterparty').value='';
+    party.value='';recipient.value='';showRecipient();
     el('operationPlate').value='';
     clearSuggestions({clearQuery:true,blur:true});
     status('Anulowano niezapisaną wizytę.');
@@ -878,7 +917,7 @@
     const other=side==='PZ'?'WZ':'PZ';
     const otherName=other==='PZ'?'przyjęcie':'wydanie';
     const currentName=side==='PZ'?'przyjęcia':'wydania';
-    const hasSecondStage=lines(other).length>0;
+    const hasSecondStage=lines(other).length>0||recipient.value==='SUPPLIER';
     const dialog=el('operationStageFinishDialog');
     const next=el('operationStageFinishNext');
     el('operationStageFinishTitle').textContent=hasSecondStage

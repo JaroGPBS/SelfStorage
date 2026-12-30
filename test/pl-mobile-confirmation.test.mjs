@@ -132,3 +132,42 @@ test('Usage defaults to own receipt, spare is optional and summed once',async()=
   assert.equal(f.posts[0].locationPosition,2);
   assert.deepEqual(f.posts[0].lines,[{position:1,quantity:3}]);
 });
+
+test('Tychy visit selects a crew, matches manual input and restricts suppliers to PZ',async()=>{
+  const template=readFileSync(new URL('../pl/workspace.txt',import.meta.url),'utf8');
+  class Control extends Element {
+    blur(){}
+    add(o){this.children.push(o);}
+    replaceChildren(...nodes){this.children=nodes;}
+    get options(){return this.children;}
+    style={removeProperty(){}};
+  }
+  const nodes=new Map(),window={addEventListener(){}};
+  const get=id=>{
+    if(!nodes.has(id)){
+      assert.ok(template.includes('id="'+id+'"'),id);
+      nodes.set(id,new Control());
+    }
+    return nodes.get(id);
+  };
+  runInNewContext(readFileSync(new URL('../pl/warehouse-operations.js',import.meta.url),'utf8'),{
+    document:{getElementById:get,createElement:()=>new Control(),body:new Control(),addEventListener(){}},
+    window,Option:class{constructor(text,value){this.value=value;}},
+    fetch:async()=>Response.json({ok:true,ready:true,crews:['AAA','BB2']})
+  });
+  window.GPBSPlOperations.open({id:'PL-TYCHY',name:'Tychy'},'1');
+  await new Promise(resolve=>setImmediate(resolve));
+  const select=get('operationRecipient'),crew=get('operationCrew'),party=get('operationCounterparty');
+  assert.equal(crew.options.length,3);
+  for(const [kind,input,expected] of [['CREW','BB2','BB2'],['PENDING',' abc ','ABC'],['PENDING',' aaa ','AAA'],['INPOST','','INPOST'],['SUPPLIER','Firma','FIRMA']]){
+    select.value=kind;select.changeEvent();
+    if(kind==='CREW'){crew.value=input;crew.changeEvent();}
+    else if(kind!=='INPOST')party.value=input;
+    get('operationPlate').value='ST123';
+    get('operationVisitForm').submitEvent(event);
+    assert.equal(get('operationVisitCounterparty').textContent,expected);
+    assert.equal(get('operationTabWZ').disabled,kind==='SUPPLIER');
+    assert.equal(select.value,expected==='AAA'?'CREW':kind);
+    get('operationEditVisit').clickEvent();
+  }
+});

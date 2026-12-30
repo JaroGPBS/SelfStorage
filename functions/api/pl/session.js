@@ -4,8 +4,8 @@ import {verifyWorkerSession,workerJson,workerAuthReady} from '../../../lib/pl-wo
 import {isTychySql,hasTychyReceipts,tychReceiptTotalSql,ensureTychyReceipts,lookupReturnRoute,resolveTychyReceiptParts,buildTychyReceipt,readRouteWarehouseParts} from '../../../lib/pl-route-returns.js';
 
 import {allocatePLMGIndexes} from '../../../lib/pl-part-indexes.js';
-import {tychIssueType} from '../../../lib/pl-wz.js';
-import {readUserAccess} from '../../../lib/user-access-settings.js';
+import {activePlCrews,validCrew} from '../../../lib/pl-wz.js';
+
 
 const ROLES=new Set(['ADMIN','KIEROWNIK','KOORDYNATOR','MAGAZYNIER']);
 const ID=/^PL-SES-[a-f0-9-]{36}$/;
@@ -167,7 +167,7 @@ function normalize(body){
       ids.add(key(row));
     }
   }
-  return {id,warehouseId,counterparty,registrationPlate,pz,wz,action,
+  return {id,warehouseId,counterparty,recipient:body.recipient,registrationPlate,pz,wz,action,
     pzComment:pz.length?pzComment:'',wzComment:wz.length?wzComment:'',
     stockSnapshot,confirmedOverissue:body.confirmedOverissue===true};
 }
@@ -270,12 +270,19 @@ async function preview(db,input){
 }
 
 // Resolve only an exact registered PL crew symbol, never a partial supplier name.
-async function routeVehicleCrew(db,input){
-  if(input.warehouseId!=='PL-TYCHY'||input.routeReturn||tychIssueType(input.counterparty)==='INPOST')return '';
-  const candidates=(await db.prepare("SELECT u.id,u.name,u.role_code FROM users u LEFT JOIN user_private_profiles p ON p.user_id=u.id LEFT JOIN user_archives a ON a.user_id=u.id WHERE u.role_code='EKIPA' AND u.active=1 AND a.user_id IS NULL AND UPPER(TRIM(COALESCE(NULLIF(TRIM(p.display_code),''),u.name)))=?").bind(input.counterparty).all()).results||[];
-  if(candidates.length!==1)return '';
-  const access=await readUserAccess(db,candidates[0]);
-  return access.markets.PL?input.counterparty:'';
+async function visitMarker(db,input){
+  if(input.warehouseId!=='PL-TYCHY'||input.routeReturn)return {};
+  const {recipient,counterparty:name}=input;
+  if(recipient==='INPOST'&&name==='INPOST')return {};
+  if(!input.wz.length&&recipient==='SUPPLIER')return {};
+  if(!input.wz.length&&!recipient&&name==='INPOST')return {};
+  if(!input.wz.length&&!recipient&&!validCrew(name))return {};
+  if(!['CREW','PENDING'].includes(recipient)&&(input.wz.length||recipient))
+    return {error:fail('Wybierz odbiorcę wydania w danych wizyty.',400)};
+  if(!validCrew(name))return {error:fail('Podaj symbol ekipy zgodny z panelem Admin (2–12 liter A–Z lub cyfr).',400)};
+  if((await activePlCrews(db)).includes(name))return {key:'symbol'};
+  if(recipient==='CREW')return {error:fail('Ekipa nie jest aktywna w Polsce. Wybierz ponownie odbiorcę.',409)};
+  return input.wz.length?{key:'pendingSymbol'}:{};
 }
 async function ensureRouteVehicleReturnColumn(db){
   const has=async()=>((await db.prepare('PRAGMA table_info(pl_warehouse_sessions)').all()).results||[]).some(c=>c.name==='route_vehicle_return');
@@ -291,7 +298,9 @@ async function commit(db,input,actorId){
   const prior=await duplicate(db,input,actorId,hasPlate);
   if(prior)return prior;
   // One counterparty per visit. The marker covers both directions, including WZ-only visits.
-  const vehicleCrew=await routeVehicleCrew(db,input);
+  const marker=await visitMarker(db,input);
+  if(marker.error)return marker.error;
+  const vehicleCrew=marker.key?input.counterparty:'';
   if(vehicleCrew)await ensureRouteVehicleReturnColumn(db);
   // Additive table, created only for visits carrying a comment.
   // If this fails, do not commit PZ/WZ without their notes.
@@ -338,7 +347,7 @@ async function commit(db,input,actorId){
     '(id,warehouse_id,actor_id,counterparty,'+(hasPlate?'registration_plate,':'')+
     (vehicleCrew?'route_vehicle_return,':'')+
     'commit_guard) VALUES ('+(hasPlate?'?,?,?,?,?, ':'?,?,?,?, ')+
-    (vehicleCrew?"json_object('symbol',?,'at',strftime('%Y-%m-%dT%H:%M:%fZ','now')), ":'')+
+    (vehicleCrew?"json_object('"+marker.key+"',?,'at',strftime('%Y-%m-%dT%H:%M:%fZ','now')), ":'')+
     'CASE WHEN EXISTS(SELECT 1 FROM users u LEFT JOIN user_archives a ON a.user_id=u.id '+
     "WHERE u.id=? AND u.active=1 AND a.user_id IS NULL AND "+
     "u.role_code IN ('ADMIN','KIEROWNIK','KOORDYNATOR','MAGAZYNIER')) "+
@@ -563,7 +572,7 @@ export async function onRequestGet({request,env}){
     if(auth.error)return auth.error;
     const ready=await schemaReady(env.DB);
     const view=url.searchParams.get('view')||'status';
-    if(view==='status')return workerJson({ok:true,ready,warehouse:auth.warehouse});
+    if(view==='status')return workerJson({ok:true,ready,warehouse:auth.warehouse,crews:ready&&wh==='PL-TYCHY'?await activePlCrews(env.DB):[]});
     if(view==='route-return'){
       if(!ready)return fail('Moduł PZ/WZ wymaga aktualizacji schematu.',503);
       return await getRouteReturn(env.DB,auth,url);
@@ -655,7 +664,10 @@ export async function onRequestPost({request,env}){
       return fail('Najpierw wykonaj migrację '+MIGRATION+'.',503);
     if([...input.pz,...input.wz].some(row=>row.nok))
       await ensureNokTables(env.DB);
-    if(input.action==='preview')return await preview(env.DB,input);
+    if(input.action==='preview'){
+      const marker=await visitMarker(env.DB,input);
+      return marker.error||await preview(env.DB,input);
+    }
     return await commit(env.DB,input,auth.user.id);
   }catch(error){
     console.error('PL session POST failed',error?.name||'Error');

@@ -1,4 +1,5 @@
-// Authenticated read-only balance for Polish routes. Does not change inventory.
+// Confirmation only updates the recipient marker. Inventory is unchanged.
+import {bindConfirmedCrew,cleanCrew,validCrew} from '../../lib/pl-wz.js';
 import {verifyWorkerSession,workerAuthReady,workerJson} from '../../lib/pl-worker-auth.js';
 import {verifyRememberSession} from '../../lib/pl-office-remember.js';
 import {readCurrentRouteBalance} from '../../lib/pl-route-balance-read.js';
@@ -74,9 +75,27 @@ export async function onRequestPost({request,env}){
   if(request.headers.get('Origin')!==new URL(request.url).origin)return send('Niedozwolona domena.',403);
   try{
     const user=await verifyWorkerSession(request,env)||await verifyRememberSession(request,env);
-    if(!user?.apps?.office||!user.markets?.PL||user.role!=='ADMIN'||user.features?.stocks===false||!user.warehouses?.some(w=>w.id==='PL-TYCHY'))return send('Brak uprawnień.',403);
     const body=await request.json();
+    if(body?.action==='confirmWzCrew'){
+      if(!user?.apps?.office||!user.markets?.PL||!['KOORDYNATOR','ADMIN'].includes(user.role)||
+         user.features?.wz===false||!user.warehouses?.some(w=>w.id==='PL-TYCHY'))return send('Brak uprawnień.',403);
+      const code=cleanCrew(body.symbol);
+      if(typeof body.symbol!=='string'||!validCrew(code)||typeof body.id!=='string'||typeof body.previous!=='string')
+        return send('Podaj symbol ekipy (2–12 liter A–Z lub cyfr).',400);
+      const bind=await bindConfirmedCrew(env.DB,code,body.id);
+      if(!bind.length)return send('Brak oczekującego wydania.',409);
+      const update=env.DB.prepare("UPDATE pl_warehouse_sessions SET route_vehicle_return=json_set(route_vehicle_return,"+
+        "'$.confirmedSymbol',?,'$.confirmedBy',?,'$.confirmedAt',CURRENT_TIMESTAMP) "+
+        "WHERE id=? AND warehouse_id='PL-TYCHY' AND json_extract(route_vehicle_return,'$.pendingSymbol') IS NOT NULL "+
+        "AND json_extract(route_vehicle_return,'$.symbol') IS NULL "+
+        "AND COALESCE(json_extract(route_vehicle_return,'$.confirmedSymbol'),'')=?")
+        .bind(code,user.id,body.id,body.previous);
+      const [result]=await env.DB.batch([update,...bind]);
+      if(!result.meta.changes)return send('Wydanie zostało już zmienione. Odśwież listę WZ.',409);
+      return workerJson({ok:true});
+    }
+    if(!user?.apps?.office||!user.markets?.PL||user.role!=='ADMIN'||user.features?.stocks===false||!user.warehouses?.some(w=>w.id==='PL-TYCHY'))return send('Brak uprawnień.',403);
     if(body?.action!=='captureDemo'||!await balanceDemoMode(env.DB))return send('Ręczny zapis próbny dostępny wyłącznie w trybie prezentacji.',403);
     return workerJson({ok:true,...await captureBalanceArchive(env.DB,true)});
-  }catch(error){console.error('PL balance demo archive unavailable',error?.name||'Error');return send('Nie udało się zapisać próbnego bilansu.',503);}
+  }catch(error){console.error('PL balance action unavailable',error?.name||'Error');return send('Nie udało się zapisać zmian.',503);}
 }
