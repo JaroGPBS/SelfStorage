@@ -76,7 +76,11 @@
         details:extra
       };
     });
-    return {route,rows,week,history,status:reportStatus(route,rows,history)};
+    const stops=new Map((detail.locationPlan?.locations||[]).map(g=>[Number(g.position),g.locationCode]));
+    const vehicle=(detail.locationPlan?.pickups||[]).flatMap(r=>(r.usage?.vehicle||[]).map(v=>({
+      ...v,location:stops.get(Number(r.position))||String(r.position)
+    })));
+    return {route,rows,week,history,vehicle,status:reportStatus(route,rows,history)};
   };
   async function getRoute(id){
     if(!/^PL-ROUTE-[a-f0-9-]{36}$/.test(String(id||'')))throw Error('Nieprawidłowy identyfikator trasy.');
@@ -145,6 +149,10 @@
       '<div class="report-summary"><span>Liczba pozycji: <strong>'+rows.length+'</strong></span>'+
         '<span>Łącznie wydano: <strong>'+rows.reduce((n,r)=>n+Number(r.issued||0),0)+'</strong> szt.</span>'+
         '<span>Potwierdzono: <strong>'+rows.filter(x=>x.confirmed!=='—').length+'/'+rows.length+'</strong> pozycji</span></div>'+
+      (item.vehicle?.length?'<h3 class="report-section-title">Wykorzystano z auta</h3>'+
+        '<table class="report-table"><thead><tr><th>Lokalizacja</th><th>Część</th><th>Indeks</th><th>Szt.</th></tr></thead><tbody>'+
+        item.vehicle.map(v=>'<tr><td>'+safe(v.location)+'</td><td>'+safe(v.name)+'</td><td>'+safe(v.mg||'—')+'</td><td>'+safe(v.quantity)+'</td></tr>').join('')+
+        '</tbody></table>':'')+
       note+details+
       '<div class="report-signatures"><div>Wydał (magazyn)</div><div>Potwierdził odbiór (ekipa)</div>'+
         '<div>Sprawdził / rozliczył</div></div>'+
@@ -302,6 +310,10 @@
     for(const r of rows)data.push([r.position,r.name,r.code,
       r.issued,r.confirmed,r.verified,r.used,r.returned,
       r.returned===0?null:r.returnLocation]);
+    if(item.vehicle?.length){
+      data.push([''],['Wykorzystano z auta'],['Lokalizacja','Część','Indeks','Szt.']);
+      for(const v of item.vehicle)data.push([v.location,v.name,v.mg,v.quantity]);
+    }
     data.push([''],['Wyjaśnienia / weryfikacje']);
     for(const a of history.filter(x=>x.type==='Weryfikacja'))
       data.push([a.date,a.actor,a.note||'Brak komentarza (starszy zapis)']);

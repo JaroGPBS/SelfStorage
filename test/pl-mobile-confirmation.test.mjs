@@ -21,7 +21,7 @@ class Element {
   showModal(){this.open=true;}
   close(){this.open=false;this.closeEvent?.();}
 }
-async function fixture({usage=false,pickup=false,positions=[1,2,0],amounts=[2,2,2],verified=null,needsExplanation=false,blocked=false}={}){
+async function fixture({vehicleParts=[],usage=false,pickup=false,positions=[1,2,0],amounts=[2,2,2],verified=null,needsExplanation=false,blocked=false}={}){
   const nodes=new Map(),storage=new Map(),posts=[];
   const get=id=>{if(!nodes.has(id))nodes.set(id,new Element());return nodes.get(id);};
   const route={id:'r',routeNumber:'R1',routeDate:'2026-01-01',revision:3,pendingPickup:pickup,
@@ -39,7 +39,7 @@ async function fixture({usage=false,pickup=false,positions=[1,2,0],amounts=[2,2,
     localStorage:{getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k),
       get length(){return storage.size;},key:i=>[...storage.keys()][i]},
     fetch:async(url,opt)=>{
-      if(opt.method==='GET')return Response.json({ok:true,routes:[route],route,lines,locationPlan,usageStock:{reserved:{2:{1:2}},spare:{1:1}}});
+      if(opt.method==='GET')return Response.json({ok:true,routes:[route],route,lines,locationPlan,vehicleParts,usageStock:{reserved:{2:{1:2}},spare:{1:1}}});
       const body=JSON.parse(opt.body);posts.push(body);
       return Response.json({ok:true,id:route.id,operationId:body.operationId,...(usage?{
         partial:true,usage:{position:2,used:{1:body.lines[0].quantity}},usageStock:{reserved:{},spare:{1:0}}
@@ -234,4 +234,17 @@ for(const scenario of ['single','two','vehicle'])test('Mobile PZ route choice: '
   assert.equal(posted.length,1);
   assert.deepEqual(posted[0].returnSource,scenario==='vehicle'?{kind:'vehicle'}:
     scenario==='single'?{id:'one',revision:4}:{id:'two',revision:7});
+});
+
+test('Previous car stock starts at zero and is submitted separately from current pickups',async()=>{
+  const f=await fixture({usage:true,amounts:[2,2,1],vehicleParts:[{partId:'old',name:'Uchwyt',quantity:2}]});
+  const list=f.get('plCrewPickupLines');
+  list.children[2].children[0].onclick();
+  assert.deepEqual(list.querySelectorAll().map(x=>x.value),['2','0','0']);
+  const plus=list.children.at(-1).children[1].children[2];
+  plus.clickEvent();plus.clickEvent();plus.clickEvent();
+  const wait=f.submit();f.yes();await wait;
+  assert.deepEqual(f.posts[0].lines,[{position:1,quantity:2}]);
+  assert.deepEqual(f.posts[0].vehicle,[{partId:'old',name:'Uchwyt',quantity:2}]);
+  assert.equal(f.posts[0].locationPosition,2);
 });

@@ -1,5 +1,6 @@
 // PL crew mobile workflow: scoped route list, pickup and final report.
 // Stock is never adjusted. Route parts and Office use the same D1 records.
+import {readCrewVehicle} from '../../../lib/pl-route-balance-read.js';
 import {verifyWorkerSession,workerAuthReady,workerJson} from '../../../lib/pl-worker-auth.js';
 import {ensureRouteAuditSchema} from '../../../lib/pl-route-audit.js';
 import {routePartsTableExists,routePartReadFields,readCheckedLocationPlan} from '../../../lib/pl-route-parts.js';
@@ -114,7 +115,7 @@ export async function onRequestGet({request,env}){
       catch{return send('Niezgodność danych trasy '+route.routeNumber+'. Nie można jej potwierdzić. Skontaktuj się z biurem.',409,'ROUTE_DATA_INCONSISTENT');}
       if(locationPlan?.pickups)locationPlan.pickups=locationPlan.pickups.map(
         ({position,received,at,comment,usage})=>({position,received,at,comment,
-          usage:usage&&{at:usage.at,used:usage.used}}));
+          usage:usage&&{at:usage.at,used:usage.used,vehicle:usage.vehicle}}));
       const crewComments=await getPlRouteCrewNotes(env.DB,id);
       const pickup=await plRouteTableExists(env.DB,'pl_route_pickups')
         ?await env.DB.prepare('SELECT confirmed_at AS confirmedAt FROM pl_route_pickups WHERE route_id=?')
@@ -124,7 +125,9 @@ export async function onRequestGet({request,env}){
           .bind(id).first():null;
       const info=routeRow(route);
       info.needsExplanation=info.requiresOfficeReview&&missingExplanation(locationPlan,crewComments);
-      return workerJson({ok:true,route:info,lines,locationPlan,usageStock:usageStock(locationPlan,lines),locationUsage:readLocationUsage(report?.detailsJson),crewComments,
+      const vehicleParts=locationPlan&&route.status!=='COMPLETED'?
+        (await readCrewVehicle(env.DB,auth.symbol)).parts:[];
+      return workerJson({ok:true,route:info,lines,locationPlan,vehicleParts,usageStock:usageStock(locationPlan,lines),locationUsage:readLocationUsage(report?.detailsJson),crewComments,
         pickupAt:pickup?.confirmedAt||null,reportAt:report?.submittedAt||null});
     }
     const view=url.searchParams.get('view')||'active';
@@ -218,6 +221,11 @@ export async function onRequestPost({request,env}){
   if(operationId!==undefined&&(typeof operationId!=='string'||! /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(operationId)))
     return send('Nieprawidłowy identyfikator operacji.',400);
   const comment=normalizePlRouteComment(body.comment);
+  const vehicle=body.vehicle===undefined?[]:body.vehicle;
+  if(!Array.isArray(vehicle)||vehicle.length>maxLines||(!usageAction&&vehicle.length)||
+     vehicle.some(x=>typeof x?.partId!=='string'||!x.partId||!int(x.quantity)||!x.quantity)||
+     new Set(vehicle.map(x=>x.partId)).size!==vehicle.length)
+    return send('Sprawdź wykorzystanie części z auta.',400);
   const values=readPayload(body,reportAction);
   if(!validId(id)||!Number.isSafeInteger(revision)||revision<0||
     !values||comment===null)return send('Sprawdź wprowadzone dane trasy.',400);
@@ -278,12 +286,24 @@ export async function onRequestPost({request,env}){
         // Keep explicit zeroes for this stop, omit unused optional vehicle stock.
         const used=Object.fromEntries([...values].filter(([p,q])=>q>0||p in own)),at=new Date().toISOString();
         receipt.usage={at,used,actorId:auth.user.id,submission};
+        let guard;
+        if(vehicle.length){
+          const snapshot=await readCrewVehicle(env.DB,auth.symbol,vehicle.map(x=>x.partId));
+          guard=snapshot.guard;
+          const available=new Map(snapshot.parts.map(x=>[x.partId,x]));
+          if(!guard||vehicle.some(x=>x.quantity>(available.get(x.partId)?.quantity||0)))
+            return send('Stan auta się zmienił. Otwórz ponownie trasę i sprawdź ilości.',409,'VEHICLE_CHANGED');
+          receipt.usage.locationCode=plan.locations.find(g=>Number(g.position)===position).locationCode||'Lokalizacja '+position;
+          receipt.usage.vehicle=vehicle.map(({partId,quantity})=>({...available.get(partId),quantity}));
+        }
         const result=await env.DB.prepare(
           'UPDATE pl_routes SET location_plan_json=?,edit_revision=edit_revision+1,edit_token=? '+
-          'WHERE id=? AND UPPER(TRIM(crew_symbol))=? AND status=? AND edit_revision=?'
-        ).bind(JSON.stringify(plan),crypto.randomUUID(),id,auth.symbol,route.status,revision).run();
+          'WHERE id=? AND UPPER(TRIM(crew_symbol))=? AND status=? AND edit_revision=?'+
+          (guard?' AND ('+guard.sql+')=?':'')
+        ).bind(JSON.stringify(plan),crypto.randomUUID(),id,auth.symbol,route.status,revision,
+          ...(guard?[...guard.args,guard.value]:[])).run();
         if(result.meta?.changes!==1)return send('Odśwież trasę.',409,'ROUTE_CHANGED');
-        return workerJson({ok:true,id,operationId,partial:true,usage:{position,used,at},usageStock:usageStock(plan,current)});
+        return workerJson({ok:true,id,operationId,partial:true,usage:{position,used,at,vehicle:receipt.usage.vehicle},usageStock:usageStock(plan,current)});
       }
       if(route.status!=='AWAITING_CONFIRMATION'||
         current.some(x=>x.confirmedQuantity!=null||x.returnedQuantity!=null))

@@ -288,7 +288,7 @@ async function findVisitReturns(db,input,marker){
 
 async function checkReturn(db,input,marker){
   if(input.routeReturn||!marker.key||!input.pz.length)return [];
-  return vehicleReturnExcess(db,marker.key==='symbol'?input.counterparty:'',input.pz);
+  return vehicleReturnExcess(db,marker.key==='symbol'?input.counterparty:'',input.pz,input);
 }
 
 // Resolve only an exact registered PL crew symbol, never a partial supplier name.
@@ -410,6 +410,7 @@ async function commit(db,input,actorId){
     "AND w.active=1 AND w.country_code='PL') AND "+
     partGuards+(input.routeReturn?
       " AND EXISTS(SELECT 1 FROM pl_routes r WHERE r.id=? AND r.status='COMPLETED' AND r.edit_revision=?)":'')+visitGuard+
+      (input.vehicleGuard?' AND ('+input.vehicleGuard.sql+')=?':'')+
       ' THEN 1 ELSE 0 END)';
   const guardArgs=[input.id,input.warehouseId,actorId,storedCounterparty,
     ...(hasPlate?[input.registrationPlate||null]:[]),
@@ -418,7 +419,8 @@ async function commit(db,input,actorId){
     snapshotJson,input.warehouseId,...(usesNok?[input.warehouseId]:[]),
     input.confirmedOverissue?1:0,
     ...(input.routeReturn?[input.routeReturn.id,input.routeReturn.revision]:[]),
-    ...(visitGuard?[JSON.stringify(input.routeReturn.lines),input.routeReturn.id]:[])];
+    ...(visitGuard?[JSON.stringify(input.routeReturn.lines),input.routeReturn.id]:[]),
+    ...(input.vehicleGuard?[...input.vehicleGuard.args,input.vehicleGuard.value]:[])];
   // New route-only names receive standard MG IDs in the very same atomic batch as PZ.
   const statements=(input.routeNewParts||[]).map(part=>db.prepare(
     'INSERT INTO parts(id,part_number,name,sap_number,active) VALUES (?,?,?,NULL,1) ON CONFLICT(id) DO NOTHING'

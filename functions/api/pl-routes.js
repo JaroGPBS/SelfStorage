@@ -493,7 +493,7 @@ export async function onRequestGet({request,env}){
         ['KOORDYNATOR','ADMIN'].includes(auth.user.role);
       route.canEdit=!locationPlan?.pickups?.length&&canEditRoute(route.status,lines);
       if(locationPlan?.pickups)locationPlan.pickups=locationPlan.pickups.map(
-        ({position,received,at,actor,comment})=>({position,received,at,actor,comment}));
+        ({position,received,at,actor,comment,usage})=>({position,received,at,actor,comment,usage:usage&&{used:usage.used,vehicle:usage.vehicle}}));
       const crewComments=await getPlRouteCrewNotes(env.DB,id);
       return workerJson({ok:true,route,lines,locationPlan,locationUsage,documents,audit:history,
         crewComments,crewActivity,returnApprovals,tychReceipts,storageReady:true});

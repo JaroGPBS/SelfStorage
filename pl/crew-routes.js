@@ -102,6 +102,11 @@
         'Zużyto: '+line.used+' · Zwrócono: '+line.returned+(line.returnLocation?' · '+line.returnLocation:'');
       row.append(el('span','',info));summary.append(row);
     }
+    for(const part of entry.body.vehicle||[]){
+      const row=el('div','crew-route-summary-row');
+      row.append(el('strong','',part.name||part.partId),el('span','','Z auta: '+part.quantity));
+      summary.append(row);
+    }
     if(entry.body.comment)comments.append(el('p','',entry.body.comment));
     const retry=el('button',pickupButton.className,'Wyślij ponownie');
     retry.type='button';retry.disabled=busy;
@@ -128,6 +133,10 @@
           if(result.usage){
             const receipt=current.locationPlan.pickups.find(r=>r.position===result.usage.position);
             receipt.usage=result.usage;
+            for(const use of result.usage.vehicle||[]){
+              const part=current.vehicleParts?.find(p=>p.partId===use.partId);
+              if(part)part.quantity=Math.max(0,part.quantity-use.quantity);
+            }
           }else (current.locationPlan.pickups??=[]).push(result.receipt);
           if(result.confirmed){
             for(const line of current.lines)line.confirmedQuantity=result.confirmed[line.position];
@@ -155,7 +164,7 @@
     }catch(e){
       if(user?.id===account.id){
         busy=false;showPending(entry,pendingMessage(e));renderTile();
-        if(e.code==='COMMENT_REQUIRED'){
+        if(e.code==='COMMENT_REQUIRED'||e.code==='VEHICLE_CHANGED'){
           forgetSubmission(entry);renderTile();await openDetail(entry.body.id,'action');error(e.message);return;
         }
         if(e.code==='ROUTE_CHANGED'){
@@ -369,6 +378,7 @@
     const expected=Number(line.quantity);
     const wrapper=el('div','crew-pickup-stepper');
     const input=el('input');input.type='hidden';input.dataset.position=String(line.position);
+    if(line.vehicleId)input.dataset.vehicleId=line.vehicleId;
     input.dataset.field='quantity';input.value=String(initial);
     const minus=el('button','crew-pickup-step','−');
     const plus=el('button','crew-pickup-step','+');
@@ -431,6 +441,14 @@
     const extra=Object.entries(data.usageStock.spare).filter(([,q])=>q>0);
     if(extra.length)pickupLines.append(el('strong','crew-location-progress','Dodatkowe części dostępne na samochodzie'));
     for(const [p,q] of extra)add(p,q,0);
+    const previous=(data.vehicleParts||[]).filter(p=>p.quantity>0);
+    if(previous.length)pickupLines.append(el('strong','crew-location-progress','Z auta · wcześniejsze trasy i WZ'));
+    for(const part of previous){
+      const row=el('div','crew-pickup-line is-compact');
+      row.append(el('strong','crew-pickup-name',part.name+' · '+part.quantity+' szt.'+(part.mg?' · '+part.mg:'')),
+        pickupStepper({vehicleId:part.partId,partName:part.name,position:0},0,part.quantity,true));
+      pickupLines.append(row);
+    }
   }
   function showPickup(data,{group=null,preserved=new Map(),comment='',notice=''}={}){
     routeScreen.classList.remove('is-report');routeMeta.hidden=false;
@@ -818,6 +836,7 @@
         const line=data.lines.find(l=>Number(l.position)===Number(p));
         box.append(el('p','',(line.partName||line.partCode)+' · '+q+' szt.'));
       }
+      for(const v of receipt.usage.vehicle||[])box.append(el('p','',v.name+' · z auta '+v.quantity+' szt.'));
       comments.append(box);
     }
     for(const note of data.crewComments||[]){
@@ -968,7 +987,11 @@
     if(busy||!current||!user||(!current.route.pendingPickup&&!current.usingParts))return;
     const fields=[...pickupLines.querySelectorAll('[data-field]')];
     const usage=current.usingParts;
-    const lines=payload(fields,usage);
+    const lines=payload(fields.filter(x=>!x.dataset.vehicleId),usage);
+    const vehicle=fields.filter(x=>x.dataset.vehicleId&&Number(x.value)>0).map(x=>({
+      partId:x.dataset.vehicleId,quantity:Number(x.value),
+      name:current.vehicleParts.find(p=>p.partId===x.dataset.vehicleId)?.name
+    }));
     if(!lines?.length||(!usage&&lines.length!==current.pickupLines.length)){
       error('Wpisz prawidłowe ilości odebranych części.');return;
     }
@@ -985,7 +1008,7 @@
     if(!approved||busy)return;
     try{
       const entry=storeSubmission(before,{action:usage?'confirmUsage':'confirmPickup',id:before.route.id,
-        revision:before.route.revision,locationPosition:before.locationPosition,lines,comment});
+        revision:before.route.revision,locationPosition:before.locationPosition,lines,comment,...(vehicle.length?{vehicle}:{})});
       renderTile();
       await sendSavedSubmission(entry);
     }catch(e){error('Nie udało się zapisać danych w pamięci telefonu. Nie wysłano operacji. '+e.message);}

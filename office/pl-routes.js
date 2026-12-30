@@ -1447,6 +1447,7 @@
     byId('plRoutesTable').innerHTML=balanceToolbar(data)+'<div class="pl-balance-scroll">'+balanceTable(data.parts||[],data.stockAccess!==false)+'</div>';
     byId('plRouteBalanceExport').disabled=!(data.parts||[]).length;
     byId('plRoutesListStatus').textContent=(data.archive?'Archiwum · ':'Bilans na ')+balanceDate(period.asOf)+(period.firstDocumentDate?' · Pierwsza trasa: '+balanceDate(period.firstDocumentDate):'')+' · OK + NOK'+
+      (data.parts?.some(p=>p.vehicleShortfall>0)?' · Zużycie z auta przekracza skorygowany stan. Sprawdź raport części.':'')+
       (data.parts?.some(p=>p.pzExcess>0)?' · Nadwyżki PZ od ekip do wyjaśnienia w przyjęciach Tychów.':'')+
       (data.parts?.some(p=>p.unassignedWz>0)?' · Nieprzypisane wydania ekip — sprawdź WZ w Tychach.':'')+
       (data.parts?.some(p=>p.unclassifiedWz>0)?' · WZ do sprawdzenia — sprawdź odbiorców w wydaniach Tychów.':'')+
@@ -1515,6 +1516,7 @@
         receivedInpost:'Odbiory na trasach '+p.issued+' · PZ z InPost '+(p.receivedInpost-p.issued),
         returnedInpost:'Z tras '+(p.returnedInpost-p.returnedInpostWz)+' · WZ z Tychów '+p.returnedInpostWz,
         companyStock:p.companyStock==null?'Brak powiązania z magazynem':'Stan Tychy + w trasach + na samochodach'+(p.unassignedWz?' + nieprzypisane WZ':''),
+        used:'Z bieżących odbiorów: '+(p.used-(p.usedFromVehicle||0))+' · z auta: '+(p.usedFromVehicle||0),
         unassignedWz:'Części wydane ekipom oczekującym na potwierdzenie symbolu lub rejestrację.',
         warehouse:'OK '+p.stockOk+' · NOK '+p.stockNok,
         initialCount:p.initialCount==null?'Brak pierwszej inwentaryzacji':'Pierwsza inwentaryzacja w Tychach',
@@ -1885,6 +1887,10 @@
       :'';
     const plannedLocations=result.locationPlan?.locations||[];
     const usageByLocation=new Map((result.locationUsage||[]).map(g=>[Number(g.position),new Map(g.parts.map(p=>[Number(p.linePosition),Number(p.quantity)]))]));
+    for(const receipt of result.locationPlan?.pickups||[]){
+      if(receipt.usage&&!usageByLocation.has(receipt.position))
+        usageByLocation.set(receipt.position,new Map(Object.entries(receipt.usage.used).map(([p,q])=>[Number(p),q])));
+    }
     const hasLocationUsage=usageByLocation.size>0;
     const pickups=new Map((result.locationPlan?.pickups||[]).map(r=>[r.position,r]));
     const showPickup=pickups.size>0||route.status==='AWAITING_CONFIRMATION';
@@ -1914,7 +1920,9 @@
                     '<strong style="color:#b42318">⚠ '+html(receipt.received[item.linePosition]??0)+'</strong>':
                     html(receipt.received[item.linePosition]??0)):'—')+'/':'')+html(item.quantity)+'</td>'+
                 (hasLocationUsage?'<td>'+html(used?(used.get(Number(item.linePosition))||0):'—')+'</td>':'')+'</tr>';
-            }).join('');
+            }).join('')+(receipt?.usage?.vehicle||[]).map((v,i)=>
+              '<tr><td>'+html(items.length+i+1)+'</td><td>'+html(v.mg||'—')+'</td><td>'+html(v.name)+
+              '</td><td>Z auta</td><td>'+html(v.quantity)+'</td></tr>').join('');
           })()
         ).join('')+'</tbody></table></section>'
       :'';
@@ -1922,6 +1930,14 @@
     const headMarkup='<div class="pl-route-detail-head">'+
       '<strong>'+caption+html(route.routeNumber)+(Number(route.isPresentation)===1?' *':'')+'</strong>'+
       '<div class="pl-route-primary-actions">'+editButton+exportButton+photoButtons+'</div></div>';
+    const fromCar=new Map();
+    for(const receipt of pickups.values())for(const part of receipt.usage?.vehicle||[]){
+      const item=fromCar.get(part.partId)||{...part,quantity:0};
+      item.quantity+=part.quantity;
+      fromCar.set(part.partId,item);
+    }
+    const carTotals=fromCar.size?'<table><thead><tr><th>Indeks</th><th>Wykorzystano z auta</th><th>Szt.</th></tr></thead><tbody>'+
+      [...fromCar.values()].map(v=>'<tr><td>'+html(v.mg||'—')+'</td><td>'+html(v.name)+'</td><td>'+html(v.quantity)+'</td></tr>').join('')+'</tbody></table>':'';
     const totalsMarkup='<table><thead><tr>'+cols+'</tr></thead><tbody>'+rows+'</tbody></table>'+
       (history?'':'<p class="pl-route-detail-note">„—” oznacza brak danych o potwierdzeniu lub zakończeniu, nie zero sztuk.</p>');
     return '<div class="pl-route-detail-layout">'+warning+
@@ -1932,7 +1948,7 @@
           plannedLocations.filter(g=>Number(g.position)!==0).length+')</h4>'+locationMarkup+'</div>':'')+
         '<div class="pl-route-detail-lines pl-route-detail-total-column">'+
           (locationMarkup?'<h4 class="pl-route-detail-total-heading">Zestawienie zbiorcze – cała trasa</h4>':'')+
-          totalsMarkup+
+          totalsMarkup+carTotals+
           (additionalActions||activityPanel?'<div class="pl-route-detail-side pl-route-detail-bottom">'+
             (additionalActions?'<div class="pl-route-detail-actions">'+additionalActions+'</div>':'')+
             activityPanel+'</div>':'')+

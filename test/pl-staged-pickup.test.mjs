@@ -679,3 +679,118 @@ test('Stock changed after preview: route receipt, revision and PZ all roll back'
   assert.equal(db.prepare('SELECT COUNT(*) n FROM pl_warehouse_sessions').get().n,0);
   db.close();
 });
+
+function vehicleFixture(){
+  const f=setup({version:1,locations:[{position:1,locationCode:'KAT01',parts:[{linePosition:1,quantity:3}]}]});
+  f.db.exec(`UPDATE pl_route_lines SET quantity=3,part_code='MG-000-001',part_name='Zamek';
+    DROP TABLE users;
+    CREATE TABLE users(id,name,role_code,active);
+    INSERT INTO users VALUES('u1','Store','ADMIN',1),('c','AAA','EKIPA',1);
+    CREATE TABLE user_archives(user_id);
+    CREATE TABLE warehouses(id PRIMARY KEY,name,active,country_code);
+    INSERT INTO warehouses VALUES('PL-TYCHY','Tychy',1,'PL');
+    CREATE TABLE user_warehouse_access(user_id,warehouse_id);
+    INSERT INTO user_warehouse_access VALUES('u1','PL-TYCHY'),('c','PL-TYCHY');
+    CREATE TABLE parts(id PRIMARY KEY,part_number,name,active,sap_number);
+    INSERT INTO parts VALUES('p','MG-000-001','Zamek',1,NULL),('q','MG-000-002','Śruba',1,NULL);
+    CREATE TABLE warehouse_stock(warehouse_id,part_id,quantity,updated_at,PRIMARY KEY(warehouse_id,part_id));
+    CREATE TABLE pl_warehouse_sessions(id PRIMARY KEY,warehouse_id,actor_id,counterparty,route_vehicle_return,committed_at DEFAULT CURRENT_TIMESTAMP,commit_guard CHECK(commit_guard=1));
+    CREATE TABLE pl_warehouse_session_lines(session_id,direction,part_id,quantity,quantity_before,quantity_after,before_unknown,shortage_quantity DEFAULT 0);
+    INSERT INTO pl_warehouse_sessions(id,warehouse_id,actor_id,counterparty,route_vehicle_return) VALUES
+      ('s','PL-TYCHY','u1','INPOST',NULL),
+      ('w','PL-TYCHY','u1','AAA','{"symbol":"AAA","at":"2023-01-03T10:00:00Z"}'),
+      ('b','PL-TYCHY','u1','BBB','{"symbol":"BBB","at":"2023-01-03T10:00:00Z"}');
+    INSERT INTO pl_warehouse_session_lines(session_id,direction,part_id,quantity) VALUES
+      ('s','PZ','p',5),('w','WZ','p',5),('s','PZ','q',10),('b','WZ','q',10);`);
+  return f;
+}
+test('Earlier WZ 5 + current 3, consume 6 at KAT01, keep 2, retry and PZ',async()=>{
+  const {db,DB,id,call,pickup}=vehicleFixture();
+  const detail=()=>call(crew,null,'?id='+id);
+  const balance=()=>readCurrentRouteBalance(DB,'2026-12-30');
+  assert.deepEqual((await detail()).vehicleParts,[{partId:'p',name:'Zamek',mg:'MG-000-001',quantity:5}]);
+  assert.equal((await call(crew,pickup(0,1,3))).status,'CONFIRMED');
+  const use={...pickup(1,1,3),action:'confirmUsage',vehicle:[{partId:'p',quantity:3,name:'fake'}]};
+  for(const [partId,quantity] of [['q',1],['p',6],['p',-1],['p',1.5]]){
+    assert.ok([400,409].includes((await call(crew,{...use,vehicle:[{partId,quantity}]})).http));
+  }
+  assert.equal((await call(crew,{...use,vehicle:[...use.vehicle,...use.vehicle]})).http,400);
+  const saved=await call(crew,use);
+  assert.equal(saved.http,200,saved.error);
+  assert.equal(saved.usage.vehicle[0].name,'Zamek');
+  assert.equal((await call(crew,use)).ok,true);
+  assert.equal((await detail()).vehicleParts[0].quantity,2);
+  const check=async()=>{
+    const b=await balance(),p=b.parts.find(x=>x.partId==='p');
+    assert.deepEqual([p.receivedInpost,p.used,p.usedFromVehicle,p.onVehicles,p.companyStock,p.inRoute,p.difference,p.returnedTychy],[8,6,3,2,2,0,0,0]);
+    const d=await readCurrentRouteBalance(DB,'2026-12-30',true,'',p.reportKey);
+    assert.equal(d.report.routes.flatMap(r=>r.locations).filter(x=>x.code.startsWith('KAT01')).reduce((n,x)=>n+x.quantity,0),6);
+  };
+  await check();
+  const final={action:'submitReport',id,revision:2,lines:[{position:1,used:3,returned:0}]};
+  assert.equal((await call(crew,final)).status,'COMPLETED');
+  await check();
+  const doc=await call(office,null,'?id='+id);
+  assert.equal(doc.locationPlan.pickups[0].usage.vehicle[0].quantity,3);
+  const pz={id:'PL-SES-'+crypto.randomUUID(),warehouseId:'PL-TYCHY',recipient:'CREW',counterparty:'AAA',
+    registrationPlate:'ST123',pz:[{partId:'p',quantity:2}],wz:[],stockSnapshot:[{partId:'p',quantity:null}]};
+  const preview=await call(session,{...pz,action:'preview',pz:[{partId:'p',quantity:3}]});
+  assert.equal(preview.pzExcess[0].excess,1);
+  const receipt=await call(session,pz);
+  assert.equal(receipt.http,200,receipt.error);
+  const p=(await balance()).parts.find(x=>x.partId==='p');
+  assert.deepEqual([p.onVehicles,p.companyStock,p.used,p.warehouse,p.difference],[0,2,6,2,0]);
+  db.close();
+});
+
+test('Earlier completed route supplies a different part, including Office print and XLSX',async()=>{
+  const {db,DB,id,call,pickup}=vehicleFixture();
+  db.exec(`INSERT INTO pl_routes(id,route_number,route_date,crew_symbol,status)
+    VALUES ('old','OLD','2023-02-01','AAA','COMPLETED');
+    INSERT INTO pl_route_lines VALUES ('old',1,'MG-000-002','Śruba',4,4,NULL,4,'Samochód');`);
+  await call(crew,pickup(0,1,3));
+  const {readFileSync}=await import('node:fs');
+  const {runInNewContext}=await import('node:vm');
+  db.exec("INSERT INTO pl_route_reports(route_id,actor_id,submitted_at,details_json) VALUES('old','c','2023-02-01T10:00:00Z','[]')");
+  const use={...pickup(1,1,3),action:'confirmUsage',vehicle:[{partId:'q',quantity:2}]};
+  const first=await call(crew,use);
+  assert.equal(first.http,200,first.error);
+  const balance=await readCurrentRouteBalance(DB,'2026-12-30');
+  assert.equal(balance.vehicleCrews.find(c=>c.crewSymbol==='AAA').parts.find(p=>p.partId==='q').quantity,2);
+  assert.equal(balance.vehicleCrews.find(c=>c.crewSymbol==='BBB').parts[0].quantity,10);
+  const p=balance.parts.find(x=>x.partId==='q');
+  assert.deepEqual([p.used,p.companyStock,p.difference],[2,12,0]);
+  const detail=await call(office,null,'?id='+id);
+  const window={};
+  runInNewContext(readFileSync(new URL('../office/pl-routes-export.js',import.meta.url),'utf8'),
+    {window,TextEncoder,Blob,fetch:async()=>Response.json(detail)});
+  const api=window.PlRouteExport;
+  const route=await api.getRoute(id);
+  assert.equal(route.vehicle[0].location,'KAT01');
+  assert.match(api.reportCard(route),/Wykorzystano z auta.*KAT01.*Śruba/);
+  assert.match(Buffer.from(await api.xlsxBlob([route]).arrayBuffer()).toString(),/Wykorzystano z auta.*KAT01.*Śruba/);
+  db.close();
+});
+test('Concurrent usage by another route invalidates a stale crew stock snapshot',async()=>{
+  const {db,DB,id,call,pickup}=vehicleFixture();
+  await call(crew,pickup(0,1,3));
+  const second='PL-ROUTE-'+crypto.randomUUID();
+  db.prepare("INSERT INTO pl_routes SELECT ?,'R2',route_date,crew_symbol,status,created_by,created_at,edit_revision,edit_token,location_plan_json FROM pl_routes WHERE id=?").run(second,id);
+  db.prepare("INSERT INTO pl_route_lines SELECT ?,position,part_code,part_name,quantity,confirmed_quantity,verified_quantity,returned_quantity,return_location FROM pl_route_lines WHERE route_id=?").run(second,id);
+  const use={...pickup(1,1,3),action:'confirmUsage',vehicle:[{partId:'p',quantity:4}]};
+  const prepare=DB.prepare;
+  let injected=false;
+  DB.prepare=sql=>{
+    if(!injected&&sql.includes('UPDATE pl_routes SET location_plan_json=')&&sql.includes('SUM(edit_revision')){
+      injected=true;
+      db.prepare("UPDATE pl_routes SET location_plan_json=json_set(location_plan_json,'$.pickups[0].usage',json(?)),edit_revision=edit_revision+1 WHERE id=?")
+        .run(JSON.stringify({at:'2025-01-01',locationCode:'KAT01',used:{1:3},vehicle:use.vehicle}),second);
+    }
+    return prepare(sql);
+  };
+  assert.equal((await call(crew,use)).http,409);
+  assert.equal(injected,true);
+  assert.equal((await call(crew,use)).code,'VEHICLE_CHANGED');
+  assert.equal((await call(crew,null,'?id='+id)).vehicleParts.find(x=>x.partId==='p').quantity,1);
+  db.close();
+});
