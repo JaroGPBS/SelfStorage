@@ -680,7 +680,7 @@ window.GPBSOfficeHelp={
           "Dostawy PZ obejmują dostawy zewnętrzne do Tychów, również od InPost. Zwroty od ekip są przesunięciami wewnętrznymi. W starszych archiwach nie dodawaj kolumny „InPost łącznie z PZ” do dostaw.",
           "Wydano z Tychów to suma WZ. Kolejne kolumny pokazują podział na wydania dla ekip, zwroty do InPost i ewentualne WZ do sprawdzenia. Przy tych ostatnich sprawdź odbiorcę, bo system nie przypisał części do auta ani do zwrotów InPost.",
           "Stan oczekiwany uwzględnia pierwszy spis OK i późniejsze ruchy magazynowe oraz osobne ruchy NOK. Przed pierwszym spisem wynika z zarejestrowanych ruchów.",
-          "Tychy OK pokazuje części sprawne, a Tychy NOK części uszkodzone. Różnica to suma obu stanów pomniejszona o stan oczekiwany magazynu. Wynik ujemny wskazuje niedobór, dodatni nadwyżkę."
+          "Tychy OK pokazuje części sprawne, a Tychy NOK części uszkodzone. Stan łączny OK sumuje sprawne części w Tychach, w trasach i na samochodach, w tym wydania oczekujące na przypisanie do ekipy. Różnica to suma obu stanów magazynu pomniejszona o stan oczekiwany magazynu. Wynik ujemny wskazuje niedobór, dodatni nadwyżkę."
         ]
       },
       {

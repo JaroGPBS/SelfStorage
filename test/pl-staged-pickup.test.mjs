@@ -882,15 +882,36 @@ test('PL 12: Tychy OK/NOK are separate in balance, part report and exports, with
     const p=data.parts[0];
     assert.deepEqual([p.stockOk,p.stockNok,p.warehouse,p.companyStock,p.expected,p.difference],[80,20,100,100,100,0]);
     const html=api.balanceCard(data);
+    assert.equal(p.companyOk,80);
+    assert.match(html,/<th>Stan łączny OK<\/th>/);
     assert.match(html,/<th>Tychy OK<\/th><th>Tychy NOK<\/th><th>Różnica<\/th>/);
     assert.match(html,/<td>80<\/td><td>20<\/td><td>0<\/td>/);
     assert.doesNotMatch(html,/Stan Tychy/);
     const xlsx=Buffer.from(await api.balanceXlsxBlob(data).arrayBuffer()).toString();
+    assert.match(xlsx,/Stan łączny OK/);
     assert.match(xlsx,/Tychy OK[\s\S]*Tychy NOK[\s\S]*<v>80<\/v><\/c><c><v>20<\/v>/);
   }
-  assert.doesNotMatch(api.balanceCard({...balance,stockAccess:false}),/Tychy OK|Tychy NOK/);
+  assert.doesNotMatch(api.balanceCard({...balance,stockAccess:false}),/Tychy OK|Tychy NOK|Stan łączny OK/);
   const legacy={parts:[{companyStock:100,warehouse:100}],archive:{month:'2026-01'}};
   assert.match(api.balanceCard(legacy),/Stan Tychy/);
-  assert.doesNotMatch(api.balanceCard(legacy),/Tychy OK|Tychy NOK/);
+  assert.doesNotMatch(api.balanceCard(legacy),/Tychy OK|Tychy NOK|Stan łączny OK/);
   db.close();
+});
+
+test('PL 13: company OK counts each location once and excludes NOK and planned pickups',()=>{
+  const w={id:'p',name:'A',mg:'MG-000-001',stockOk:85,stockNok:12,issues:45};
+  const row={routeDate:'2026-01-01',partName:w.name,partCode:w.mg,quantity:24,picked:20,crewSymbol:'AAA'};
+  const wz={sessionId:'a',partId:'p',crewSymbol:'AAA',counterparty:'AAA',receivedAt:'2026-01-01',direction:'WZ',quantity:45};
+  const read=(moves,stock=w)=>groupRouteBalanceParts([row],'2026-01-04',[stock],moves).parts[0];
+  const p=read([wz]);
+  assert.deepEqual([p.inRoute,p.onVehicles,p.stockOk,p.companyOk],[20,45,85,150]);
+  assert.equal(read([{...wz,pending:true}]).companyOk,150);
+  const mixed={...wz,nokQty:5};
+  assert.equal(read([{...mixed,pending:true}]).companyOk,145);
+  const pz={...wz,sessionId:'b',direction:'PZ',quantity:7,nokQty:3,receivedAt:'2026-01-02'};
+  assert.equal(read([mixed,mixed,pz],{...w,stockOk:89,stockNok:15}).companyOk,145);
+  assert.equal(read([mixed,{...pz,direction:'USE',nokQty:0}]).companyOk,138);
+  assert.equal(read([wz,pz],{...w,stockOk:89,stockNok:15}).companyOk,147);
+  assert.equal(groupRouteBalanceParts([row],'2026-01-04').parts[0].companyOk,null);
+  assert.equal(groupRouteBalanceParts([row],'2026-01-04',[w],[],false).parts[0].companyOk,null);
 });

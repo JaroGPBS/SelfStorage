@@ -209,6 +209,7 @@
       ['Wykorzystano','used'],['Zwrot do InPost','returnedInpost'],
       ...(access?[[oldStock?'Stan ewidencyjny firmy':'Pozostało w firmie','companyStock']]:[]),
       ['W trasach','inRoute'],['Na samochodach','onVehicles'],
+      ...(access&&parts.every(p=>Object.hasOwn(p,'companyOk'))?[['Stan łączny OK','companyOk']]:[]),
       ...(access&&parts.some(p=>p.unassignedWz>0)?[['Nieprzypisane WZ','unassignedWz']]:[]),['Do odbioru','unconfirmed']]);
     if(access)columns('Magazyn Tychy',[...part,['Stan początkowy','initialCount'],['Dostawy PZ','deliveries'],
       ['Wydano z Tychów','issuedTychy'],['WZ dla ekip','issuedToCrews'],['WZ do InPost','returnedInpostWz'],

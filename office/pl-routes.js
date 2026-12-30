@@ -1500,6 +1500,7 @@
       ['Wykorzystano','used'],['Zwrot do InPost','returnedInpost'],
       ...(stockAccess?[[oldStock?'Stan ewidencyjny firmy':'Pozostało w firmie','companyStock']]:[]),
       ['W trasach','inRoute'],['Na samochodach','onVehicles'],
+      ...(stockAccess&&parts.every(p=>Object.hasOwn(p,'companyOk'))?[['Stan łączny OK','companyOk']]:[]),
       ...(stockAccess&&parts.some(p=>p.unassignedWz>0)?[['Nieprzypisane WZ','unassignedWz']]:[])
     ];
     const warehouse=stockAccess?[
@@ -1527,6 +1528,7 @@
           (p.initialCount==null?' Brak spisu. Obliczono od zera.':''),
         used:'Z bieżących odbiorów: '+(p.used-(p.usedFromVehicle||0))+' · z auta: '+(p.usedFromVehicle||0),
         unassignedWz:'Części wydane ekipom oczekującym na potwierdzenie symbolu lub rejestrację.',
+        companyOk:p.companyOk==null?'Brak powiązania z magazynem':'Tychy OK + w trasach + na samochodach. Uwzględnia też wydania OK oczekujące na przypisanie do ekipy. Bez NOK.',
         stockOk:'Części sprawne w magazynie Tychy.',
         stockNok:'Części uszkodzone w magazynie Tychy.',
         warehouse:'Archiwalny stan łączny bez podziału na OK i NOK.',
