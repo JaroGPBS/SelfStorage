@@ -487,7 +487,8 @@ export async function onRequestGet({request,env}){
       route.returnCount=positiveReturns.length;
       route.pendingReturnApprovals=positiveReturns.filter(line=>
         !returnApprovalMatches(line,approvalsByPosition.get(Number(line.position)))).length;
-      route.canApproveReturns=route.status==='COMPLETED'&&positiveReturns.some(line=>
+      route.canApproveReturns=route.status==='COMPLETED'&&
+        !lines.some(l=>l.verifiedQuantity==null&&l.confirmedQuantity!=null&&Number(l.confirmedQuantity)!==Number(l.quantity))&&positiveReturns.some(line=>
         !isTychyReturn(line.returnLocation)&&!returnApprovalMatches(line,approvalsByPosition.get(Number(line.position))))&&
         ['KOORDYNATOR','ADMIN'].includes(auth.user.role);
       route.canEdit=!locationPlan?.pickups?.length&&canEditRoute(route.status,lines);
@@ -539,7 +540,7 @@ export async function onRequestGet({request,env}){
       :'0';
     // Fully settled routes leave the active list immediately. Preserve the explicitly archived historical week.
     const eligible="(r.route_date>='2026-11-02' AND r.route_date<='2026-11-08' AND "+
-      pendingReturns+"=0) OR ("+
+      mismatch+'=0 AND '+pendingReturns+"=0) OR ("+
       "r.status='COMPLETED' AND "+mismatch+'=0 AND '+unconfirmed+'=0 AND '+pendingReturns+'=0)';
     const hasAudit=await exists(env.DB,'pl_route_audit');
     const hasCrewNotes=await exists(env.DB,'pl_route_crew_notes');
@@ -906,13 +907,13 @@ export async function onRequestPost({request,env}){
         (await hasLocationPlanColumn(env.DB)?'location_plan_json':'NULL')+' AS plan FROM pl_routes WHERE id=?'
       ).bind(id).first();
       if(!route)return send('Nie znaleziono trasy.',404);
-      if(!['REVIEW_REQUIRED','REVIEW_EXPLAINED','DISCREPANCY','CONFIRMED','AWAITING_CONFIRMATION'].includes(route.status))
-        return send('Trasa jest zakończona lub nie pozwala na weryfikację.',409);
+      if(!['REVIEW_REQUIRED','REVIEW_EXPLAINED','DISCREPANCY','CONFIRMED','AWAITING_CONFIRMATION','COMPLETED'].includes(route.status))
+        return send('Trasa nie pozwala na weryfikację.',409);
       if(Number(route.revision)!==revision)
         return send('Dane trasy zmieniły się. Otwórz weryfikację ponownie.',409);
       const lines=(await env.DB.prepare(
         'SELECT position,part_name AS partName,quantity,'+
-        'confirmed_quantity AS confirmedQuantity,verified_quantity AS verifiedQuantity '+
+        'confirmed_quantity AS confirmedQuantity,verified_quantity AS verifiedQuantity,returned_quantity AS returnedQuantity,return_location AS returnLocation '+
         'FROM pl_route_lines WHERE route_id=? ORDER BY position'
       ).bind(id).all()).results||[];
       const mismatches=lines.filter(line=>line.confirmedQuantity!=null&&
@@ -923,7 +924,30 @@ export async function onRequestPost({request,env}){
          mismatches.some(line=>!byPosition.has(Number(line.position))))
         return send('Podaj ilość po weryfikacji dla każdej niezgodnej pozycji.',409);
       const used=confirmedUsage(parseLocationPlan(route.plan));
-      for(const {position,quantity} of corrections){
+      const closed=route.status==='COMPLETED';
+      const changes=new Map();
+      const received=closed?sumTychyReceipts(await readTychyReceipts(env.DB,id)):new Map();
+      const approved=closed&&await exists(env.DB,'pl_route_return_approvals')?
+        new Set((await env.DB.prepare('SELECT position FROM pl_route_return_approvals WHERE route_id=?').bind(id).all()).results.map(r=>Number(r.position))):new Set();
+      for(const {position,quantity,returnLocation} of corrections){
+        if(closed){
+          const line=mismatches.find(l=>Number(l.position)===position);
+          const prior=line.returnedQuantity;
+          if(prior==null||prior<0||prior>line.confirmedQuantity)return send('Sprawdź dane raportu ekipy.',409);
+          // Keep the crew report immutable and preserve consumption on legacy routes too.
+          const consumed=Number(line.confirmedQuantity)-Number(prior);
+          if(used.has(position)&&used.get(position)!==consumed)return send('Niezgodne zużycie w raporcie i na lokalizacjach.',409);
+          used.set(position,consumed);
+          const remaining=quantity-consumed;
+          const pz=received.get(position);
+          if(remaining!==prior&&(approved.has(position)||(pz&&remaining<pz.ok+pz.nok)))
+            return send('Korekta koliduje z zatwierdzonym zwrotem lub przyjęciem PZ.',409);
+          const destination=remaining>0?(line.returnLocation||returnLocation):null;
+          if(remaining>0&&!line.returnLocation&&!['Samochód','Magazyn Tychy','InPost'].includes(destination))
+            return send('Wskaż miejsce nowej nadwyżki.',400);
+          changes.set(position,{used:consumed,previousReturn:prior,previousLocation:line.returnLocation,
+            returned:remaining,returnLocation:destination});
+        }
         const minimum=used.get(position)||0;
         if(quantity<minimum)return send('Nie można zmniejszyć ilości odebranych części poniżej ilości wykorzystanej na lokalizacjach. Minimum: '+minimum+' szt.',409);
       }
@@ -933,16 +957,16 @@ export async function onRequestPost({request,env}){
       const verified=mismatches.map(line=>({
         position:Number(line.position),partName:line.partName,
         before:Number(line.quantity),confirmed:Number(line.confirmedQuantity),
-        after:byPosition.get(Number(line.position)),verified:true
+        after:byPosition.get(Number(line.position)),verified:true,...changes.get(Number(line.position))
       }));
       const unconfirmed=lines.some(line=>line.confirmedQuantity==null);
-      const status=unconfirmed?'AWAITING_CONFIRMATION':'CONFIRMED';
+      const status=closed?'COMPLETED':unconfirmed?'AWAITING_CONFIRMATION':'CONFIRMED';
       const token=crypto.randomUUID();
       const statements=[
         env.DB.prepare(
           'UPDATE pl_routes SET status=?,edit_revision=edit_revision+1,edit_token=? '+
           'WHERE id=? AND edit_revision=? '+
-          "AND status IN ('REVIEW_REQUIRED','REVIEW_EXPLAINED','DISCREPANCY','CONFIRMED','AWAITING_CONFIRMATION') "+
+          "AND status IN ('REVIEW_REQUIRED','REVIEW_EXPLAINED','DISCREPANCY','CONFIRMED','AWAITING_CONFIRMATION','COMPLETED') "+
           'AND EXISTS (SELECT 1 FROM pl_route_lines l WHERE l.route_id=pl_routes.id '+
           'AND l.confirmed_quantity IS NOT NULL AND l.verified_quantity IS NULL '+
           'AND l.confirmed_quantity<>l.quantity)'
@@ -950,12 +974,12 @@ export async function onRequestPost({request,env}){
       ];
       for(const item of verified){
         statements.push(env.DB.prepare(
-          'UPDATE pl_route_lines SET verified_quantity=? '+
+          'UPDATE pl_route_lines SET verified_quantity=?'+(closed?',returned_quantity=?,return_location=? ':' ')+
           'WHERE route_id=? AND position=? AND quantity=? AND confirmed_quantity=? '+
           'AND verified_quantity IS NULL '+
           'AND EXISTS (SELECT 1 FROM pl_routes r WHERE r.id=? '+
           'AND r.edit_revision=? AND r.edit_token=?)'
-        ).bind(item.after,id,item.position,item.before,item.confirmed,
+        ).bind(item.after,...(closed?[item.returned,item.returnLocation]:[]),id,item.position,item.before,item.confirmed,
           id,revision+1,token));
       }
       statements.push(auditEntry(env.DB,{

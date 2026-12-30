@@ -122,7 +122,9 @@ export async function onRequestGet({request,env}){
       const report=await plRouteTableExists(env.DB,'pl_route_reports')
         ?await env.DB.prepare('SELECT submitted_at AS submittedAt,details_json AS detailsJson FROM pl_route_reports WHERE route_id=?')
           .bind(id).first():null;
-      return workerJson({ok:true,route:routeRow(route),lines,locationPlan,usageStock:usageStock(locationPlan,lines),locationUsage:readLocationUsage(report?.detailsJson),crewComments,
+      const info=routeRow(route);
+      info.needsExplanation=info.requiresOfficeReview&&missingExplanation(locationPlan,crewComments);
+      return workerJson({ok:true,route:info,lines,locationPlan,usageStock:usageStock(locationPlan,lines),locationUsage:readLocationUsage(report?.detailsJson),crewComments,
         pickupAt:pickup?.confirmedAt||null,reportAt:report?.submittedAt||null});
     }
     const view=url.searchParams.get('view')||'active';
@@ -164,6 +166,12 @@ function readPayload(body,withReturns){
     values.set(position,withReturns?{used:quantity,returned,returnLocation:location}:quantity);
   }
   return values;
+}
+// Older receipts may predate mandatory comments. Notes at unrelated stops do not count.
+function missingExplanation(plan,notes){
+  if(!plan?.pickups?.length)return !notes.some(n=>n.stage==='PICKUP'&&n.comment?.trim());
+  return plan.pickups.some(r=>!r.comment?.trim()&&plan.locations.find(g=>g.position===r.position)
+    ?.parts.some(p=>Number(p.quantity)!==r.received[p.linePosition]));
 }
 // Reserve each unaccounted stop's receipt. Only loose stock and confirmed
 // leftovers can be shared. Office adjustments apply to the route total.
@@ -289,6 +297,8 @@ export async function onRequestPost({request,env}){
         if(!group||plan.pickups.some(p=>p.position===body.locationPosition)||
           values.size!==group.parts.length||group.parts.some(p=>!values.has(Number(p.linePosition))))
           return send('Wybierz jedną niepotwierdzoną lokalizację i sprawdź jej części.',409,'ROUTE_CHANGED');
+        if(!comment&&group.parts.some(p=>Number(p.quantity)!==values.get(Number(p.linePosition))))
+          return send('Wyjaśnij różnicę w odbiorze w komentarzu.',400,'COMMENT_REQUIRED');
         plan.pickups.push({position:body.locationPosition,at:new Date().toISOString(),
           actorId:auth.user.id,actor:auth.symbol,submission,comment,received:Object.fromEntries(values)});
         // An aggregate part can occur at several stops. Leave settlement lines untouched until the last receipt.
@@ -318,6 +328,7 @@ export async function onRequestPost({request,env}){
         }
       }else if(body.locationPosition!==undefined)return send('Zmieniono plan trasy.',409,'ROUTE_CHANGED');
       const discrepancy=current.some(x=>values.get(x.position)!==Number(x.quantity));
+      if(!plan&&discrepancy&&!comment)return send('Wyjaśnij różnicę w odbiorze w komentarzu.',400,'COMMENT_REQUIRED');
       const status=discrepancy?'REVIEW_REQUIRED':'CONFIRMED';
       const snapshot=current.map(x=>({
         position:x.position,partName:x.partName,partCode:x.partCode,
@@ -354,7 +365,7 @@ export async function onRequestPost({request,env}){
         return send('Nie można potwierdzić trasy. Sprawdź jej stan przed ponownym zapisem.',409);
       const last=plan?.pickups.at(-1);
       return workerJson({ok:true,id,status,discrepancy,...(last?{
-        receipt:{position:last.position,received:last.received,at:last.at,comment},
+        needsExplanation:discrepancy&&missingExplanation(plan,[]),receipt:{position:last.position,received:last.received,at:last.at,comment},
         usageStock:usageStock(plan,current),confirmed:Object.fromEntries(values)
       }:{}),...(operationId?{operationId}:{})});
     }
@@ -362,13 +373,12 @@ export async function onRequestPost({request,env}){
       .includes(route.status)||current.some(x=>x.confirmedQuantity==null||
         x.returnedQuantity!=null))
       return send('Ta trasa nie jest gotowa do raportu lub została już rozliczona.',409);
-    // Office must resolve pickup discrepancies before quantities can be settled.
-    if(current.some(x=>x.verifiedQuantity==null&&
-      Number(x.confirmedQuantity)!==Number(x.quantity)))
-      return send('Przed rozliczeniem biuro musi zweryfikować różnice w odbiorze.',409);
     let locationUsage;
     try{
       const plan=readCheckedLocationPlan(route.locationPlanJson,current);
+      if(!comment&&routeRow(route).requiresOfficeReview&&missingExplanation(plan,
+          plan?.pickups?.length?[]:await getPlRouteCrewNotes(env.DB,id)))
+        return send('Wyjaśnij rozbieżność w komentarzu końcowym.',400,'COMMENT_REQUIRED');
       let locations=body.locations;
       if(plan?.pickups?.length){
         const groups=plan.locations.filter(g=>Number(g.position)>0);
@@ -405,8 +415,7 @@ export async function onRequestPost({request,env}){
       'WHERE id=? AND UPPER(TRIM(crew_symbol))=? AND edit_revision=? '+
       "AND status IN ('CONFIRMED','REVIEW_EXPLAINED','REVIEW_REQUIRED','DISCREPANCY') "+
       'AND NOT EXISTS (SELECT 1 FROM pl_route_lines l WHERE l.route_id=pl_routes.id '+
-      'AND (l.confirmed_quantity IS NULL OR l.returned_quantity IS NOT NULL OR '+
-      '(l.confirmed_quantity<>l.quantity AND l.verified_quantity IS NULL)))'
+      'AND (l.confirmed_quantity IS NULL OR l.returned_quantity IS NOT NULL))'
     ).bind(token,id,auth.symbol,revision)];
     for(const x of snapshot)steps.push(env.DB.prepare(
       'UPDATE pl_route_lines SET returned_quantity=?,return_location=? '+

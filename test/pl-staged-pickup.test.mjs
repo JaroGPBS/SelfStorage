@@ -362,3 +362,74 @@ test('PL balance: early pickup counts immediately, once, without rescheduling th
     db.close();
   }
 });
+
+test('PL closed route stays visible for Office review and correction preserves usage',async()=>{
+  const {db,DB,id,call,pickup}=setup(plan);
+  db.exec("CREATE TABLE parts(id,part_number,name); INSERT INTO parts VALUES('p','MG-000-001','Słupek'); UPDATE pl_route_lines SET part_code='MG-000-001'");
+  assert.equal((await call(crew,{...pickup(0,1,1),comment:' '})).http,400);
+  await call(crew,{...pickup(0,1,1),comment:'Brak jednej sztuki'});
+  await call(crew,{...pickup(1,1,1),action:'confirmUsage'});
+  await call(crew,{...pickup(2,2,2),comment:''});
+  await call(crew,{...pickup(3,2,2),action:'confirmUsage'});
+  assert.equal((await call(crew,{...pickup(4,0,2),comment:''})).status,'REVIEW_REQUIRED');
+  const report={action:'submitReport',id,revision:5,operationId:crypto.randomUUID(),
+    lines:[{position:1,used:3,returned:2,returnLocation:'Samochód'}]};
+  assert.equal((await call(crew,report)).status,'COMPLETED');
+  assert.equal((await call(crew,report)).status,'COMPLETED');
+  assert.equal((await call(crew)).routes.length,0);
+  const list=await call(office);
+  assert.equal(list.routes[0].discrepancyCount,1);
+  assert.equal(list.routes[0].status,'COMPLETED');
+  const detail=await call(office,null,'?id='+id);
+  assert.match(detail.crewComments[0].comment,/Brak jednej/);
+  assert.equal(detail.route.canApproveReturns,false);
+  const check=async expected=>{
+    const p=(await readCurrentRouteBalance(DB,'2026-12-29')).parts[0];
+    assert.deepEqual([p.issued,p.used,p.onVehicles,p.inRoute],expected);
+  };
+  await check([5,3,2,0]);
+  const correct=quantity=>call(office,{id,action:'explainDiscrepancy',baseRevision:6,
+    corrections:[{position:1,quantity}],comment:'Sprawdzono odbiór'});
+  assert.equal((await correct(2)).http,409);
+  assert.equal((await correct(4)).status,'COMPLETED');
+  assert.equal((await correct(4)).http,409);
+  await check([4,3,1,0]);
+  assert.equal((await call(office)).routes[0].discrepancyCount,0);
+  assert.equal(db.prepare("SELECT count(*) n FROM pl_route_audit WHERE action='EXPLAIN'").get().n,1);
+  assert.equal(JSON.parse(db.prepare('SELECT details_json FROM pl_route_reports').get().details_json).lines[0].returned,2);
+  db.close();
+});
+test('Legacy discrepancy with missing note and new surplus needs explanation and explicit destination',async()=>{
+  const {db,id,call,pickup}=setup(null);
+  assert.equal((await call(crew,{...pickup(0,undefined,5),comment:''})).http,400);
+  await call(crew,pickup(0,undefined,5));
+  db.exec('DELETE FROM pl_route_crew_notes');
+  assert.equal((await call(crew,null,'?id='+id)).route.needsExplanation,true);
+  const report={action:'submitReport',id,revision:1,lines:[{position:1,used:5,returned:0}]};
+  assert.equal((await call(crew,report)).http,400);
+  assert.equal((await call(crew,{...report,comment:'Brak sztuki'})).status,'COMPLETED');
+  const correct=(quantity,returnLocation)=>call(office,{id,action:'explainDiscrepancy',baseRevision:2,
+    corrections:[{position:1,quantity,returnLocation}],comment:'Zweryfikowano'});
+  assert.equal((await correct(4)).http,409);
+  assert.equal((await correct(6)).http,400);
+  assert.equal((await correct(6,'Magazyn Tychy')).status,'COMPLETED');
+  assert.equal(db.prepare('SELECT returned_quantity AS n FROM pl_route_lines').get().n,1);
+  db.close();
+});
+test('Office correction cannot erase received Tychy stock or reopen a completed route',async()=>{
+  const {db,id,call,pickup}=setup(null);
+  await call(crew,pickup(0,undefined,5));
+  const report={action:'submitReport',id,revision:1,lines:[{position:1,used:3,returned:2,returnLocation:'Magazyn Tychy'}]};
+  assert.equal((await call(crew,report)).status,'COMPLETED');
+  db.exec(`CREATE TABLE pl_route_tychy_receipts(route_id,position,part_id,session_id,ok_quantity,nok_quantity);
+    CREATE TABLE pl_warehouse_sessions(id,warehouse_id,actor_id,committed_at);
+    CREATE TABLE warehouses(id,name);
+    INSERT INTO pl_warehouse_sessions VALUES('s','PL-TYCHY','u1','2026-01-02');`);
+  db.prepare("INSERT INTO pl_route_tychy_receipts VALUES(?,1,'p','s',1,1)").run(id);
+  const verify=quantity=>call(office,{id,action:'explainDiscrepancy',baseRevision:2,
+    corrections:[{position:1,quantity}],comment:'Sprawdzono PZ'});
+  assert.equal((await verify(4)).http,409);
+  assert.equal((await verify(5)).status,'COMPLETED');
+  assert.equal((await call(office)).routes.length,0);
+  db.close();
+});

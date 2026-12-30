@@ -21,11 +21,11 @@ class Element {
   showModal(){this.open=true;}
   close(){this.open=false;this.closeEvent?.();}
 }
-async function fixture({usage=false,pickup=false,positions=[1,2,0],amounts=[2,2,2],verified=null,blocked=false}={}){
+async function fixture({usage=false,pickup=false,positions=[1,2,0],amounts=[2,2,2],verified=null,needsExplanation=false,blocked=false}={}){
   const nodes=new Map(),storage=new Map(),posts=[];
   const get=id=>{if(!nodes.has(id))nodes.set(id,new Element());return nodes.get(id);};
   const route={id:'r',routeNumber:'R1',routeDate:'2026-01-01',revision:3,pendingPickup:pickup,
-    pendingReport:!pickup,requiresOfficeReview:blocked};
+    pendingReport:!pickup,requiresOfficeReview:blocked,needsExplanation};
   const lines=[{position:1,quantity:positions.length*2,partName:'Uchwyt',
     confirmedQuantity:pickup?null:amounts.reduce((a,b)=>a+b,0),verifiedQuantity:verified}];
   let left=verified??Infinity;
@@ -97,9 +97,23 @@ test('Verified total limits use',async()=>{
   const f=await fixture({verified:3});
   assert.equal((await f.finish()).used,3);
 });
-test('Unresolved Office discrepancy blocks settlement',async()=>{
-  const f=await fixture({blocked:true});
-  await f.submit();assert.equal(f.posts.length,0);assert(f.get('plCrewSubmitReport').disabled);
+test('Crew can finish during review without repeating a pickup explanation',async()=>{
+  const f=await fixture({blocked:true,positions:[1,2],amounts:[1,2]});
+  assert.equal((await f.finish()).used,3);
+  assert.equal(f.posts[0].comment,'');
+});
+test('Older unexplained mismatch needs one final comment',async()=>{
+  const f=await fixture({blocked:true,needsExplanation:true,positions:[1,2],amounts:[1,2]});
+  await f.submit();assert.equal(f.posts.length,0);assert(!f.get('plCrewReportConfirmDialog').open);
+  f.get('plCrewReportComment').value='Brak jednej sztuki';
+  assert.equal((await f.finish()).used,3);
+});
+test('Changed pickup quantity needs a comment before confirmation',async()=>{
+  const f=await fixture({pickup:true});
+  const list=f.get('plCrewPickupLines');
+  list.children[1].children[0].onclick();
+  list.children[2].children[1].children[0].clickEvent();
+  await f.submit();assert.equal(f.posts.length,0);assert(!f.get('plCrewReportConfirmDialog').open);
 });
 test('Usage defaults to own receipt, spare is optional and summed once',async()=>{
   const f=await fixture({usage:true,amounts:[2,2,1]});

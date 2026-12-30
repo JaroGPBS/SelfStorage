@@ -1251,6 +1251,8 @@
   function statusInfo(route){
     if(route.status==='AWAITING_CONFIRMATION'&&Number(route.groupCount)>0)
       return {label:'Odbiór '+route.pickupCount+' z '+route.groupCount+' etapów',className:'is-pending'};
+    if(route.status==='COMPLETED'&&Number(route.discrepancyCount)>0)
+      return {label:'Zakończona · Do wyjaśnienia',className:'is-discrepancy'};
     if(route.status==='COMPLETED'&&Number(route.pendingReturnApprovals)>0)
       return {label:'Do rozliczenia zwrotów',className:'is-pending'};
     const discrepancy=Number(route.discrepancyCount)>0||
@@ -1692,10 +1694,10 @@
       if(showVerification)row+='<td>'+routeQuantityIndicator(line.verifiedQuantity,verified?'verified':'','Ilość zweryfikowana przez biuro')+'</td>';
       if(completed){
         // Used = actual confirmed/verified pieces minus returned pieces.
-        // Do not guess when either count is unknown or still disputed.
+        // The crew report remains visible during Office review.
         const actual=line.verifiedQuantity??line.confirmedQuantity;
         const returned=line.returnedQuantity;
-        const valid=actual!=null&&returned!=null&&!mismatch&&
+        const valid=actual!=null&&returned!=null&&
           Number.isSafeInteger(Number(actual))&&Number.isSafeInteger(Number(returned))&&
           Number(actual)>=Number(returned)&&Number(returned)>=0;
         const returnKind=returned==null?'':!valid?'mismatch':Number(returned)===0||approved?'ok':'remaining';
@@ -1735,8 +1737,7 @@
     const role=routeContext()?.role;
     const canWork=['ADMIN','KIEROWNIK','KOORDYNATOR'].includes(role);
     const editable=!history&&route.canEdit===true&&canWork;
-    const explainable=!history&&canWork&&mismatches.length>0&&
-      route.status!=='COMPLETED';
+    const explainable=!history&&canWork&&mismatches.length>0;
     const crewComments=(result.crewComments||[])
       .filter(item=>String(item.comment||'').trim());
     crewCommentsCache.set(route.id,crewComments);
@@ -1969,7 +1970,7 @@
       const wrong=(result.lines||[]).filter(line=>
         line.confirmedQuantity!=null&&line.verifiedQuantity==null&&
         Number(line.confirmedQuantity)!==Number(line.quantity));
-      if(!wrong.length||result.route?.status==='COMPLETED')
+      if(!wrong.length)
         throw Error('Ta trasa nie wymaga już wyjaśnienia niezgodności.');
       const dialog=byId('plRouteExplainDialog');
       byId('plRouteExplainForm').reset();
@@ -1989,6 +1990,28 @@
               'value="'+html(line.confirmedQuantity)+'">'+
           '</div>'
         ).join('');
+      if(result.route.status==='COMPLETED'){
+        for(const row of byId('plRouteExplainLines').querySelectorAll('[data-pl-route-explain-row]')){
+          const line=wrong.find(l=>Number(l.position)===Number(row.dataset.plRouteExplainRow));
+          const field=row.querySelector('input');
+          const used=Number(line.confirmedQuantity)-Number(line.returnedQuantity);
+          field.dataset.used=String(used);
+          const info=document.createElement('div');
+          info.style.gridColumn='1 / -1';
+          const note=document.createElement('span');
+          const select=document.createElement('select');
+          select.setAttribute('aria-label','Miejsce nowej nadwyżki');
+          for(const place of ['','Magazyn Tychy','InPost','Samochód'])select.add(new Option(place||'Wybierz miejsce',place));
+          info.append(note,select);row.append(info);
+          const refresh=()=>{
+            const left=Number(field.value)-used;
+            note.textContent='Wykorzystano '+used+' · '+(left<0?'Ilość poniżej zużycia':'Pozostaje '+left+(left>0&&line.returnLocation?' · '+line.returnLocation:''))+' ';
+            select.hidden=!(left>0&&!line.returnLocation);
+            select.required=!select.hidden;
+          };
+          field.addEventListener('input',refresh);refresh();
+        }
+      }
       dialog.dataset.routeId=id;
       dialog.dataset.revision=String(result.route.editRevision||0);
       dialog.showModal();
@@ -2020,6 +2043,7 @@
       const field=row.querySelector('[data-pl-route-explain-quantity]');
       return {
         position:Number(row.dataset.plRouteExplainRow),
+        returnLocation:row.querySelector('select:not([hidden])')?.value,
         quantity:field.value.trim()===''?NaN:Number(field.value)
       };
     });
@@ -2136,6 +2160,12 @@
           '<td>'+html(actual===null?'—':actual)+'</td></tr>';
       }
       content+='</tbody></table></div>';
+      for(const item of details.positions||[]){
+        if(item.previousReturn==null||item.previousReturn===item.returned)continue;
+        content+='<p class="pl-route-audit-help">'+html(item.partName||'Poz. '+item.position)+
+          ' · Pozostało przed korektą: '+html(item.previousReturn)+' '+html(item.previousLocation||'')+
+          ' · Po korekcie: '+html(item.returned)+' '+html(item.returnLocation||'')+'</p>';
+      }
       const olderNotes=(details.positions||[]).filter(item=>item.note);
       if(olderNotes.length){
         content+='<p class="pl-route-audit-help">Wcześniejsze uwagi do pozycji: '+

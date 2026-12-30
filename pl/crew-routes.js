@@ -132,7 +132,7 @@
           if(result.confirmed){
             for(const line of current.lines)line.confirmedQuantity=result.confirmed[line.position];
             Object.assign(current.route,{pendingPickup:false,pendingReport:true,status:result.status,
-              requiresOfficeReview:result.discrepancy});
+              needsExplanation:result.needsExplanation,requiresOfficeReview:result.discrepancy});
             const tile=active.find(r=>r.id===current.route.id);
             if(tile)Object.assign(tile,current.route);
           }
@@ -155,6 +155,9 @@
     }catch(e){
       if(user?.id===account.id){
         busy=false;showPending(entry,pendingMessage(e));renderTile();
+        if(e.code==='COMMENT_REQUIRED'){
+          forgetSubmission(entry);renderTile();await openDetail(entry.body.id,'action');error(e.message);return;
+        }
         if(e.code==='ROUTE_CHANGED'){
           const reopen=el('button','btn btn-outline','Otwórz aktualną trasę');
           reopen.type='button';
@@ -227,7 +230,7 @@
       const heading=el('span','crew-active-route-heading');
       heading.append(el('strong','',route.routeNumber),el('small','',dateLabel(route.routeDate)));
       const task=pending.has(route.id)?'Niewysłane dane — wyślij ponownie':route.pendingPickup?'Potwierdź odbiór części':
-        route.requiresOfficeReview?'Do weryfikacji w Office':
+        route.requiresOfficeReview?'Rozlicz trasę · różnica w odbiorze':
         route.pendingReport?'Rozlicz trasę':statusLabel(route);
       label.append(heading,el('span','crew-active-route-task',task));
       button.append(label,el('span','crew-active-route-arrow','›'));
@@ -437,7 +440,10 @@
       .sort((a,b)=>(Number(a.position)||Infinity)-(Number(b.position)||Infinity));
     const choosing=groups.length>0&&!group;
     pickupButton.hidden=pickupButton.disabled=pickupComment.hidden=choosing;
-    for(const label of pickupComment.labels||[])label.hidden=choosing;
+    for(const label of pickupComment.labels||[]){
+      label.hidden=choosing;
+      label.textContent='Komentarz ekipy (wymagany przy różnicy w odbiorze)';
+    }
     const labelOf=g=>Number(g.position)===0?'Części dodatkowe':'Lokalizacja '+g.position+' · '+g.locationCode;
     data.pickupLabel=group?labelOf(group):undefined;
     data.locationPosition=group?Number(group.position):undefined;
@@ -567,7 +573,7 @@
   function reportBlockMessage(route){
     const messages=[];
     if(reportDateBlocked(route))messages.push('Zakończenie trasy będzie możliwe dopiero od daty jej rozpoczęcia: '+dateLabel(route.routeDate)+'.');
-    if(route?.requiresOfficeReview)messages.push('Przed zakończeniem trasy biuro musi wyjaśnić niezgodności przy odbiorze części.');
+    if(route?.requiresOfficeReview)messages.push(route.needsExplanation?'Wyjaśnij różnicę w komentarzu końcowym.':'Różnicę sprawdzi biuro. Nie musisz ponownie jej opisywać.');
     return messages.join('\n');
   }
   function updateReportBlockNotice(route,finalStep=true){
@@ -582,14 +588,14 @@
   }
   function updateFinalReportBlock(route){
     updateReportBlockNotice(route);
-    reportButton.disabled=Boolean(route?.requiresOfficeReview)||reportDateBlocked(route);
+    reportButton.disabled=reportDateBlocked(route);
   }
   function updateLocationProgress(){
     const r=locationReport;if(!r)return;
     const n=r.items.filter(g=>g.done).length;
     const label=reportLines.querySelector('.crew-location-progress');
     if(label)label.textContent='Zatwierdzono '+n+' / '+r.items.length;
-    reportButton.disabled=r.step==='locations'&&(!r.items.every(g=>g.done)||r.data.route.requiresOfficeReview);
+    reportButton.disabled=r.step==='locations'&&!r.items.every(g=>g.done);
   }
   function renderLocationReport(){
     const r=locationReport;if(!r)return;
@@ -604,9 +610,6 @@
       heading.querySelector('small').textContent='Wskaż, gdzie trafiły nadwyżki.';
     }
     commentBox.hidden=locationStep;
-    if(locationStep&&r.data.route.requiresOfficeReview){
-      reportLines.append(el('p','crew-pickup-update-notice','Biuro musi najpierw wyjaśnić rozbieżności w odbiorze. Możesz przygotować szkic raportu.'));
-    }
     if(locationStep){
       updateReportBlockNotice(r.data.route,false);
       reportButton.textContent=r.staged?'Wróć do podsumowania':'Przejdź do rozliczenia zwrotów';
@@ -696,6 +699,8 @@
   }
   function showReport(data){
     locationReport=null;
+    for(const label of reportComment.labels||[])label.textContent=data.route.needsExplanation?
+      'Wyjaśnienie rozbieżności (wymagane)':'Komentarz ekipy (opcjonalnie)';
     const groups=(data.locationPlan?.locations||[]).filter(g=>Number(g.position)>0);
     if(groups.length||data.locationPlan?.pickups?.length){showLocationReport(data,groups);return;}
     const lines=data.lines;
@@ -968,6 +973,10 @@
       error('Wpisz prawidłowe ilości odebranych części.');return;
     }
     const before=current,account=user,comment=pickupComment.value.trim();
+    if(!usage&&!comment&&current.pickupLines.some(l=>
+        lines.find(x=>x.position===Number(l.position))?.quantity!==Number(l.quantity))){
+      error('Wyjaśnij różnicę w odbiorze w komentarzu.');pickupComment.focus();return;
+    }
     if(reportConfirmResolve)return;
     pickupButton.disabled=true;
     const approved=await confirmSubmission(true,usage);
@@ -1011,7 +1020,7 @@
     if(busy||reportConfirmResolve||!current?.route?.pendingReport||!user)return;
     let usage=null;
     if(locationReport){
-      if(locationReport.data.route.requiresOfficeReview){error('Poczekaj na weryfikację odbioru w Office.');return;}
+
       if(locationReport.step==='locations'){
         if(!locationReport.items.every(g=>g.done)||[...reportTotals(locationReport)].some(([p,q])=>q>receivedOf(locationReport.rows.get(p)))){
           error(locationReport.staged?'Zużycie przekracza odebraną ilość.':'Potwierdź wszystkie lokalizacje i sprawdź sumę zużycia.');return;
@@ -1021,7 +1030,10 @@
       usage=locationReportPayload(locationReport);
       if(!usage){error('Sprawdź ilości i wybierz miejsce dla każdej pozostałej części.');return;}
     }
-    if(reportDateBlocked(current.route)||current.route.requiresOfficeReview){
+    if(current.route.needsExplanation&&!reportComment.value.trim()){
+      error('Wyjaśnij różnicę w komentarzu końcowym.');reportComment.focus();return;
+    }
+    if(reportDateBlocked(current.route)){
       updateFinalReportBlock(current.route);return;
     }
     const fields=[...reportLines.querySelectorAll('[data-field]')];

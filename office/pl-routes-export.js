@@ -35,7 +35,7 @@
     const returned=line.returnedQuantity;
     const mismatch=confirmed!=null&&verified==null&&Number(confirmed)!==Number(given);
     const actual=verified??confirmed;
-    const valid=actual!=null&&returned!=null&&!mismatch&&
+    const valid=actual!=null&&returned!=null&&
       Number.isSafeInteger(Number(actual))&&Number.isSafeInteger(Number(returned))&&
       Number(actual)>=Number(returned)&&Number(returned)>=0;
     return {
@@ -52,7 +52,7 @@
     };
   };
   const reportStatus=(route,rows,history)=>{
-    if(rows.some(x=>x.mismatch))return 'Do weryfikacji – niezgodność';
+    if(rows.some(x=>x.mismatch))return route.status==='COMPLETED'?'Zakończona · Do wyjaśnienia':'Do weryfikacji – niezgodność';
     const verified=rows.some(x=>x.verified!=='—')||
       history.some(x=>x.type==='Weryfikacja');
     if(route.status==='COMPLETED')
