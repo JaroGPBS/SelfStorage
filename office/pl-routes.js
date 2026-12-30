@@ -1491,6 +1491,8 @@
   function balanceTable(parts,stockAccess){
     // Historical snapshots retain their original definitions and column layout.
     if(!parts.length||!Object.hasOwn(parts[0],'companyStock'))return legacyBalanceTable(parts);
+    // Keep a combined column only for snapshots that never stored the split.
+    const splitTychy=parts.every(p=>Object.hasOwn(p,'stockOk')&&Object.hasOwn(p,'stockNok'));
     const oldStock=balanceArchiveMonth&&!Object.hasOwn(parts[0],'beforeCountNet');
     const oldInpost=balanceArchiveMonth&&parts.some(p=>p.receivedInpost>p.issued);
     const company=[
@@ -1505,7 +1507,9 @@
       ['WZ dla ekip','issuedToCrews'],['WZ do InPost','returnedInpostWz'],
       ...(parts.some(p=>p.pzExcess>0)?[['Nadwyżka PZ','pzExcess']]:[]),
       ...(parts.some(p=>p.unclassifiedWz>0)?[['WZ do sprawdzenia','unclassifiedWz']]:[]),
-      ['Stan oczekiwany','expected'],['Stan Tychy','warehouse'],['Różnica','difference']
+      ['Stan oczekiwany','expected'],
+      ...(splitTychy?[['Tychy OK','stockOk'],['Tychy NOK','stockNok']]:[['Stan Tychy','warehouse']]),
+      ['Różnica','difference']
     ]:[];
     const fields=[...company,...warehouse];
     const head='<table class="pl-route-balance-table pl-company-balance"><thead><tr>'+
@@ -1523,7 +1527,9 @@
           (p.initialCount==null?' Brak spisu. Obliczono od zera.':''),
         used:'Z bieżących odbiorów: '+(p.used-(p.usedFromVehicle||0))+' · z auta: '+(p.usedFromVehicle||0),
         unassignedWz:'Części wydane ekipom oczekującym na potwierdzenie symbolu lub rejestrację.',
-        warehouse:'OK '+p.stockOk+' · NOK '+p.stockNok,
+        stockOk:'Części sprawne w magazynie Tychy.',
+        stockNok:'Części uszkodzone w magazynie Tychy.',
+        warehouse:'Archiwalny stan łączny bez podziału na OK i NOK.',
         initialCount:p.initialCount==null?'Brak pierwszej inwentaryzacji':'Pierwsza inwentaryzacja w Tychach',
         inRoute:'Odebrano i nie rozliczono. W nawiasie podano osobno ilość do odbioru.',
         deliveries:'Dostawy zewnętrzne bezpośrednio do Tychów, w tym z InPost. Bez zwrotów od ekip.',

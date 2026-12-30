@@ -863,3 +863,34 @@ test('PL 11: opening 100 + pickups 500 + PZ 200 - use 400 - InPost 50 = 350 inde
   assert.match(api.balanceCard({archive:{month:'2025-12'},parts:[old]}),/Stan ewidencyjny firmy.*<td>349<\/td>/);
   db.close();
 });
+
+test('PL 12: Tychy OK/NOK are separate in balance, part report and exports, with unchanged totals',async()=>{
+  const {db,DB,body,save}=warehouseFixture();
+  db.exec('CREATE UNIQUE INDEX wh_id ON warehouses(id); CREATE UNIQUE INDEX parts_id ON parts(id)');
+  const req=body('INPOST',null,80,0);
+  req.pz.push({partId:'p',quantity:20,nok:true});
+  req.stockSnapshot.push({partId:'p',quantity:null,nok:true});
+  await save(req);
+  const balance=await readCurrentRouteBalance(DB,'2026-12-30');
+  const detail=await readCurrentRouteBalance(DB,'2026-12-30',true,'',balance.parts[0].reportKey);
+  const {readFileSync}=await import('node:fs');
+  const {runInNewContext}=await import('node:vm');
+  const window={};
+  runInNewContext(readFileSync(new URL('../office/pl-routes-export.js',import.meta.url),'utf8'),{window,TextEncoder,Blob});
+  const api=window.PlRouteExport;
+  for(const data of [balance,detail]){
+    const p=data.parts[0];
+    assert.deepEqual([p.stockOk,p.stockNok,p.warehouse,p.companyStock,p.expected,p.difference],[80,20,100,100,100,0]);
+    const html=api.balanceCard(data);
+    assert.match(html,/<th>Tychy OK<\/th><th>Tychy NOK<\/th><th>Różnica<\/th>/);
+    assert.match(html,/<td>80<\/td><td>20<\/td><td>0<\/td>/);
+    assert.doesNotMatch(html,/Stan Tychy/);
+    const xlsx=Buffer.from(await api.balanceXlsxBlob(data).arrayBuffer()).toString();
+    assert.match(xlsx,/Tychy OK[\s\S]*Tychy NOK[\s\S]*<v>80<\/v><\/c><c><v>20<\/v>/);
+  }
+  assert.doesNotMatch(api.balanceCard({...balance,stockAccess:false}),/Tychy OK|Tychy NOK/);
+  const legacy={parts:[{companyStock:100,warehouse:100}],archive:{month:'2026-01'}};
+  assert.match(api.balanceCard(legacy),/Stan Tychy/);
+  assert.doesNotMatch(api.balanceCard(legacy),/Tychy OK|Tychy NOK/);
+  db.close();
+});

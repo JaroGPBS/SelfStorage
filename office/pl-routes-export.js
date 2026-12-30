@@ -200,6 +200,8 @@
     }
     const columns=(name,fields)=>add(name,fields.map(c=>c[0]),parts.map(p=>fields.map(c=>p[c[1]])));
     const part=[['Indeks GPBS','mg'],['Nazwa części','name']];
+    // Keep a combined column only for snapshots that never stored the split.
+    const splitTychy=parts.every(p=>Object.hasOwn(p,'stockOk')&&Object.hasOwn(p,'stockNok'));
     const oldStock=data.archive&&!Object.hasOwn(parts[0]||{},'beforeCountNet');
     const oldInpost=data.archive&&parts.some(p=>p.receivedInpost>p.issued);
     columns(access?'Bilans firmy':'Rozliczenie tras',[...part,
@@ -212,7 +214,9 @@
       ['Wydano z Tychów','issuedTychy'],['WZ dla ekip','issuedToCrews'],['WZ do InPost','returnedInpostWz'],
       ...(parts.some(p=>p.pzExcess>0)?[['Nadwyżka PZ','pzExcess']]:[]),
       ...(parts.some(p=>p.unclassifiedWz)?[['WZ do sprawdzenia','unclassifiedWz']]:[]),
-      ['Stan oczekiwany','expected'],['Stan Tychy','warehouse'],['Różnica','difference']]);
+      ['Stan oczekiwany','expected'],
+      ...(splitTychy?[['Tychy OK','stockOk'],['Tychy NOK','stockNok']]:[['Stan Tychy','warehouse']]),
+      ['Różnica','difference']]);
     if(report&&access){
       const {routes,documents}=report;
       add('Trasy',['Data trasy','Trasa','Ekipa','Odebrano','Wykorzystano','Zwrot do InPost','Zwrot do InPost w weryfikacji biura','Przyjęto w Tychach','Na auto','Nierozliczone'],
