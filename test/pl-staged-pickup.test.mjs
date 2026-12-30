@@ -4,7 +4,12 @@ import {registerHooks} from 'node:module';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {routeEditablePredicate} from '../lib/pl-route-editability.js';
-const hooks=registerHooks({load(url,ctx,next){
+// The PZ list does not invoke catalogue creation or French Office modules.
+const hooks=registerHooks({resolve(spec,ctx,next){
+  if(ctx.parentURL?.endsWith('/api/office.js')&&/\/(pl-part-create|shared-catalogue-create|vehicle-catalogue-service|fr-weekly-schedule|fr-office-movements|fr-box-office-stock|pl-r2-photos)\.js$/.test(spec))
+    return {shortCircuit:true,url:'data:text/javascript,export const createUnverifiedPart=0,createSharedCataloguePart=0,getVehicleCatalogue=0,readFrWeeklySettings=0,weeklyInventoryStatus=0,frenchBoxDocuments=0,frenchBoxDocumentLines=0,readFrBoxOfficeParts=0,activeBoxCatalogItems=0,getPhotoObject=0,readPhotoResponse=0'};
+  return next(spec,ctx);
+},load(url,ctx,next){
   if(url.endsWith('/pl-worker-auth.js'))return {format:'module',shortCircuit:true,source:`
     export const workerAuthReady=()=>true,loadActiveWorker=()=>null,
       verifyWorkerSession=(_,env)=>env.user,workerJson=(data,status=200)=>Response.json(data,{status});`};
@@ -16,6 +21,7 @@ const session=await import('../functions/api/pl/session.js');
 const {readCurrentRouteBalance}=await import('../lib/pl-route-balance-read.js');
 const {groupRouteBalanceParts}=await import('../lib/pl-route-balance.js');
 const balanceApi=await import('../functions/api/pl-route-balance.js');
+const documentsApi=await import('../functions/api/office.js');
 hooks.deregister();
 function setup(plan){
   const db=new DatabaseSync(':memory:');
@@ -307,16 +313,18 @@ test('Balance export includes locations, safe labels, historic and restricted co
   const window={};
   runInNewContext(readFileSync(new URL('../office/pl-routes-export.js',import.meta.url),'utf8'),{window,TextEncoder,Blob});
   const api=window.PlRouteExport;
-  const data={parts:[{companyStock:4,unassignedWz:2,name:'A & B',mg:'MG-001-123',used:3,returnedInpost:2}],
+  const data={parts:[{companyStock:4,pzExcess:1,unassignedWz:2,name:'A & B',mg:'MG-001-123',used:3,returnedInpost:2}],
     report:{routes:[{crew:'ABC',route:'R1',locations:[{code:'L<1>',quantity:3}]}],documents:[]}};
   const html=api.balanceCard(data);
   assert.match(html,/L&lt;1&gt;/);
   assert.match(html,/Pozostało w firmie/);
   assert.match(html,/Nieprzypisane WZ/);
+  assert.match(html,/Nadwyżka PZ/);
   const bytes=Buffer.from(await api.balanceXlsxBlob(data).arrayBuffer());
   assert.equal(bytes.subarray(0,2).toString(),'PK');
   assert.match(bytes.toString(),/L&lt;1&gt;/);
   assert.match(bytes.toString(),/Nieprzypisane WZ/);
+  assert.match(bytes.toString(),/Nadwyżka PZ/);
   assert.doesNotMatch(api.balanceCard({...data,stockAccess:false}),/Magazyn Tychy|L&lt;1&gt;/);
   assert.doesNotMatch(api.balanceCard({parts:[{issued:2}]}),/Pozostało w firmie/);
 });
@@ -496,5 +504,82 @@ test('PL crew list, forced recipient type, manual match and legacy isolation',as
   const b=await readCurrentRouteBalance(DB,'2026-12-30');
   assert.equal(b.vehicleCrews[0].crewSymbol,'AAA');
   assert.equal(b.parts[0].companyStock,10);
+  db.close();
+});
+
+test('Tychy PZ 7 from car 5: required note, Office alert, report and retry',async()=>{
+  const {db,DB,call,body,save}=warehouseFixture();
+  await save(body('INPOST',null,10,0));
+  await save(body('AAA',10,0,5));
+  db.exec("UPDATE pl_warehouse_sessions SET route_vehicle_return=json_set(route_vehicle_return,'$.at','2024-01-01T10:00:00Z') WHERE route_vehicle_return IS NOT NULL");
+  const req=body('AAA',5,7,0);
+  const review=await call(session,{...req,action:'preview'});
+  assert.deepEqual(review.pzExcess,[{partId:'p',available:5,quantity:7,excess:2,name:'Słupek'}]);
+  for(const pzComment of ['','   ']){
+    const rejected=await call(session,{...req,pzComment,wzComment:'WZ'});
+    assert.equal(rejected.http,400);
+    assert.match(rejected.error,/komentarz/);
+    assert.equal(db.prepare('SELECT quantity FROM warehouse_stock').get().quantity,5);
+  }
+  req.pzComment='Dwie sztuki z poprzedniego auta';
+  await save(req);
+  assert.equal((await save(req)).alreadySaved,true);
+  const res=await readCurrentRouteBalance(DB,'2026-12-30');
+  const p=res.parts[0];
+  assert.deepEqual([p.warehouse,p.onVehicles,p.returnedTychy,p.deliveries,p.receivedInpost,p.companyStock,p.pzExcess,p.expected,p.difference],
+    [12,0,5,10,10,12,2,10,2]);
+  const detail=await readCurrentRouteBalance(DB,'2026-12-30',true,'',p.reportKey);
+  assert.equal(detail.report.documents.find(d=>d.id===req.id).quantity,2);
+  db.exec('ALTER TABLE parts ADD COLUMN sap_number TEXT');
+  const officePz=await call(documentsApi,null,'?view=documents&warehouse=PL-TYCHY&direction=PZ','AAA',{role:'KOORDYNATOR'});
+  assert.equal(officePz.http,200,officePz.error);
+  const doc=officePz.documents.find(d=>d.id===req.id);
+  assert.deepEqual(doc.pzExcess,review.pzExcess);
+  assert.equal(doc.comment,req.pzComment);
+  assert.equal(doc.vehiclePz,1);
+  db.close();
+});
+test('PZ without vehicle stock, mixed visit and supplier remain separate',async()=>{
+  const {db,DB,call,body,save}=warehouseFixture();
+  await save(body('Firma',null,10,0,'SUPPLIER'));
+  const mixed=body('AAA',10,2,5);
+  assert.equal((await call(session,mixed)).http,400);
+  await save({...mixed,pzComment:'Brak wcześniejszego WZ'});
+  const p=(await readCurrentRouteBalance(DB,'2026-12-30')).parts[0];
+  assert.deepEqual([p.warehouse,p.onVehicles,p.deliveries,p.pzExcess,p.difference],[7,5,10,2,2]);
+  db.close();
+});
+test('First inventory absorbs only older OK excess, not subsequent discrepancies',()=>{
+  const w={id:'p',name:'A',initialCount:10,countedAt:'2026-01-02',afterCount:3,stockOk:13,deliveries:5};
+  const receipts=[2,3].map((quantity,i)=>({sessionId:String(i),partId:'p',direction:'PZ',
+    crewSymbol:'AAA',counterparty:'AAA',receivedAt:i?'2026-01-03':'2026-01-01',quantity}));
+  const p=groupRouteBalanceParts([],'2026-01-04',[w],receipts).parts[0];
+  assert.deepEqual([p.pzExcess,p.deliveries,p.expected,p.difference],[5,0,10,3]);
+});
+test('Crew return compares combined OK and NOK with completed route stock only once',async()=>{
+  const {db,DB,call,body,save}=warehouseFixture();
+  db.exec(`CREATE UNIQUE INDEX wh_id ON warehouses(id); CREATE UNIQUE INDEX parts_id ON parts(id); CREATE TABLE pl_routes(id,route_number,crew_symbol,route_date,status);
+    INSERT INTO pl_routes VALUES('r','R1','AAA','2024-01-01','COMPLETED');
+    UPDATE pl_route_lines SET route_id='r',part_code='MG-000-001',confirmed_quantity=6,returned_quantity=5,return_location='Samochód';
+    CREATE TABLE pl_route_reports(route_id,submitted_at);
+    INSERT INTO pl_route_reports VALUES('r','2024-01-01 10:00:00');`);
+  await save(body('INPOST',null,10,0));
+  const req=body('AAA',10,4,0);
+  req.pz.push({partId:'p',quantity:3,nok:true});
+  req.stockSnapshot.push({partId:'p',quantity:null,nok:true});
+  const preview=await call(session,{...req,action:'preview'});
+  assert.equal(preview.pzExcess[0].excess,2);
+  await save({...req,pzComment:'Dodatkowe NOK'});
+  const p=(await readCurrentRouteBalance(DB,'2026-12-30')).parts[0];
+  assert.deepEqual([p.stockOk,p.stockNok,p.onVehicles,p.pzExcess,p.difference,p.deliveries],[14,3,0,2,2,10]);
+  db.close();
+});
+test('Unregistered crew PZ with no available vehicle is not a supplier delivery',async()=>{
+  const {db,DB,call,body,save}=warehouseFixture();
+  const req=body('XX',null,3,0,'PENDING');
+  assert.equal((await call(session,req)).http,400);
+  await save({...req,pzComment:'Nie ma jeszcze ekipy w systemie'});
+  const p=(await readCurrentRouteBalance(DB,'2026-12-30')).parts[0];
+  assert.deepEqual([p.deliveries,p.warehouse,p.pzExcess,p.difference],[0,3,3,3]);
   db.close();
 });

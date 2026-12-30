@@ -862,7 +862,7 @@ export async function onRequestGet({request,env}){
       const hasComments=await tableExists(env.DB,'pl_warehouse_session_comments');
       const tychPz=warehouseId==='PL-TYCHY'&&direction==='PZ';
       const tychWz=warehouseId==='PL-TYCHY'&&direction==='WZ';
-      const hasVehicle=tychWz&&columns.results.some(c=>c.name==='route_vehicle_return');
+      const hasVehicle=(tychWz||tychPz)&&columns.results.some(c=>c.name==='route_vehicle_return');
       const hasReturnLinks=tychPz&&await tableExists(env.DB,'pl_route_tychy_receipts');
       const hasOfficeComments=tychPz&&await tableExists(env.DB,'pl_pz_office_comments');
       const hasNok=await tableExists(env.DB,'pl_nok_session_lines');
@@ -902,7 +902,8 @@ export async function onRequestGet({request,env}){
         'SELECT COUNT(DISTINCT s.id) AS n '+join+where+matching
       ).bind(...params).first();
       const fields='SELECT s.id,s.committed_at AS date,s.counterparty,'+
-        (hasVehicle?"json_extract(s.route_vehicle_return,'$.symbol') AS vehicleSymbol,json_extract(s.route_vehicle_return,'$.pendingSymbol') AS pendingSymbol,json_extract(s.route_vehicle_return,'$.confirmedSymbol') AS confirmedSymbol,":"")+
+        (hasVehicle&&tychPz?"json_extract(s.route_vehicle_return,'$.pzExcess') AS pzExcessJson,s.route_vehicle_return IS NOT NULL AS vehiclePz,":"")+
+        (hasVehicle&&tychWz?"json_extract(s.route_vehicle_return,'$.symbol') AS vehicleSymbol,json_extract(s.route_vehicle_return,'$.pendingSymbol') AS pendingSymbol,json_extract(s.route_vehicle_return,'$.confirmedSymbol') AS confirmedSymbol,":"")+
         (hasRegistrationPlate?'s.registration_plate,':'NULL AS registration_plate,')+
         'COALESCE(u.name,s.actor_id) AS worker,COUNT(l.part_id) AS positions,'+
         'COALESCE(SUM(l.quantity),0) AS units,'+
@@ -945,6 +946,10 @@ export async function onRequestGet({request,env}){
             const {vehicleSymbol,...row}=d;
             const party=d.confirmedSymbol||d.counterparty;
             return {...row,issueType:d.pendingSymbol&&!vehicleSymbol?'PENDING':tychIssueType(party,vehicleSymbol)};
+          }
+          if(tychPz&&d.pzExcessJson){
+            d.pzExcess=JSON.parse(d.pzExcessJson);
+            delete d.pzExcessJson;
           }
           if(!hasOfficeComments)return d;
           const {office_comments_json,...row}=d;

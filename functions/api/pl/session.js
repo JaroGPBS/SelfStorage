@@ -4,6 +4,7 @@ import {verifyWorkerSession,workerJson,workerAuthReady} from '../../../lib/pl-wo
 import {isTychySql,hasTychyReceipts,tychReceiptTotalSql,ensureTychyReceipts,lookupReturnRoute,resolveTychyReceiptParts,buildTychyReceipt,readRouteWarehouseParts} from '../../../lib/pl-route-returns.js';
 
 import {allocatePLMGIndexes} from '../../../lib/pl-part-indexes.js';
+import {vehicleReturnExcess} from '../../../lib/pl-route-balance-read.js';
 import {activePlCrews,validCrew} from '../../../lib/pl-wz.js';
 
 
@@ -219,7 +220,7 @@ async function duplicate(db,input,actorId,hasPlate){
     committedAt:existing.committed_at,pzItems:input.pz.length,wzItems:input.wz.length});
 }
 
-async function preview(db,input){
+async function preview(db,input,marker={}){
   const combined=new Map();
   const key=r=>r.partId+':'+(r.nok?'NOK':'OK');
   for(const line of input.pz)combined.set(key(line),{
@@ -266,7 +267,15 @@ async function preview(db,input){
       received:p.pz,issued:p.wz,shortfall
     });
   }
-  return workerJson({ok:true,stockSnapshot,warnings,requiresConfirmation:warnings.length>0});
+  const pzExcess=await checkReturn(db,input,marker);
+  const names=new Map([...rows.values()].map(r=>[r.part_id,r.name]));
+  return workerJson({ok:true,stockSnapshot,warnings,requiresConfirmation:warnings.length>0,
+    pzExcess:pzExcess.map(r=>({...r,name:names.get(r.partId)||r.partId}))});
+}
+
+async function checkReturn(db,input,marker){
+  if(!marker.key||!input.pz.length)return [];
+  return vehicleReturnExcess(db,marker.key==='symbol'?input.counterparty:'',input.pz);
 }
 
 // Resolve only an exact registered PL crew symbol, never a partial supplier name.
@@ -282,7 +291,7 @@ async function visitMarker(db,input){
   if(!validCrew(name))return {error:fail('Podaj symbol ekipy zgodny z panelem Admin (2–12 liter A–Z lub cyfr).',400)};
   if((await activePlCrews(db)).includes(name))return {key:'symbol'};
   if(recipient==='CREW')return {error:fail('Ekipa nie jest aktywna w Polsce. Wybierz ponownie odbiorcę.',409)};
-  return input.wz.length?{key:'pendingSymbol'}:{};
+  return recipient==='PENDING'?{key:input.wz.length?'pendingSymbol':'pendingPz'}:{};
 }
 async function ensureRouteVehicleReturnColumn(db){
   const has=async()=>((await db.prepare('PRAGMA table_info(pl_warehouse_sessions)').all()).results||[]).some(c=>c.name==='route_vehicle_return');
@@ -301,6 +310,15 @@ async function commit(db,input,actorId){
   const marker=await visitMarker(db,input);
   if(marker.error)return marker.error;
   const vehicleCrew=marker.key?input.counterparty:'';
+  const pzExcess=await checkReturn(db,input,marker);
+  if(pzExcess.length&&!input.pzComment)
+    return fail('Przyjęcie przekracza stan samochodu. Dodaj komentarz wyjaśniający nadwyżkę PZ.',400);
+  if(pzExcess.length){
+    const rows=await db.prepare("SELECT id,name FROM parts WHERE id IN (SELECT value FROM json_each(?))")
+      .bind(JSON.stringify(pzExcess.map(r=>r.partId))).all();
+    const names=new Map(rows.results.map(r=>[r.id,r.name]));
+    for(const row of pzExcess)row.name=names.get(row.partId)||row.partId;
+  }
   if(vehicleCrew)await ensureRouteVehicleReturnColumn(db);
   // Additive table, created only for visits carrying a comment.
   // If this fails, do not commit PZ/WZ without their notes.
@@ -347,7 +365,7 @@ async function commit(db,input,actorId){
     '(id,warehouse_id,actor_id,counterparty,'+(hasPlate?'registration_plate,':'')+
     (vehicleCrew?'route_vehicle_return,':'')+
     'commit_guard) VALUES ('+(hasPlate?'?,?,?,?,?, ':'?,?,?,?, ')+
-    (vehicleCrew?"json_object('"+marker.key+"',?,'at',strftime('%Y-%m-%dT%H:%M:%fZ','now')), ":'')+
+    (vehicleCrew?"json_object('"+marker.key+"',?,'pzExcess',json(?),'at',strftime('%Y-%m-%dT%H:%M:%fZ','now')), ":'')+
     'CASE WHEN EXISTS(SELECT 1 FROM users u LEFT JOIN user_archives a ON a.user_id=u.id '+
     "WHERE u.id=? AND u.active=1 AND a.user_id IS NULL AND "+
     "u.role_code IN ('ADMIN','KIEROWNIK','KOORDYNATOR','MAGAZYNIER')) "+
@@ -359,7 +377,7 @@ async function commit(db,input,actorId){
       ' THEN 1 ELSE 0 END)';
   const guardArgs=[input.id,input.warehouseId,actorId,storedCounterparty,
     ...(hasPlate?[input.registrationPlate||null]:[]),
-    ...(vehicleCrew?[vehicleCrew]:[]),
+    ...(vehicleCrew?[vehicleCrew,JSON.stringify(pzExcess)]:[]),
     actorId,actorId,input.warehouseId,
     snapshotJson,input.warehouseId,...(usesNok?[input.warehouseId]:[]),
     input.confirmedOverissue?1:0,
@@ -666,7 +684,7 @@ export async function onRequestPost({request,env}){
       await ensureNokTables(env.DB);
     if(input.action==='preview'){
       const marker=await visitMarker(env.DB,input);
-      return marker.error||await preview(env.DB,input);
+      return marker.error||await preview(env.DB,input,marker);
     }
     return await commit(env.DB,input,auth.user.id);
   }catch(error){

@@ -730,11 +730,20 @@
             ' szt., wydajesz '+row.issued+
             ' szt. — różnica '+row.shortfall+' szt.').join('\n')
         :'';
+      const excess=preview.pzExcess||[];
+      el('operationExcessLabel').hidden=!excess.length;
+      el('operationExcessComment').value=input.pzComment;
+      el('operationExcessComment').setCustomValidity('');
+      if(excess.length){
+        warning.hidden=false;
+        warning.textContent+=(warnings.length?'\n\n':'')+'Nadwyżka PZ do wyjaśnienia\n'+
+          excess.map(r=>r.name+' · na aucie '+r.available+' · zwrot '+r.quantity+' · nadwyżka +'+r.excess).join('\n');
+      }
       el('operationConfirmTitle').textContent='Czy na pewno chcesz zakończyć wizytę?';
       el('operationConfirmApprove').textContent=warnings.length
         ?'Potwierdź wydanie i zakończ':'Tak, zakończ i zapisz';
       status('');
-      if(directCommit&&!warnings.length){
+      if(directCommit&&!warnings.length&&!excess.length){
         // The stage-choice dialog already provided the final confirmation.
         // Keep a separate warning confirmation only for stock discrepancies.
         autoSubmit=true;
@@ -1077,6 +1086,15 @@
     state.reviewPayload=null;el('operationConfirmDialog').close();
   });
   el('operationConfirmApprove').addEventListener('click',()=>{
+    if(!el('operationExcessLabel').hidden){
+      const field=el('operationExcessComment');
+      const note=field.value.trim();
+      field.setCustomValidity(note?'':'Wyjaśnij nadwyżkę przyjętych części.');
+      if(!field.reportValidity())return;
+      state.comments.PZ=note;
+      state.reviewPayload.pzComment=note;
+      saveDraft();
+    }
     el('operationConfirmDialog').close();submit();
   });
   el('operationConfirmDialog').addEventListener('cancel',()=>{

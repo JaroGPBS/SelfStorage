@@ -133,10 +133,12 @@ test('Usage defaults to own receipt, spare is optional and summed once',async()=
   assert.deepEqual(f.posts[0].lines,[{position:1,quantity:3}]);
 });
 
-test('Tychy visit selects a crew, matches manual input and restricts suppliers to PZ',async()=>{
+async function mobileWarehouse(draft=null){
   const template=readFileSync(new URL('../pl/workspace.txt',import.meta.url),'utf8');
   class Control extends Element {
     blur(){}
+    setCustomValidity(message){this.message=message;}
+    reportValidity(){return !this.message;}
     add(o){this.children.push(o);}
     replaceChildren(...nodes){this.children=nodes;}
     get options(){return this.children;}
@@ -150,13 +152,25 @@ test('Tychy visit selects a crew, matches manual input and restricts suppliers t
     }
     return nodes.get(id);
   };
+  const posted=[];
   runInNewContext(readFileSync(new URL('../pl/warehouse-operations.js',import.meta.url),'utf8'),{
-    document:{getElementById:get,createElement:()=>new Control(),body:new Control(),addEventListener(){}},
+    document:{getElementById:get,createElement:()=>new Control(),body:new Control(),addEventListener(){},dispatchEvent(){}},
+    crypto,Event,sessionStorage:{getItem:()=>JSON.stringify(draft),setItem(){}},
     window,Option:class{constructor(text,value){this.value=value;}},
-    fetch:async()=>Response.json({ok:true,ready:true,crews:['AAA','BB2']})
+    fetch:async(_,opts)=>{
+      if(!opts.body)return Response.json({ok:true,ready:true,crews:['AAA','BB2']});
+      const data=JSON.parse(opts.body);
+      if(data.action==='preview')return Response.json({ok:true,stockSnapshot:[],pzExcess:[{name:'Zamek',available:5,quantity:7,excess:2}]});
+      posted.push(data);
+      return Response.json({ok:true,id:data.id,pzItems:1,wzItems:0});
+    }
   });
   window.GPBSPlOperations.open({id:'PL-TYCHY',name:'Tychy'},'1');
   await new Promise(resolve=>setImmediate(resolve));
+  return {get,posted};
+}
+test('Tychy visit selects a crew, matches manual input and restricts suppliers to PZ',async()=>{
+  const {get}=await mobileWarehouse();
   const select=get('operationRecipient'),crew=get('operationCrew'),party=get('operationCounterparty');
   assert.equal(crew.options.length,3);
   for(const [kind,input,expected] of [['CREW','BB2','BB2'],['PENDING',' abc ','ABC'],['PENDING',' aaa ','AAA'],['INPOST','','INPOST'],['SUPPLIER','Firma','FIRMA']]){
@@ -170,4 +184,26 @@ test('Tychy visit selects a crew, matches manual input and restricts suppliers t
     assert.equal(select.value,expected==='AAA'?'CREW':kind);
     get('operationEditVisit').clickEvent();
   }
+});
+
+for(const note of ['','Zwrot z drugiego auta'])test('PZ excess review, existing note='+Boolean(note),async()=>{
+  const {get,posted}=await mobileWarehouse({stage:'PZ',recipient:'CREW',counterparty:'AAA',
+    registrationPlate:'ST123',pz:[{id:'p',quantity:7}],comments:{PZ:note}});
+  get('operationFinishStage').clickEvent();
+  get('operationStageFinishSend').clickEvent();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(get('operationConfirmDialog').open,true);
+  assert.match(get('operationConfirmWarning').textContent,/Zamek.*5.*7.*\+2/);
+  const field=get('operationExcessComment');
+  assert.equal(field.value,note);
+  if(!note){
+    field.value='   ';
+    get('operationConfirmApprove').clickEvent();
+    assert.equal(posted.length,0);
+    field.value='Dodatkowe sztuki';
+  }
+  get('operationConfirmApprove').clickEvent();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(posted.length,1);
+  assert.equal(posted[0].pzComment,note||'Dodatkowe sztuki');
 });

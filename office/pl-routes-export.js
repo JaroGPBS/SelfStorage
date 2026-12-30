@@ -200,6 +200,7 @@
       ...(access&&parts.some(p=>p.unassignedWz>0)?[['Nieprzypisane WZ','unassignedWz']]:[]),['Do odbioru','unconfirmed']]);
     if(access)columns('Magazyn Tychy',[...part,['Stan początkowy','initialCount'],['Dostawy PZ','deliveries'],
       ['Wydano z Tychów','issuedTychy'],['WZ dla ekip','issuedToCrews'],['WZ do InPost','returnedInpostWz'],
+      ...(parts.some(p=>p.pzExcess>0)?[['Nadwyżka PZ','pzExcess']]:[]),
       ...(parts.some(p=>p.unclassifiedWz)?[['WZ do sprawdzenia','unclassifiedWz']]:[]),
       ['Stan oczekiwany','expected'],['Stan Tychy','warehouse'],['Różnica','difference']]);
     if(report&&access){

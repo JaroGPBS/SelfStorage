@@ -516,6 +516,9 @@
       <h2 id="operationConfirmTitle">Czy na pewno chcesz zakończyć wizytę?</h2>
       <p id="operationConfirmText" class="operation-confirm-text"></p>
       <p id="operationConfirmWarning" class="operation-confirm-warning" role="alert" hidden></p>
+      <label id="operationExcessLabel" hidden>Wyjaśnienie nadwyżki PZ (wymagane)
+        <textarea id="operationExcessComment" class="operation-counterparty" rows="2" maxlength="500"></textarea>
+      </label>
       <p class="field-hint">Zapis obu rodzajów operacji jest wspólny. Nie można zatwierdzić tylko połowy sesji.</p>
       <div class="inventory-dialog-actions">
         <button id="operationConfirmCancel" class="btn btn-outline" type="button">Wróć</button>

@@ -3256,6 +3256,10 @@ function tychPzDetailsButton(id,expanded){
 }
 function tychPzParty(d){
   const party=partyParts(d.counterparty,d.registration_plate);
+  if(d.vehiclePz&&!Number(d.is_route_return)){
+    const extra=(d.pzExcess||[]).reduce((sum,r)=>sum+r.excess,0);
+    return {route:'—',party:party.name,plate:party.plate,type:extra?'Nadwyżka +'+extra+' · do wyjaśnienia':'Zwrot z auta'};
+  }
   if(!Number(d.is_route_return))return {route:'—',party:party.name,plate:party.plate,type:'Dostawa'};
   const snapshot=party.name.match(/^TRASA\s+(.+?)\s*\/\s*EKIPA\s*(.*)$/i);
   return {route:snapshot?.[1]||d.route_number||'—',party:snapshot?.[2]||d.route_crew||'—',plate:party.plate,type:'Zwrot z trasy'};
@@ -3269,7 +3273,10 @@ function drawTychyPzDetails(d,details,note,link){
   const draft=tychPzCommentDrafts.get(tychPzCommentKey(d.id));
   const comments=history.map(c=>'<div class="tychy-pz-added-comment"><strong>'+escapeHtml(c.worker||'—')+' · '+escapeHtml(formatTimestampPzComment(c.date))+'</strong><p>'+escapeHtml(c.comment)+'</p></div>').join('');
   return '<div class="tychy-pz-detail"><div class="tychy-pz-parts">'+details+'</div>'+
-    '<div class="tychy-pz-notes"><h3>Komentarz magazyniera</h3>'+
+    '<div class="tychy-pz-notes">'+
+    (d.pzExcess||[]).map(r=>'<p class="tychy-pz-original-comment"><strong>Nadwyżka PZ +'+Number(r.excess)+
+      '</strong> · '+escapeHtml(r.name||r.partId)+' · na aucie '+Number(r.available)+' · przyjęto '+Number(r.quantity)+'</p>').join('')+
+    '<h3>Komentarz magazyniera</h3>'+
     (note?'<p class="tychy-pz-original-comment">'+escapeHtml(note)+'</p>':'<p class="muted">Brak komentarza.</p>')+
     (history.length?'<h3>Dodatkowe komentarze</h3>'+comments:'')+
     '<div class="tychy-pz-actions"><button type="button" class="doc-print-btn" data-pz-comment-open="'+id+'">Dodaj komentarz</button>'+
@@ -3354,7 +3361,7 @@ function drawDocs(){
   const docs=state.docs;
   const frenchBox=!state.preview&&['FR-TOULOUSE','FR-PARIS'].includes(state.warehouse);
   const rows=docs.map(d=>{
-    const over=Number(d.shortage||0)>0;
+    const over=Number(d.shortage||0)>0||d.pzExcess?.length>0;
     const expanded=investigation?!state.balanceCollapsed?.has(d.id):state.expanded===d.id;
     const related=Number(d.has_related||0)>0;
     const note=String(d.comment||'').trim();

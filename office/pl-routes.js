@@ -1447,6 +1447,7 @@
     byId('plRoutesTable').innerHTML=balanceToolbar(data)+'<div class="pl-balance-scroll">'+balanceTable(data.parts||[],data.stockAccess!==false)+'</div>';
     byId('plRouteBalanceExport').disabled=!(data.parts||[]).length;
     byId('plRoutesListStatus').textContent=(data.archive?'Archiwum · ':'Bilans na ')+balanceDate(period.asOf)+(period.firstDocumentDate?' · Pierwsza trasa: '+balanceDate(period.firstDocumentDate):'')+' · OK + NOK'+
+      (data.parts?.some(p=>p.pzExcess>0)?' · Nadwyżki PZ od ekip do wyjaśnienia w przyjęciach Tychów.':'')+
       (data.parts?.some(p=>p.unassignedWz>0)?' · Nieprzypisane wydania ekip — sprawdź WZ w Tychach.':'')+
       (data.parts?.some(p=>p.unclassifiedWz>0)?' · WZ do sprawdzenia — sprawdź odbiorców w wydaniach Tychów.':'')+
       (data.stockAccess===false?' Brak uprawnień do stanów Tychów.':'');
@@ -1499,6 +1500,7 @@
     const warehouse=stockAccess?[
       ['Stan początkowy','initialCount'],['Dostawy PZ','deliveries'],['Wydano z Tychów','issuedTychy'],
       ['WZ dla ekip','issuedToCrews'],['WZ do InPost','returnedInpostWz'],
+      ...(parts.some(p=>p.pzExcess>0)?[['Nadwyżka PZ','pzExcess']]:[]),
       ...(parts.some(p=>p.unclassifiedWz>0)?[['WZ do sprawdzenia','unclassifiedWz']]:[]),
       ['Stan oczekiwany','expected'],['Stan Tychy','warehouse'],['Różnica','difference']
     ]:[];
