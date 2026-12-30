@@ -1649,3 +1649,14 @@ dialog.pl-route-review-dialog::backdrop{background:rgba(15,23,35,.58)}
   background:#f2f7fb;color:#235578;cursor:pointer;font-family:inherit;font-size:11px;font-weight:600;line-height:1.2
 }
 .pl-company-balance .pl-part-report:hover{background:#deedf8}
+.pl-diff-value{background:none;border:0;color:inherit;font:inherit;text-decoration:underline;text-underline-offset:3px;cursor:pointer;padding:4px 10px}
+.pl-diff-log{width:min(760px,92vw);max-height:85vh;box-sizing:border-box;border:0;border-radius:12px;padding:20px;color:#213245;background:white;font-size:14px}
+.pl-diff-log::backdrop{background:#10203070}
+.pl-diff-log h3{margin:0 0 12px}
+.pl-diff-log form{float:right}
+.pl-diff-log button{cursor:pointer;color:#125487;background:white;border:1px solid #ccd8e4;padding:4px 8px;border-radius:5px}
+.pl-diff-log div{overflow:auto;max-height:48vh;margin:12px 0}
+.pl-diff-log table{width:100%;border-collapse:collapse;white-space:nowrap;font-variant-numeric:tabular-nums}
+.pl-diff-log th{position:sticky;top:0;background:#eaf1f8}
+.pl-diff-log td,.pl-diff-log th{padding:6px;border-bottom:1px solid #e1e6eb;text-align:center}
+.pl-diff-log [role=alert]{color:#a52a35}

@@ -201,6 +201,7 @@
     const columns=(name,fields)=>add(name,fields.map(c=>c[0]),parts.map(p=>fields.map(c=>p[c[1]])));
     const part=[['Indeks GPBS','mg'],['Nazwa części','name']];
     // Keep a combined column only for snapshots that never stored the split.
+    const companyDiff=!data.archive||data.differenceScope==='companyOk';
     const splitTychy=parts.every(p=>Object.hasOwn(p,'stockOk')&&Object.hasOwn(p,'stockNok'));
     const oldStock=data.archive&&!Object.hasOwn(parts[0]||{},'beforeCountNet');
     const oldInpost=data.archive&&parts.some(p=>p.receivedInpost>p.issued);
@@ -209,7 +210,7 @@
       ['Wykorzystano','used'],['Zwrot do InPost','returnedInpost'],
       ...(access?[[oldStock?'Stan ewidencyjny firmy':'Pozostało w firmie','companyStock']]:[]),
       ['W trasach','inRoute'],['Na samochodach','onVehicles'],
-      ...(access&&parts.every(p=>Object.hasOwn(p,'companyOk'))?[['Stan łączny OK','companyOk']]:[]),
+      ...(access&&parts.every(p=>Object.hasOwn(p,'companyOk'))?[['Stan łączny OK','companyOk'],...(companyDiff?[['Różnica','difference']]:[])]:[]),
       ...(access&&parts.some(p=>p.unassignedWz>0)?[['Nieprzypisane WZ','unassignedWz']]:[]),['Do odbioru','unconfirmed']]);
     if(access)columns('Magazyn Tychy',[...part,['Stan początkowy','initialCount'],['Dostawy PZ','deliveries'],
       ['Wydano z Tychów','issuedTychy'],['WZ dla ekip','issuedToCrews'],['WZ do InPost','returnedInpostWz'],
@@ -217,7 +218,7 @@
       ...(parts.some(p=>p.unclassifiedWz)?[['WZ do sprawdzenia','unclassifiedWz']]:[]),
       ['Stan oczekiwany','expected'],
       ...(splitTychy?[['Tychy OK','stockOk'],['Tychy NOK','stockNok']]:[['Stan Tychy','warehouse']]),
-      ['Różnica','difference']]);
+      ...(!companyDiff?[['Różnica Tychy','difference']]:[])]);
     if(report&&access){
       const {routes,documents}=report;
       add('Trasy',['Data trasy','Trasa','Ekipa','Odebrano','Wykorzystano','Zwrot do InPost','Zwrot do InPost w weryfikacji biura','Przyjęto w Tychach','Na auto','Nierozliczone'],

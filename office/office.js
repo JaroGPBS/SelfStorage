@@ -3323,13 +3323,15 @@ async function saveTychyPzComment(form){
   }
 }
 let balanceReturnScroll=0;
-window.openBalanceExplanation=(part,period={})=>{
+window.openBalanceExplanation=(part,period={},doc=null)=>{
   if(!part?.partId||!realWarehouse('PL-TYCHY')||state.user?.features?.stocks===false)return;
   balanceReturnScroll=window.scrollY;
   const context={partId:part.partId,mg:part.mg,name:part.name,from:part.investigateFrom||'',period};
   const first=state.user?.features?.pz===false?'wz':'pz';
   if(state.user?.features?.pz===false&&state.user?.features?.wz===false){errorBanner('Brak dostępu do dokumentów.');return;}
-  selectView(first,'PL-TYCHY',null,context);
+  const view=doc?.kind==='PZ'?'pz':doc?.kind==='WZ'?'wz':first;
+  if(state.user?.features?.[view]===false){errorBanner('Brak dostępu do dokumentu.');return;}
+  selectView(view,'PL-TYCHY',doc?.id||null,context);
 };
 function balanceDocumentTools(direction,context){
   if(!context)return '';

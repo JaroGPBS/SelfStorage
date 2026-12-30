@@ -680,13 +680,13 @@ window.GPBSOfficeHelp={
           "Dostawy PZ obejmują dostawy zewnętrzne do Tychów, również od InPost. Zwroty od ekip są przesunięciami wewnętrznymi. W starszych archiwach nie dodawaj kolumny „InPost łącznie z PZ” do dostaw.",
           "Wydano z Tychów to suma WZ. Kolejne kolumny pokazują podział na wydania dla ekip, zwroty do InPost i ewentualne WZ do sprawdzenia. Przy tych ostatnich sprawdź odbiorcę, bo system nie przypisał części do auta ani do zwrotów InPost.",
           "Stan oczekiwany uwzględnia pierwszy spis OK i późniejsze ruchy magazynowe oraz osobne ruchy NOK. Przed pierwszym spisem wynika z zarejestrowanych ruchów.",
-          "Tychy OK pokazuje części sprawne, a Tychy NOK części uszkodzone. Stan łączny OK sumuje sprawne części w Tychach, w trasach i na samochodach, w tym wydania oczekujące na przypisanie do ekipy. Różnica to suma obu stanów magazynu pomniejszona o stan oczekiwany magazynu. Wynik ujemny wskazuje niedobór, dodatni nadwyżkę."
+          "Tychy OK pokazuje części sprawne, a Tychy NOK części uszkodzone. Stan łączny OK sumuje sprawne części w Tychach, w trasach i na samochodach, w tym wydania oczekujące na przypisanie do ekipy. Różnica to Stan łączny OK minus Pozostało w firmie. W starszych archiwach obowiązuje wcześniejszy bilans Tychów. Wynik ujemny wskazuje niedobór, dodatni nadwyżkę."
         ]
       },
       {
         "title": "Wyjaśnianie i eksport",
         "items": [
-          "Przy rozbieżności przycisk „Wyjaśnij” pozwala przejść do ruchów konkretnej części w PZ/WZ i powiązanych tras. Nie jest to automatyczna korekta ilości.",
+          "Kliknij wartość różnicy, także zero, aby odtworzyć jej zmiany i otworzyć dostępne dokumenty. Data wskazuje ujawnienie różnicy w ewidencji. Przy rozbieżności przycisk „Wyjaśnij” pozwala przejść do ruchów konkretnej części w PZ/WZ i powiązanych tras. Nie jest to automatyczna korekta ilości.",
           "Bilans obejmuje ruchy od początku zapisanej ewidencji do dnia obliczenia, nie tylko bieżący tydzień. Wybór archiwum pokazuje niezmienny zapis miesięczny, jeżeli został utworzony. W trybie prezentacji administrator może zapisać próbny bilans miesiąca.",
           "Przycisk „Eksportuj” obejmuje cały bilans. W bieżącym bilansie przy indeksie wybierz „Raport”, aby zobaczyć trasy, lokalizacje, wykorzystanie, zwroty i dokumenty wybranej części. Zwroty czekające na weryfikację biura nie zwiększają zatwierdzonej sumy. Wybierz Excel lub w oknie drukowania „Zapisz jako PDF”."
         ]

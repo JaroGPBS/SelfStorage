@@ -44,10 +44,20 @@ export async function onRequestGet({request,env}){
       if(!data)return send('Nie znaleziono części. Odśwież bilans.',404);
       return workerJson({ok:true,...data});
     }
-    const demo=await balanceDemoMode(env.DB);
+
     if(month&&!/^\d{4}-(0[1-9]|1[0-2])$/.test(month))return send('Nieprawidłowy miesiąc.',400);
     if(partId&&!/^[A-Za-z0-9_-]{1,100}$/.test(partId))return send('Nieprawidłowy indeks części.',400);
     if((month||view)&&!stockAccess)return send('Brak dostępu do danych Tychów.',403);
+    if(view==='history'){
+      if(!partId||month)return send('Wybierz część z bieżącego bilansu.',400);
+      const log=await readCurrentRouteBalance(env.DB,today,true,'','',null,partId);
+      if(!log)return send('Brak części w aktualnym bilansie.',404);
+      for(const e of log.events){
+        if(!['PZ','WZ'].includes(e.kind)||user.features?.[e.kind.toLowerCase()]===false)delete e.id;
+      }
+      return workerJson({ok:true,...log});
+    }
+    const demo=await balanceDemoMode(env.DB);
     if(view==='explain'&&partId){
       return workerJson({ok:true,from:await balanceLastGoodDate(env.DB,demo,partId,month||today.slice(0,7))});
     }

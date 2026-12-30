@@ -221,7 +221,10 @@ test('Tychy WZ only, duplicate retry, mixed PZ/WZ, InPost and unknown recipient'
   assert.equal(p.onVehicles,4);
   assert.equal(balance.vehicleCrews[0].parts[0].quantity,4);
   assert.equal(p.expected,12);
-  assert.equal(p.difference,0);
+  assert.equal(p.difference,-1); // Unknown WZ is outside the confirmed company stock.
+  const log=await history14(DB);
+  assert.equal(log.complete,true);
+  assert.deepEqual(log.events.map(e=>[e.kind,e.delta]),[['WZ',-1]]);
   db.close();
 });
 test('WZ and route credits share a vehicle without duplicating PZ',()=>{
@@ -573,7 +576,8 @@ test('Crew return compares combined OK and NOK with completed route stock only o
   assert.equal(preview.pzExcess[0].excess,2);
   await save({...req,pzComment:'Dodatkowe NOK'});
   const p=(await readCurrentRouteBalance(DB,'2026-12-30')).parts[0];
-  assert.deepEqual([p.stockOk,p.stockNok,p.onVehicles,p.pzExcess,p.difference,p.deliveries],[14,3,0,2,2,10]);
+  assert.deepEqual([p.stockOk,p.stockNok,p.onVehicles,p.pzExcess,p.difference,p.deliveries],[14,3,0,2,-1,10]);
+  assert.deepEqual((await history14(DB)).events.map(e=>[e.kind,e.delta,e.balance]),[['PZ',-1,-1]]);
   db.close();
 });
 test('Unregistered crew PZ with no available vehicle is not a supplier delivery',async()=>{
@@ -644,7 +648,8 @@ test('Two routes, another crew, partial NOK, stale selection and concurrent WZ',
   req.pzComment='Jedna NOK, reszta jutro';
   await save(req);
   const res=await readCurrentRouteBalance(DB,'2026-12-30'),p=res.parts[0];
-  assert.deepEqual([p.onVehicles,p.stockOk,p.stockNok,p.inRoute,p.companyStock,p.difference],[1,0,1,7,9,0]);
+  assert.deepEqual([p.onVehicles,p.stockOk,p.stockNok,p.inRoute,p.companyStock,p.difference],[1,0,1,7,9,-1]);
+  assert.deepEqual((await history14(DB)).events.map(e=>[e.kind,e.delta,e.balance]),[['PZ',-1,-1]]);
   const linked=db.prepare('SELECT route_id,ok_quantity,nok_quantity FROM pl_route_tychy_receipts').get();
   assert.deepEqual([linked.route_id,linked.ok_quantity,linked.nok_quantity],[second,1,1]);
   const stale=body('AAA',0,1,0);
@@ -864,7 +869,7 @@ test('PL 11: opening 100 + pickups 500 + PZ 200 - use 400 - InPost 50 = 350 inde
   db.close();
 });
 
-test('PL 12: Tychy OK/NOK are separate in balance, part report and exports, with unchanged totals',async()=>{
+test('PL 12: Tychy OK/NOK are separate in balance, part report and exports',async()=>{
   const {db,DB,body,save}=warehouseFixture();
   db.exec('CREATE UNIQUE INDEX wh_id ON warehouses(id); CREATE UNIQUE INDEX parts_id ON parts(id)');
   const req=body('INPOST',null,80,0);
@@ -880,15 +885,15 @@ test('PL 12: Tychy OK/NOK are separate in balance, part report and exports, with
   const api=window.PlRouteExport;
   for(const data of [balance,detail]){
     const p=data.parts[0];
-    assert.deepEqual([p.stockOk,p.stockNok,p.warehouse,p.companyStock,p.expected,p.difference],[80,20,100,100,100,0]);
+    assert.deepEqual([p.stockOk,p.stockNok,p.warehouse,p.companyStock,p.expected,p.difference],[80,20,100,100,100,-20]);
     const html=api.balanceCard(data);
     assert.equal(p.companyOk,80);
-    assert.match(html,/<th>Stan łączny OK<\/th>/);
-    assert.match(html,/<th>Tychy OK<\/th><th>Tychy NOK<\/th><th>Różnica<\/th>/);
-    assert.match(html,/<td>80<\/td><td>20<\/td><td>0<\/td>/);
+    assert.match(html,/<th>Stan łączny OK<\/th><th>Różnica<\/th>/);
+    assert.match(html,/<th>Tychy OK<\/th><th>Tychy NOK<\/th>/);
+    assert.match(html,/<td>80<\/td><td>-20<\/td>/);
     assert.doesNotMatch(html,/Stan Tychy/);
     const xlsx=Buffer.from(await api.balanceXlsxBlob(data).arrayBuffer()).toString();
-    assert.match(xlsx,/Stan łączny OK/);
+    assert.match(xlsx,/Stan łączny OK[\s\S]*Różnica[\s\S]*<v>80<\/v><\/c><c><v>-20<\/v>/);
     assert.match(xlsx,/Tychy OK[\s\S]*Tychy NOK[\s\S]*<v>80<\/v><\/c><c><v>20<\/v>/);
   }
   assert.doesNotMatch(api.balanceCard({...balance,stockAccess:false}),/Tychy OK|Tychy NOK|Stan łączny OK/);
@@ -914,4 +919,67 @@ test('PL 13: company OK counts each location once and excludes NOK and planned p
   assert.equal(read([wz,pz],{...w,stockOk:89,stockNok:15}).companyOk,147);
   assert.equal(groupRouteBalanceParts([row],'2026-01-04').parts[0].companyOk,null);
   assert.equal(groupRouteBalanceParts([row],'2026-01-04',[w],[],false).parts[0].companyOk,null);
+});
+
+function history14(DB){
+  return readCurrentRouteBalance(DB,'2026-12-30',true,'','',null,'p');
+}
+test('PL 14: first inventory, shortage, partial correction, closure and a new surplus',async()=>{
+  const {db,DB}=setup(null);
+  db.exec(`DELETE FROM pl_route_lines;
+    CREATE TABLE parts(id,part_number,name);
+    INSERT INTO parts VALUES('p','MG-000-001','Słupek');
+    CREATE TABLE pl_warehouse_inventories(id,status,committed_at);
+    CREATE TABLE pl_warehouse_inventory_changes(inventory_id,warehouse_id,part_id,quantity_before,quantity_after);
+    CREATE TABLE warehouse_stock(warehouse_id,part_id,quantity);
+    INSERT INTO warehouse_stock VALUES('PL-TYCHY','p',150);`);
+  function count(i,before,after){
+    db.prepare("INSERT INTO pl_warehouse_inventories VALUES(?,'COMMITTED',?)").run(i,'2026-01-0'+i+' 12:00:00');
+    db.prepare("INSERT INTO pl_warehouse_inventory_changes VALUES(?,'PL-TYCHY','p',?,?)").run(i,before,after);
+    db.prepare("UPDATE warehouse_stock SET quantity=?").run(after);
+  }
+  count(1,0,150);
+  count(2,150,145);
+  count(3,145,147);
+  const a=await history14(DB);
+  assert.equal(a.since,Date.parse('2026-01-02T12:00:00Z'));
+  assert.equal(a.difference,-3);
+  count(4,147,150);
+  const b=await history14(DB);
+  assert.equal(b.since,null);
+  assert.deepEqual(b.events.map(e=>e.balance),[-5,-3,0]);
+  count(5,150,152);
+  const c=await history14(DB);
+  assert.equal(c.difference,2);
+  assert.equal(c.since,Date.parse('2026-01-05T12:00:00Z'));
+  db.exec('UPDATE warehouse_stock SET quantity=151');
+  const d=await history14(DB);
+  assert.equal(d.complete,false);
+  assert.equal(d.since,null);
+  assert.ok(d.events.every(e=>e.balance===undefined));
+  db.close();
+});
+
+test('PL 14: Office opens history even at zero, respects archive/access and links a selected PZ',async()=>{
+  const {readFileSync}=await import('node:fs');
+  const {runInNewContext}=await import('node:vm');
+  const src=readFileSync(new URL('../office/pl-routes.js',import.meta.url),'utf8');
+  let click,selected;
+  const dialog={setAttribute(){},addEventListener(k,f){if(k==='click')click=f;},showModal(){},close(){}};
+  const context={html:String,balanceArchiveMonth:'',lastBalance:{},document:{createElement:()=>dialog,body:{append(){}}},
+    window:{openBalanceExplanation:(p,period,doc)=>{selected=doc;}}};
+  const {balanceTable,showDifferenceLog}=runInNewContext(src.slice(src.indexOf('  function balanceAmount('),src.indexOf('  function balanceDate('))+
+    src.slice(src.indexOf('  function signedBalance('),src.indexOf('  function legacyBalanceTable('))+';({balanceTable,showDifferenceLog})',context);
+  const p={partId:'p',companyStock:80,companyOk:80,difference:0,stockOk:80,stockNok:0};
+  assert.match(balanceTable([p],true),/data-diff-log="p">0</);
+  assert.doesNotMatch(balanceTable([p],false),/data-diff-log|companyOk/);
+  context.balanceArchiveMonth='2026-01';
+  assert.match(balanceTable([p],true),/Różnica Tychy/);
+  assert.doesNotMatch(balanceTable([p],true,'companyOk'),/data-diff-log|Różnica Tychy/);
+  const doc={time:Date.parse('2026-01-02T12:00:00Z'),id:'abc',kind:'PZ',delta:-2,balance:-2};
+  showDifferenceLog(p,{events:[doc],complete:true,since:doc.time,difference:-2});
+  assert.match(dialog.innerHTML,/13:00:00/);
+  assert.match(dialog.innerHTML,/Odśwież bilans/);
+  click({target:{closest:()=>({dataset:{docIndex:'0'}})}});
+  assert.equal(selected,doc);
 });

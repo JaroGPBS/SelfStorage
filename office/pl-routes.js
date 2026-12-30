@@ -1444,7 +1444,7 @@
   function displayBalance(data){
     lastBalance=data;balanceArchiveMonth=data.archive?.month||'';
     const period=data.period||{};
-    byId('plRoutesTable').innerHTML=balanceToolbar(data)+'<div class="pl-balance-scroll">'+balanceTable(data.parts||[],data.stockAccess!==false)+'</div>';
+    byId('plRoutesTable').innerHTML=balanceToolbar(data)+'<div class="pl-balance-scroll">'+balanceTable(data.parts||[],data.stockAccess!==false,data.differenceScope)+'</div>';
     byId('plRouteBalanceExport').disabled=!(data.parts||[]).length;
     byId('plRoutesListStatus').textContent=(data.archive?'Archiwum · ':'Bilans na ')+balanceDate(period.asOf)+(period.firstDocumentDate?' · Pierwsza trasa: '+balanceDate(period.firstDocumentDate):'')+' · OK + NOK'+
       (data.parts?.some(p=>p.vehicleShortfall>0)?' · Zużycie z auta przekracza skorygowany stan. Sprawdź raport części.':'')+
@@ -1488,10 +1488,11 @@
     if(value===null||value===undefined)return '—';
     const n=Number(value);return Number.isSafeInteger(n)?(n>0?'+':'')+n:'—';
   }
-  function balanceTable(parts,stockAccess){
+  function balanceTable(parts,stockAccess,scope){
     // Historical snapshots retain their original definitions and column layout.
     if(!parts.length||!Object.hasOwn(parts[0],'companyStock'))return legacyBalanceTable(parts);
     // Keep a combined column only for snapshots that never stored the split.
+    const companyDiff=!balanceArchiveMonth||scope==='companyOk';
     const splitTychy=parts.every(p=>Object.hasOwn(p,'stockOk')&&Object.hasOwn(p,'stockNok'));
     const oldStock=balanceArchiveMonth&&!Object.hasOwn(parts[0],'beforeCountNet');
     const oldInpost=balanceArchiveMonth&&parts.some(p=>p.receivedInpost>p.issued);
@@ -1500,7 +1501,7 @@
       ['Wykorzystano','used'],['Zwrot do InPost','returnedInpost'],
       ...(stockAccess?[[oldStock?'Stan ewidencyjny firmy':'Pozostało w firmie','companyStock']]:[]),
       ['W trasach','inRoute'],['Na samochodach','onVehicles'],
-      ...(stockAccess&&parts.every(p=>Object.hasOwn(p,'companyOk'))?[['Stan łączny OK','companyOk']]:[]),
+      ...(stockAccess&&parts.every(p=>Object.hasOwn(p,'companyOk'))?[['Stan łączny OK','companyOk'],...(companyDiff?[['Różnica','difference']]:[])]:[]),
       ...(stockAccess&&parts.some(p=>p.unassignedWz>0)?[['Nieprzypisane WZ','unassignedWz']]:[])
     ];
     const warehouse=stockAccess?[
@@ -1510,7 +1511,7 @@
       ...(parts.some(p=>p.unclassifiedWz>0)?[['WZ do sprawdzenia','unclassifiedWz']]:[]),
       ['Stan oczekiwany','expected'],
       ...(splitTychy?[['Tychy OK','stockOk'],['Tychy NOK','stockNok']]:[['Stan Tychy','warehouse']]),
-      ['Różnica','difference']
+      ...(!companyDiff?[['Różnica Tychy','difference']]:[])
     ]:[];
     const fields=[...company,...warehouse];
     const head='<table class="pl-route-balance-table pl-company-balance"><thead><tr>'+
@@ -1543,13 +1544,45 @@
         fields.map(([,key])=>{
           const v=p[key];
           if(key==='difference')return '<td class="balance-difference '+(v==null?'is-unknown':v===0?'is-match':'is-mismatch')+'">'+
-            (v==null?'Brak powiązania':html(signedBalance(v))+(v&&p.partId&&!balanceArchiveMonth?'<button type="button" class="pl-balance-explain" data-balance-explain="'+html(p.partId)+'">Wyjaśnij</button>':''))+'</td>';
+            (v==null?'Brak powiązania':p.partId&&!balanceArchiveMonth?
+              '<button type="button" class="pl-diff-value" title="Historia rozbieżności" data-diff-log="'+html(p.partId)+'">'+html(signedBalance(v))+'</button>'+
+              (v?'<button type="button" class="pl-balance-explain" data-balance-explain="'+html(p.partId)+'">Wyjaśnij</button>':''):
+              html(signedBalance(v)))+'</td>';
           const pending=key==='inRoute'&&p.unconfirmed?' <small class="pl-balance-pending">('+balanceAmount(p.unconfirmed)+' do odbioru)</small>':'';
           return '<td data-field="'+key+'"'+(hints[key]?' title="'+html(hints[key])+'"':'')+'>'+
             (v<0?html(signedBalance(v)):balanceAmount(v))+pending+'</td>';
         }).join('')+'</tr>';
     }).join('');
     return head+rows+'</tbody></table>';
+  }
+  function showDifferenceLog(part,data){
+    const dialog=document.createElement('dialog');
+    dialog.className='pl-diff-log';
+    dialog.setAttribute('aria-labelledby','plDiffTitle');
+    const format=new Intl.DateTimeFormat('pl-PL',{timeZone:'Europe/Warsaw',dateStyle:'medium',timeStyle:'medium'});
+    const rows=data.events.map((e,i)=>{
+      const label=e.kind==='INV'?'Inwentaryzacja':e.label||e.kind;
+      const link=e.id?'<button type="button" data-doc-index="'+i+'">'+html(label+' · '+e.id)+'</button>':html(label);
+      return '<tr><td>'+html(format.format(e.time))+'</td><td>'+link+'</td><td>'+signedBalance(e.delta)+'</td><td>'+signedBalance(e.balance)+'</td></tr>';
+    }).join('');
+    dialog.innerHTML='<form method="dialog"><button>Zamknij</button></form><h3 id="plDiffTitle">Historia rozbieżności</h3>'+
+      '<strong>'+html(part.mg)+' · '+html(part.name)+'</strong><p>Aktualna różnica <b>'+signedBalance(data.difference)+' szt.</b>'+
+      (data.since!=null?' · od '+html(format.format(data.since)):'')+'</p>'+
+      (part.difference!==data.difference?'<p role="alert">Wynik zmienił się. Odśwież bilans.</p>':'')+
+      (!data.complete?'<p role="alert">Historia nie wyjaśnia całego salda. Nie można ustalić daty powstania różnicy ani sald po operacjach.</p>':'')+
+      (rows?'<div><table><thead><tr><th>Data i godzina</th><th>Operacja</th><th>Zmiana</th><th>Różnica</th></tr></thead><tbody>'+rows+'</tbody></table></div>':
+        '<p>Brak zapisanych zmian różnicy.</p>')+
+      '<small>Na podstawie dostępnych zapisów. Data wskazuje ujawnienie różnicy. Czas polski.</small>';
+    dialog.addEventListener('click',event=>{
+      const button=event.target.closest('[data-doc-index]');
+      if(!button)return;
+      const doc=data.events[Number(button.dataset.docIndex)];
+      dialog.close();
+      window.openBalanceExplanation?.(part,lastBalance?.period||{},doc);
+    });
+    dialog.addEventListener('close',()=>dialog.remove(),{once:true});
+    document.body.append(dialog);
+    dialog.showModal();
   }
   function legacyBalanceTable(parts){
     if(!parts.length)return '<div class="pl-routes-empty">Brak ruchów części w bilansie.</div>';
@@ -2952,6 +2985,20 @@
     if(reportButton&&!balanceArchiveMonth&&routeContext()?.tab==='balance'){
       const part=lastBalance?.parts?.find(p=>p.reportKey===reportButton.dataset.partReport);
       if(part)openBalanceExport(part);
+      return;
+    }
+    const log=e.target.closest('[data-diff-log]');
+    if(log&&!balanceArchiveMonth&&routeContext()?.tab==='balance'){
+      const part=lastBalance?.parts?.find(p=>p.partId===log.dataset.diffLog);
+      if(!part||log.disabled)return;
+      log.disabled=true;
+      fetch('/api/pl-route-balance?view=history&part='+encodeURIComponent(part.partId),{credentials:'same-origin',cache:'no-store'})
+        .then(response=>jsonResponse(response)).then(data=>{
+          if(log.isConnected&&routeContext()?.tab==='balance')showDifferenceLog(part,data);
+        }).catch(error=>{
+          if(!log.isConnected)return;
+          const status=byId('plRoutesListStatus');status.classList.add('is-error');status.textContent=error.message;
+        }).finally(()=>{log.disabled=false;});
       return;
     }
     const explain=e.target.closest('[data-balance-explain]');
