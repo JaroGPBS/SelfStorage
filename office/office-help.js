@@ -668,7 +668,7 @@ window.GPBSOfficeHelp={
           "Pobrano z InPost obejmuje wyłącznie potwierdzone odbiory ekip na trasach. Dostawy bezpośrednio do Tychów trafiają tylko do kolumny Dostawy PZ. Gdy biuro zweryfikuje ilość, obowiązuje wynik weryfikacji.",
           "Wykorzystano obejmuje potwierdzone zużycie na lokalizacjach. Po zamknięciu trasy obowiązuje jej rozliczenie końcowe. Częściowo użyty zestaw liczy się jako cały.",
           "Zwrot do InPost obejmuje zatwierdzone zwroty ekip i dokumenty WZ wystawione dla InPost.",
-          "Pozostało w firmie to suma stanu Tychów, części w trasach i części na samochodach. Przekazanie części z Tychów własnej ekipie nie zmienia tej sumy.",
+          "Pozostało w firmie to stan początkowy powiększony o odbiory ekip i dostawy PZ, pomniejszony o wykorzystanie i zwroty do InPost. Przesunięcia między Tychami a ekipami nie zmieniają wyniku. Ruchy uwzględnione w pierwszym spisie liczymy tylko raz. Bez spisu liczymy od zera. Starsze archiwa pokazują sumę stanów ewidencyjnych.",
           "W trasach to części odebrane i jeszcze nierozliczone, również te czekające na zatwierdzenie zwrotu. Liczba w nawiasie pokazuje osobno planowane odbiory. Nie wliczamy ich do zapasu.",
           "Na samochodach obejmuje nadwyżki z zakończonych tras i WZ dla ekip pomniejszone o zwroty do Tychów."
         ]

@@ -214,7 +214,7 @@ test('Tychy WZ only, duplicate retry, mixed PZ/WZ, InPost and unknown recipient'
   assert.equal(documents.filter(d=>d.direction==='PZ').length,1);
   assert.equal(detail.parts[0].companyStock,p.companyStock);
   assert.equal(p.receivedInpost,0);
-  assert.equal(p.companyStock,16);
+  assert.equal(p.companyStock,17); // An unknown WZ is not a confirmed external return.
   assert.equal(p.returnedInpost,3);
   assert.equal(p.returnedInpostWz,3);
   assert.equal(p.unclassifiedWz,1);
@@ -273,7 +273,7 @@ test('Balance PL first inventory absorbs prior documents and later counts show v
     CREATE TABLE warehouse_stock(warehouse_id,part_id,quantity);
     INSERT INTO warehouse_stock VALUES('PL-TYCHY','p',11);`);
   const p=(await readCurrentRouteBalance(DB,'2026-12-29')).parts[0];
-  assert.deepEqual([p.initialCount,p.expected,p.difference,p.companyStock,p.receivedInpost,p.deliveries,p.returnedInpost],[10,12,-1,11,0,13,2]);
+  assert.deepEqual([p.initialCount,p.expected,p.difference,p.companyStock,p.receivedInpost,p.deliveries,p.returnedInpost],[10,12,-1,12,0,13,2]);
   db.close();
 });
 test('Part report reconciles active and completed stops, pending and accepted InPost returns',async()=>{
@@ -529,7 +529,7 @@ test('Tychy PZ 7 from car 5: required note, Office alert, report and retry',asyn
   const res=await readCurrentRouteBalance(DB,'2026-12-30');
   const p=res.parts[0];
   assert.deepEqual([p.warehouse,p.onVehicles,p.returnedTychy,p.deliveries,p.receivedInpost,p.companyStock,p.pzExcess,p.expected,p.difference],
-    [12,0,5,10,0,12,2,10,2]);
+    [12,0,5,10,0,10,2,10,2]);
   const detail=await readCurrentRouteBalance(DB,'2026-12-30',true,'',p.reportKey);
   assert.equal(detail.report.documents.find(d=>d.id===req.id).quantity,2);
   db.exec('ALTER TABLE parts ADD COLUMN sap_number TEXT');
@@ -552,11 +552,11 @@ test('PZ without vehicle stock, mixed visit and supplier remain separate',async(
   db.close();
 });
 test('First inventory absorbs only older OK excess, not subsequent discrepancies',()=>{
-  const w={id:'p',name:'A',initialCount:10,countedAt:'2026-01-02',afterCount:3,stockOk:13,deliveries:5};
+  const w={id:'p',name:'A',initialCount:10,countedAt:'2026-01-02',beforeCountNet:2,afterCount:3,stockOk:13,deliveries:5};
   const receipts=[2,3].map((quantity,i)=>({sessionId:String(i),partId:'p',direction:'PZ',
     crewSymbol:'AAA',counterparty:'AAA',receivedAt:i?'2026-01-03':'2026-01-01',quantity}));
   const p=groupRouteBalanceParts([],'2026-01-04',[w],receipts).parts[0];
-  assert.deepEqual([p.pzExcess,p.deliveries,p.expected,p.difference],[5,0,10,3]);
+  assert.deepEqual([p.pzExcess,p.deliveries,p.expected,p.difference,p.companyStock],[5,0,10,3,10]);
 });
 test('Crew return compares combined OK and NOK with completed route stock only once',async()=>{
   const {db,DB,call,body,save}=warehouseFixture();
@@ -821,5 +821,45 @@ test('PL 9: route collection 100 and InPost PZ 50 are disjoint in balance, detai
   const archive={...balance,archive:{month:'2026-01'},parts:[{...balance.parts[0],receivedInpost:150}]};
   assert.match(api.balanceCard(archive),/InPost łącznie z PZ/);
   assert.equal(archive.parts[0].receivedInpost,150);
+  db.close();
+});
+
+test('PL 11: opening 100 + pickups 500 + PZ 200 - use 400 - InPost 50 = 350 independent of stock counts',async()=>{
+  const {db,DB,body,save}=warehouseFixture();
+  db.exec(`CREATE TABLE pl_routes(id,route_number,crew_symbol,route_date,status);
+    INSERT INTO pl_routes VALUES('r','R1','AAA','2025-01-03','COMPLETED');
+    UPDATE pl_route_lines SET route_id='r',part_code='MG-000-001',quantity=500,confirmed_quantity=500,
+      returned_quantity=100,return_location='Samochód';
+    CREATE TABLE pl_route_reports(route_id,submitted_at,details_json);
+    INSERT INTO pl_route_reports VALUES('r','2025-01-03T10:00:00Z','[]');
+    CREATE TABLE pl_warehouse_inventories(id,status,committed_at);
+    INSERT INTO pl_warehouse_inventories VALUES('i','COMMITTED','2025-01-01');
+    CREATE TABLE pl_warehouse_inventory_changes(inventory_id,warehouse_id,part_id,quantity_after);
+    INSERT INTO pl_warehouse_inventory_changes VALUES('i','PL-TYCHY','p',100);
+    INSERT INTO warehouse_stock VALUES('PL-TYCHY','p',100,CURRENT_TIMESTAMP);`);
+  await save(body('INPOST',100,200,0));
+  await save(body('INPOST',300,0,50));
+  const read=async()=>readCurrentRouteBalance(DB,'2026-12-30');
+  const [p]=(await read()).parts;
+  assert.deepEqual([p.initialCount,p.receivedInpost,p.deliveries,p.used,p.returnedInpost,p.companyStock],[100,500,200,400,50,350]);
+  await save(body('AAA',250,0,20));
+  assert.equal((await read()).parts[0].companyStock,350);
+  await save(body('AAA',230,10,0));
+  db.exec("UPDATE warehouse_stock SET quantity=239");
+  const b=await read();
+  assert.deepEqual([b.parts[0].warehouse,b.parts[0].companyStock,b.parts[0].difference],[239,350,-1]);
+  const detail=await readCurrentRouteBalance(DB,'2026-12-30',true,'',p.reportKey);
+  assert.equal(detail.parts[0].companyStock,350);
+  const {readFileSync}=await import('node:fs');
+  const {runInNewContext}=await import('node:vm');
+  const window={};
+  runInNewContext(readFileSync(new URL('../office/pl-routes-export.js',import.meta.url),'utf8'),{window,TextEncoder,Blob});
+  const api=window.PlRouteExport;
+  assert.match(api.balanceCard(b),/Pozostało w firmie.*<td>350<\/td>/);
+  assert.match(Buffer.from(await api.balanceXlsxBlob(b).arrayBuffer()).toString(),/Pozostało w firmie[\s\S]*<v>350<\/v>/);
+  assert.match(api.balanceCard({...b,archive:{month:'2026-12'}}),/Pozostało w firmie/);
+  const old={...p,companyStock:349};
+  delete old.beforeCountNet;
+  assert.match(api.balanceCard({archive:{month:'2025-12'},parts:[old]}),/Stan ewidencyjny firmy.*<td>349<\/td>/);
   db.close();
 });

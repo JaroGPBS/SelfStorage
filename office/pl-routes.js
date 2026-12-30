@@ -1491,11 +1491,12 @@
   function balanceTable(parts,stockAccess){
     // Historical snapshots retain their original definitions and column layout.
     if(!parts.length||!Object.hasOwn(parts[0],'companyStock'))return legacyBalanceTable(parts);
+    const oldStock=balanceArchiveMonth&&!Object.hasOwn(parts[0],'beforeCountNet');
     const oldInpost=balanceArchiveMonth&&parts.some(p=>p.receivedInpost>p.issued);
     const company=[
       [stockAccess?(oldInpost?'InPost łącznie z PZ':'Pobrano z InPost'):'Odbiory tras',stockAccess?'receivedInpost':'issued'],
       ['Wykorzystano','used'],['Zwrot do InPost','returnedInpost'],
-      ...(stockAccess?[['Pozostało w firmie','companyStock']]:[]),
+      ...(stockAccess?[[oldStock?'Stan ewidencyjny firmy':'Pozostało w firmie','companyStock']]:[]),
       ['W trasach','inRoute'],['Na samochodach','onVehicles'],
       ...(stockAccess&&parts.some(p=>p.unassignedWz>0)?[['Nieprzypisane WZ','unassignedWz']]:[])
     ];
@@ -1516,7 +1517,10 @@
       const hints={
         receivedInpost:oldInpost?'Archiwum obejmuje również PZ z InPost. Nie sumuj tej kolumny z dostawami.':'Tylko potwierdzone odbiory ekip na trasach.',
         returnedInpost:'Z tras '+(p.returnedInpost-p.returnedInpostWz)+' · WZ z Tychów '+p.returnedInpostWz,
-        companyStock:p.companyStock==null?'Brak powiązania z magazynem':'Stan Tychy + w trasach + na samochodach'+(p.unassignedWz?' + nieprzypisane WZ':''),
+        companyStock:p.companyStock==null?'Brak powiązania z magazynem':oldStock?'Archiwalna suma stanów ewidencyjnych':
+          'Stan początkowy + odbiory ekip + dostawy PZ − wykorzystanie − zwroty do InPost.'+
+          (p.beforeCountNet?' Uwzględniono saldo ruchów objętych pierwszym spisem ('+signedBalance(p.beforeCountNet)+' szt.).':'')+
+          (p.initialCount==null?' Brak spisu. Obliczono od zera.':''),
         used:'Z bieżących odbiorów: '+(p.used-(p.usedFromVehicle||0))+' · z auta: '+(p.usedFromVehicle||0),
         unassignedWz:'Części wydane ekipom oczekującym na potwierdzenie symbolu lub rejestrację.',
         warehouse:'OK '+p.stockOk+' · NOK '+p.stockNok,
