@@ -133,7 +133,7 @@ test('Usage defaults to own receipt, spare is optional and summed once',async()=
   assert.deepEqual(f.posts[0].lines,[{position:1,quantity:3}]);
 });
 
-async function mobileWarehouse(draft=null){
+async function mobileWarehouse(draft=null,preview={}){
   const template=readFileSync(new URL('../pl/workspace.txt',import.meta.url),'utf8');
   class Control extends Element {
     blur(){}
@@ -160,7 +160,7 @@ async function mobileWarehouse(draft=null){
     fetch:async(_,opts)=>{
       if(!opts.body)return Response.json({ok:true,ready:true,crews:['AAA','BB2']});
       const data=JSON.parse(opts.body);
-      if(data.action==='preview')return Response.json({ok:true,stockSnapshot:[],pzExcess:[{name:'Zamek',available:5,quantity:7,excess:2}]});
+      if(data.action==='preview')return Response.json({ok:true,stockSnapshot:[],pzExcess:[{name:'Zamek',available:5,quantity:7,excess:2}],...preview});
       posted.push(data);
       return Response.json({ok:true,id:data.id,pzItems:1,wzItems:0});
     }
@@ -206,4 +206,32 @@ for(const note of ['','Zwrot z drugiego auta'])test('PZ excess review, existing 
   await new Promise(resolve=>setImmediate(resolve));
   assert.equal(posted.length,1);
   assert.equal(posted[0].pzComment,note||'Dodatkowe sztuki');
+});
+
+for(const scenario of ['single','two','vehicle'])test('Mobile PZ route choice: '+scenario,async()=>{
+  const choices=[{id:'one',revision:4,routeNumber:'T1',routeDate:'2026-01-03',fits:true}];
+  if(scenario==='two')choices.push({...choices[0],id:'two',routeNumber:'T2',revision:7});
+  const {get,posted}=await mobileWarehouse({stage:'PZ',recipient:'CREW',counterparty:'AAA',
+    registrationPlate:'ST123',pz:[{id:'p',quantity:3}]},{returnChoices:choices,
+    pzExcess:scenario==='vehicle'?[]:[{partId:'p',available:0,name:'Zamek',quantity:3,excess:3}]});
+  get('operationFinishStage').clickEvent();
+  get('operationStageFinishSend').clickEvent();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(get('operationConfirmDialog').open,true);
+  const source=get('operationReturnSource');
+  assert.equal(get('operationReturnLabel').hidden,false);
+  if(scenario==='single')assert.equal(source.value,'one');
+  else{
+    assert.equal(source.value,'');
+    get('operationConfirmApprove').clickEvent();
+    assert.equal(posted.length,0);
+    source.value=scenario==='vehicle'?'vehicle':'two';
+    source.onchange();
+  }
+  assert.equal(get('operationExcessLabel').hidden,true);
+  get('operationConfirmApprove').clickEvent();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(posted.length,1);
+  assert.deepEqual(posted[0].returnSource,scenario==='vehicle'?{kind:'vehicle'}:
+    scenario==='single'?{id:'one',revision:4}:{id:'two',revision:7});
 });

@@ -515,8 +515,12 @@
       <div class="panel-kicker">GPBS STORAGE / MAGAZYN</div>
       <h2 id="operationConfirmTitle">Czy na pewno chcesz zakończyć wizytę?</h2>
       <p id="operationConfirmText" class="operation-confirm-text"></p>
+      <label id="operationReturnLabel" hidden>Źródło przyjęcia PZ
+        <select class="operation-counterparty" id="operationReturnSource"></select>
+        <span class="field-hint" id="operationReturnHint"></span>
+      </label>
       <p id="operationConfirmWarning" class="operation-confirm-warning" role="alert" hidden></p>
-      <label id="operationExcessLabel" hidden>Wyjaśnienie nadwyżki PZ (wymagane)
+      <label id="operationExcessLabel" hidden><span id="operationExcessTitle">Wyjaśnienie nadwyżki PZ (wymagane)</span>
         <textarea id="operationExcessComment" class="operation-counterparty" rows="2" maxlength="500"></textarea>
       </label>
       <p class="field-hint">Zapis obu rodzajów operacji jest wspólny. Nie można zatwierdzić tylko połowy sesji.</p>

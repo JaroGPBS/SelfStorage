@@ -1,7 +1,7 @@
 // GPBS Storage PL: one atomic receipt/issue session, worker PIN cookie only.
 // Never calls the legacy French Apps Script API or accepts raw PINs.
 import {verifyWorkerSession,workerJson,workerAuthReady} from '../../../lib/pl-worker-auth.js';
-import {isTychySql,hasTychyReceipts,tychReceiptTotalSql,ensureTychyReceipts,lookupReturnRoute,resolveTychyReceiptParts,buildTychyReceipt,readRouteWarehouseParts} from '../../../lib/pl-route-returns.js';
+import {visitReturnChoices,isTychySql,hasTychyReceipts,tychReceiptTotalSql,ensureTychyReceipts,lookupReturnRoute,resolveTychyReceiptParts,buildTychyReceipt,readRouteWarehouseParts} from '../../../lib/pl-route-returns.js';
 
 import {allocatePLMGIndexes} from '../../../lib/pl-part-indexes.js';
 import {vehicleReturnExcess} from '../../../lib/pl-route-balance-read.js';
@@ -168,7 +168,7 @@ function normalize(body){
       ids.add(key(row));
     }
   }
-  return {id,warehouseId,counterparty,recipient:body.recipient,registrationPlate,pz,wz,action,
+  return {id,warehouseId,counterparty,recipient:body.recipient,returnSource:body.returnSource,registrationPlate,pz,wz,action,
     pzComment:pz.length?pzComment:'',wzComment:wz.length?wzComment:'',
     stockSnapshot,confirmedOverissue:body.confirmedOverissue===true};
 }
@@ -180,6 +180,10 @@ async function duplicate(db,input,actorId,hasPlate){
     ' FROM pl_warehouse_sessions WHERE id=?'
   ).bind(input.id).first();
   if(!existing)return null;
+  if(!input.routeReturn&&input.pz.length&&input.warehouseId==='PL-TYCHY'&&await hasTychyReceipts(db)){
+    const linked=await db.prepare('SELECT route_id AS id FROM pl_route_tychy_receipts WHERE session_id=? LIMIT 1').bind(input.id).first();
+    if((linked?.id||null)!==(input.returnSource?.id||null))return fail('Identyfikator sesji dotyczy innego zwrotu.',409);
+  }
   if(input.routeReturn){
     const linked=await db.prepare('SELECT route_id AS routeId,position,part_id AS partId,ok_quantity AS ok,nok_quantity AS nok FROM pl_route_tychy_receipts WHERE session_id=? ORDER BY position').bind(input.id).all();
     const expected=input.routeReturn.lines;
@@ -267,14 +271,23 @@ async function preview(db,input,marker={}){
       received:p.pz,issued:p.wz,shortfall
     });
   }
+  const choices=await findVisitReturns(db,input,marker);
+  if(choices.length&&input.recipient==='SUPPLIER')return fail('Wybierz ekipę w danych wizyty. Ten symbol ma zwrot z trasy.',409);
   const pzExcess=await checkReturn(db,input,marker);
   const names=new Map([...rows.values()].map(r=>[r.part_id,r.name]));
   return workerJson({ok:true,stockSnapshot,warnings,requiresConfirmation:warnings.length>0,
+    returnChoices:choices.map(({lines,...choice})=>choice),
     pzExcess:pzExcess.map(r=>({...r,name:names.get(r.partId)||r.partId}))});
 }
 
+async function findVisitReturns(db,input,marker){
+  if(input.routeReturn||input.warehouseId!=='PL-TYCHY'||!input.pz.length||
+    (!marker.key&&input.recipient!=='SUPPLIER'))return [];
+  return visitReturnChoices(db,input.counterparty,input.pz);
+}
+
 async function checkReturn(db,input,marker){
-  if(!marker.key||!input.pz.length)return [];
+  if(input.routeReturn||!marker.key||!input.pz.length)return [];
   return vehicleReturnExcess(db,marker.key==='symbol'?input.counterparty:'',input.pz);
 }
 
@@ -309,7 +322,22 @@ async function commit(db,input,actorId){
   // One counterparty per visit. The marker covers both directions, including WZ-only visits.
   const marker=await visitMarker(db,input);
   if(marker.error)return marker.error;
-  const vehicleCrew=marker.key?input.counterparty:'';
+  if(!input.routeReturn){
+    const choices=await findVisitReturns(db,input,marker);
+    const source=input.returnSource;
+    if(choices.length&&input.recipient==='SUPPLIER')
+      return fail('Symbol pasuje do zwrotu z trasy. Wybierz ekipę w danych wizyty.',409);
+    if(source?.id){
+      const selected=choices.find(c=>c.id===source.id&&c.revision===source.revision&&c.fits);
+      if(!selected)return fail('Zwrot z trasy uległ zmianie. Sprawdź ponownie przyjęcie.',409);
+      if(selected.needsComment&&!input.pzComment)return fail('Dodaj komentarz do NOK lub częściowego zwrotu z trasy.',400);
+      if(!await hasTychyReceipts(db))await ensureTychyReceipts(db);
+      input.routeReturn={id:selected.id,revision:selected.revision,lines:selected.lines};
+    }else if(choices.length&&source?.kind!=='vehicle'){
+      return fail('Wybierz źródło przyjęcia. Ekipa ma zwrot z trasy do Tychów.',409);
+    }
+  }
+  const vehicleCrew=marker.key&&(!input.routeReturn||input.wz.length)?input.counterparty:'';
   const pzExcess=await checkReturn(db,input,marker);
   if(pzExcess.length&&!input.pzComment)
     return fail('Przyjęcie przekracza stan samochodu. Dodaj komentarz wyjaśniający nadwyżkę PZ.',400);
@@ -360,6 +388,14 @@ async function commit(db,input,actorId){
     "OR (COALESCE("+stockColumn+",0)+CAST(json_extract(e.value,'$.pz') AS INTEGER)>100000000) "+
     "OR (?=0 AND CAST(json_extract(e.value,'$.wz') AS INTEGER)>"+
     "COALESCE("+stockColumn+",0)+CAST(json_extract(e.value,'$.pz') AS INTEGER)))";
+  // Recheck remaining quantities in the same transaction, including a race
+  // with the first ever linked receipt when its table was just created.
+  const visitGuard=input.returnSource?.id&&input.routeReturn?
+    " AND NOT EXISTS(SELECT 1 FROM json_each(?) j LEFT JOIN pl_route_lines l "+
+    "ON l.route_id=? AND l.position=json_extract(j.value,'$.position') "+
+    "WHERE l.position IS NULL OR NOT ("+isTychySql('l.return_location')+") OR "+
+    "COALESCE(l.returned_quantity,0)-"+tychReceiptTotalSql('l.route_id','l.position')+
+    "<json_extract(j.value,'$.ok')+json_extract(j.value,'$.nok'))":'';
   const guardSql=
     'INSERT INTO pl_warehouse_sessions '+
     '(id,warehouse_id,actor_id,counterparty,'+(hasPlate?'registration_plate,':'')+
@@ -373,7 +409,7 @@ async function commit(db,input,actorId){
     "ON w.id=g.warehouse_id WHERE g.user_id=? AND g.warehouse_id=? "+
     "AND w.active=1 AND w.country_code='PL') AND "+
     partGuards+(input.routeReturn?
-      " AND EXISTS(SELECT 1 FROM pl_routes r WHERE r.id=? AND r.status='COMPLETED' AND r.edit_revision=?)":'')+
+      " AND EXISTS(SELECT 1 FROM pl_routes r WHERE r.id=? AND r.status='COMPLETED' AND r.edit_revision=?)":'')+visitGuard+
       ' THEN 1 ELSE 0 END)';
   const guardArgs=[input.id,input.warehouseId,actorId,storedCounterparty,
     ...(hasPlate?[input.registrationPlate||null]:[]),
@@ -381,7 +417,8 @@ async function commit(db,input,actorId){
     actorId,actorId,input.warehouseId,
     snapshotJson,input.warehouseId,...(usesNok?[input.warehouseId]:[]),
     input.confirmedOverissue?1:0,
-    ...(input.routeReturn?[input.routeReturn.id,input.routeReturn.revision]:[])];
+    ...(input.routeReturn?[input.routeReturn.id,input.routeReturn.revision]:[]),
+    ...(visitGuard?[JSON.stringify(input.routeReturn.lines),input.routeReturn.id]:[])];
   // New route-only names receive standard MG IDs in the very same atomic batch as PZ.
   const statements=(input.routeNewParts||[]).map(part=>db.prepare(
     'INSERT INTO parts(id,part_number,name,sap_number,active) VALUES (?,?,?,NULL,1) ON CONFLICT(id) DO NOTHING'
@@ -684,7 +721,8 @@ export async function onRequestPost({request,env}){
       await ensureNokTables(env.DB);
     if(input.action==='preview'){
       const marker=await visitMarker(env.DB,input);
-      return marker.error||await preview(env.DB,input,marker);
+      if(marker.error)return marker.error;
+      return await preview(env.DB,input,marker);
     }
     return await commit(env.DB,input,auth.user.id);
   }catch(error){

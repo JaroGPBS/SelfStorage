@@ -36,6 +36,8 @@ function setup(plan){
     .run(id,plan?JSON.stringify(plan):null);
   db.prepare("INSERT INTO pl_route_lines VALUES(?,1,'A','Part',6,NULL,NULL,NULL,NULL)").run(id);
   const DB={prepare(sql){
+    // D1 prepares batch statements at execution, including indexes following CREATE TABLE.
+    if(sql.startsWith('CREATE INDEX '))return {exec:()=>db.exec(sql)};
     const s=db.prepare(sql);let params=[];
     return {bind(...args){params=args;return this;},first:()=>s.get(...params),
       all:()=>({results:s.all(...params)}),run:()=>({meta:s.run(...params)}),
@@ -581,5 +583,99 @@ test('Unregistered crew PZ with no available vehicle is not a supplier delivery'
   await save({...req,pzComment:'Nie ma jeszcze ekipy w systemie'});
   const p=(await readCurrentRouteBalance(DB,'2026-12-30')).parts[0];
   assert.deepEqual([p.deliveries,p.warehouse,p.pzExcess,p.difference],[0,3,3,3]);
+  db.close();
+});
+
+function pendingReturnFixture(){
+  const fixture=warehouseFixture(),{db}=fixture;
+  db.exec(`ALTER TABLE parts ADD COLUMN sap_number TEXT;
+    CREATE UNIQUE INDEX wh_id ON warehouses(id);
+    CREATE UNIQUE INDEX parts_id ON parts(id);
+    CREATE UNIQUE INDEX line_id ON pl_route_lines(route_id,position);
+    CREATE TABLE pl_routes(id TEXT PRIMARY KEY,route_number,crew_symbol,route_date,status,edit_revision INTEGER DEFAULT 0,edit_token);
+    DELETE FROM pl_route_lines;`);
+  const add=(number='R1',crew='AAA')=>{
+    const id='PL-ROUTE-'+crypto.randomUUID();
+    db.prepare("INSERT INTO pl_routes(id,route_number,crew_symbol,route_date,status) VALUES(?,?,?,'2026-01-03','COMPLETED')").run(id,number,crew);
+    db.prepare("INSERT INTO pl_route_lines VALUES(?,1,'MG-000-001','Słupek',10,10,NULL,3,'Magazyn Tychy')").run(id);
+    return id;
+  };
+  return {...fixture,route:add(),add};
+}
+test('Regular PZ settles 3 of 10 picked, 7 used, once across both return screens',async()=>{
+  const {db,DB,call,body,save,route}=pendingReturnFixture();
+  const part=async()=>(await readCurrentRouteBalance(DB,'2026-12-30')).parts[0];
+  const req=body('AAA',null,3,0);
+  assert.equal((await part()).inRoute,3);
+  const review=await call(session,{...req,action:'preview'});
+  assert.equal(review.http,200,review.error);
+  assert.deepEqual(review.returnChoices,[{id:route,revision:0,routeNumber:'R1',routeDate:'2026-01-03',needsComment:false,fits:true}]);
+  assert.equal((await call(session,{...req,pzComment:'Nie omijaj wyboru'})).http,409);
+  assert.equal((await call(session,{...req,recipient:'SUPPLIER'})).http,409);
+  req.returnSource={id:route,revision:0};
+  await save(req);
+  assert.equal((await save(req)).alreadySaved,true);
+  const p=await part();
+  assert.deepEqual([p.receivedInpost,p.used,p.inRoute,p.warehouse,p.companyStock,p.returnedTychy,p.deliveries,p.pzExcess,p.difference],
+    [10,7,0,3,3,3,0,0,0]);
+  const docs=await call(documentsApi,null,'?view=documents&warehouse=PL-TYCHY&direction=PZ');
+  assert.equal(docs.documents[0].route_number,'R1');
+  assert.equal(docs.documents[0].is_route_return,1);
+  const again=await call(session,{...body('AAA',3,3,0),returnSource:req.returnSource});
+  assert.equal(again.http,409);
+  const separate=await call(session,{action:'routeReturn',warehouseId:'PL-TYCHY',id:'PL-SES-'+crypto.randomUUID(),
+    routeId:route,revision:1,lines:[{position:1,ok:3,nok:0}]});
+  assert.ok([400,409].includes(separate.http));
+  assert.equal(db.prepare('SELECT COUNT(*) n FROM pl_route_tychy_receipts').get().n,1);
+  assert.equal((await part()).warehouse,3);
+  db.close();
+});
+test('Two routes, another crew, partial NOK, stale selection and concurrent WZ',async()=>{
+  const {db,DB,call,body,save,route,add}=pendingReturnFixture();
+  const second=add('R2'),other=add('R3','BBB');
+  const req=body('AAA',null,1,1);
+  req.pz.push({partId:'p',quantity:1,nok:true});
+  req.stockSnapshot.push({partId:'p',quantity:null,nok:true});
+  const review=await call(session,{...req,action:'preview'});
+  assert.deepEqual(review.returnChoices.map(c=>c.id).sort(),[route,second].sort());
+  assert.equal((await call(session,{...req,returnSource:{id:other,revision:0}})).http,409);
+  req.returnSource={id:second,revision:0};
+  assert.equal((await call(session,req)).http,400);
+  req.pzComment='Jedna NOK, reszta jutro';
+  await save(req);
+  const res=await readCurrentRouteBalance(DB,'2026-12-30'),p=res.parts[0];
+  assert.deepEqual([p.onVehicles,p.stockOk,p.stockNok,p.inRoute,p.companyStock,p.difference],[1,0,1,7,9,0]);
+  const linked=db.prepare('SELECT route_id,ok_quantity,nok_quantity FROM pl_route_tychy_receipts').get();
+  assert.deepEqual([linked.route_id,linked.ok_quantity,linked.nok_quantity],[second,1,1]);
+  const stale=body('AAA',0,1,0);
+  assert.equal((await call(session,{...stale,returnSource:req.returnSource})).http,409);
+  await save({...stale,returnSource:{id:second,revision:1}});
+  assert.equal(db.prepare('SELECT SUM(ok_quantity+nok_quantity) n FROM pl_route_tychy_receipts').get().n,3);
+  db.close();
+});
+test('A genuine car return leaves the outstanding route alone, oversized route allocation rejected',async()=>{
+  const {db,DB,call,body,save,route}=pendingReturnFixture();
+  await save(body('INPOST',null,5,0));
+  await save(body('AAA',5,0,4));
+  db.exec("UPDATE pl_warehouse_sessions SET route_vehicle_return=json_set(route_vehicle_return,'$.at','2025-01-01T10:00:00Z') WHERE route_vehicle_return IS NOT NULL");
+  const req=body('AAA',1,4,0);
+  const preview=await call(session,{...req,action:'preview'});
+  assert.equal(preview.returnChoices[0].fits,false);
+  assert.equal((await call(session,{...req,returnSource:{id:route,revision:0}})).http,409);
+  await save({...req,returnSource:{kind:'vehicle'}});
+  const p=(await readCurrentRouteBalance(DB,'2026-12-30')).parts[0];
+  assert.deepEqual([p.inRoute,p.onVehicles,p.warehouse,p.companyStock,p.difference],[3,0,5,8,0]);
+  db.close();
+});
+test('Stock changed after preview: route receipt, revision and PZ all roll back',async()=>{
+  const {db,call,body,route}=pendingReturnFixture();
+  const req=body('AAA',null,3,0);
+  const review=await call(session,{...req,action:'preview'});
+  assert.equal(review.returnChoices[0].id,route);
+  db.exec("INSERT INTO warehouse_stock VALUES('PL-TYCHY','p',1,CURRENT_TIMESTAMP)");
+  assert.equal((await call(session,{...req,returnSource:{id:route,revision:0}})).http,409);
+  assert.equal(db.prepare('SELECT edit_revision n FROM pl_routes').get().n,0);
+  assert.equal(db.prepare('SELECT COUNT(*) n FROM pl_route_tychy_receipts').get().n,0);
+  assert.equal(db.prepare('SELECT COUNT(*) n FROM pl_warehouse_sessions').get().n,0);
   db.close();
 });

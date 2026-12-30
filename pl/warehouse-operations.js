@@ -730,20 +730,44 @@
             ' szt., wydajesz '+row.issued+
             ' szt. — różnica '+row.shortfall+' szt.').join('\n')
         :'';
-      const excess=preview.pzExcess||[];
-      el('operationExcessLabel').hidden=!excess.length;
+      const choices=preview.returnChoices||[],excess=preview.pzExcess||[];
+      const source=el('operationReturnSource');
+      el('operationReturnLabel').hidden=!choices.length;
+      source.replaceChildren(new Option('Wybierz źródło przyjęcia',''));
+      for(const row of choices.filter(c=>c.fits)){
+        source.add(new Option('Trasa '+row.routeNumber+' · '+row.routeDate,row.id));
+      }
+      source.add(new Option('Tylko z auta, poza trasą','vehicle'));
+      const noVehicle=excess.length&&excess.every(r=>!r.available)&&
+        excess.length===new Set(input.pz.map(r=>r.partId)).size;
+      source.value=!choices.length?'vehicle':
+        choices.length===1&&choices[0].fits&&noVehicle?choices[0].id:'';
+      const stockWarning=warning.textContent;
       el('operationExcessComment').value=input.pzComment;
       el('operationExcessComment').setCustomValidity('');
-      if(excess.length){
-        warning.hidden=false;
-        warning.textContent+=(warnings.length?'\n\n':'')+'Nadwyżka PZ do wyjaśnienia\n'+
+      source.onchange=()=>{
+        source.setCustomValidity('');
+        const selected=choices.find(c=>c.id===source.value&&c.fits);
+        state.reviewPayload.returnSource=selected?{id:selected.id,revision:selected.revision}:
+          choices.length&&source.value==='vehicle'?{kind:'vehicle'}:undefined;
+        const vehicle=source.value==='vehicle';
+        const separate=choices.filter(c=>!c.fits).map(c=>c.routeNumber);
+        el('operationReturnHint').textContent=selected?'PZ rozliczy zwrot z trasy '+selected.routeNumber+'.':
+          (separate.length?'Trasy '+separate.join(', ')+' nie pasują do całego PZ. Rozdziel zwroty lub użyj opcji „Zwrot z trasy”. ':
+          'Wybierz trasę, z której pochodzą części. ')+(vehicle?'To PZ nie rozliczy trasy.':'');
+        el('operationExcessLabel').hidden=!(vehicle&&excess.length||selected?.needsComment);
+        el('operationExcessTitle').textContent=selected?'Komentarz do zwrotu częściowego lub NOK (wymagany)':'Wyjaśnienie nadwyżki PZ (wymagane)';
+        warning.textContent=stockWarning;
+        if(vehicle&&excess.length)warning.textContent+=(warnings.length?'\n\n':'')+'Nadwyżka PZ do wyjaśnienia\n'+
           excess.map(r=>r.name+' · na aucie '+r.available+' · zwrot '+r.quantity+' · nadwyżka +'+r.excess).join('\n');
-      }
+        warning.hidden=!warning.textContent;
+      };
+      source.onchange();
       el('operationConfirmTitle').textContent='Czy na pewno chcesz zakończyć wizytę?';
       el('operationConfirmApprove').textContent=warnings.length
         ?'Potwierdź wydanie i zakończ':'Tak, zakończ i zapisz';
       status('');
-      if(directCommit&&!warnings.length&&!excess.length){
+      if(directCommit&&!choices.length&&!warnings.length&&!excess.length){
         // The stage-choice dialog already provided the final confirmation.
         // Keep a separate warning confirmation only for stock discrepancies.
         autoSubmit=true;
@@ -1086,10 +1110,14 @@
     state.reviewPayload=null;el('operationConfirmDialog').close();
   });
   el('operationConfirmApprove').addEventListener('click',()=>{
+    const source=el('operationReturnSource');
+    if(!el('operationReturnLabel').hidden&&!source.value){
+      source.setCustomValidity('Wybierz źródło przyjęcia PZ.');source.reportValidity();return;
+    }
     if(!el('operationExcessLabel').hidden){
       const field=el('operationExcessComment');
       const note=field.value.trim();
-      field.setCustomValidity(note?'':'Wyjaśnij nadwyżkę przyjętych części.');
+      field.setCustomValidity(note?'':'Dodaj wymagany komentarz do przyjęcia.');
       if(!field.reportValidity())return;
       state.comments.PZ=note;
       state.reviewPayload.pzComment=note;
